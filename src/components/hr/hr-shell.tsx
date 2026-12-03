@@ -30,6 +30,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
+import { formatDisplayName, getFullNameTitle } from "@/lib/display-name";
 import type { MembershipRole } from "@/lib/auth-helpers";
 import {
   buildContextPickerModel,
@@ -171,8 +172,11 @@ export function HrShell({
                 </SheetHeader>
                 <div className="mt-5 border-b border-border pb-4">
                   {userName && (
-                    <p className="font-heading text-sm font-bold text-[#002855]">
-                      {userName}
+                    <p
+                      className="font-heading text-sm font-bold text-[#002855]"
+                      title={getFullNameTitle(userName)}
+                    >
+                      {formatDisplayName(userName)}
                     </p>
                   )}
                   <p className="mt-0.5 text-xs text-muted-foreground">
@@ -213,8 +217,11 @@ export function HrShell({
           <div className="sticky top-24 space-y-4 rounded-lg border border-border bg-white p-4">
             <div className="border-b border-border px-1 pb-3.5">
               {userName && (
-                <p className="font-heading text-sm font-bold text-[#002855]">
-                  {userName}
+                <p
+                  className="font-heading text-sm font-bold text-[#002855]"
+                  title={getFullNameTitle(userName)}
+                >
+                  {formatDisplayName(userName)}
                 </p>
               )}
               <p className="mt-0.5 truncate text-xs text-muted-foreground">

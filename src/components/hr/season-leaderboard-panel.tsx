@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { formatDisplayName, getFullNameTitle } from "@/lib/display-name";
 import {
   AlertTriangle,
   Crown,
@@ -316,8 +317,11 @@ export function SeasonLeaderboardPanel({
                     {entry.tier}
                   </Badge>
                 </div>
-                <p className="mt-2.5 truncate font-heading text-base font-bold text-[#002855]">
-                  {entry.fullName}
+                <p
+                  className="mt-2.5 truncate font-heading text-base font-bold text-[#002855]"
+                  title={getFullNameTitle(entry.fullName)}
+                >
+                  {formatDisplayName(entry.fullName)}
                 </p>
                 <p className="truncate text-[11px] text-muted-foreground">
                   {entry.committeeNames.join(", ")}
@@ -398,8 +402,11 @@ export function SeasonLeaderboardPanel({
                           </TableCell>
                           <TableCell>
                             <div className="min-w-0">
-                              <p className="font-heading text-xs font-bold text-[#002855]">
-                                {e.fullName}
+                              <p
+                                className="font-heading text-xs font-bold text-[#002855]"
+                                title={getFullNameTitle(e.fullName)}
+                              >
+                                {formatDisplayName(e.fullName)}
                               </p>
                               <p className="text-[11px] text-muted-foreground">
                                 {e.committeeNames.join(", ")}
@@ -509,8 +516,11 @@ export function SeasonLeaderboardPanel({
                           {e.rank}
                         </span>
                         <div className="min-w-0">
-                          <p className="truncate font-heading text-sm font-bold text-[#002855]">
-                            {e.fullName}
+                          <p
+                            className="truncate font-heading text-sm font-bold text-[#002855]"
+                            title={getFullNameTitle(e.fullName)}
+                          >
+                            {formatDisplayName(e.fullName)}
                           </p>
                           <p className="truncate text-[11px] text-muted-foreground">
                             {e.committeeNames.join(", ")}

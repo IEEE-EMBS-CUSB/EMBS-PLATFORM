@@ -154,4 +154,28 @@ describe("MemberDeliverablesView", () => {
     expect(links.length).toBeGreaterThan(0);
     expect(links[0]).toHaveAttribute("href", "https://figma.com/file/abc");
   });
+
+  it("renders a multi-line textarea for submission notes and displays full submitted notes without truncation", () => {
+    const paragraphNote =
+      "Built the 2-layer PCB with ground plane pour.\n\nVerified DRC rules and attached Gerber outputs in the link.";
+    render(
+      <MemberDeliverablesView
+        {...baseProps}
+        items={[
+          makeItem({
+            id: "asg-3",
+            title: "PCB Revision 2",
+            workType: "assignment",
+            status: "in_progress",
+            submissionUrl: "https://github.com/embs/pcb-v2",
+            submissionText: paragraphNote,
+          }),
+        ]}
+      />
+    );
+
+    const noteFields = screen.getAllByLabelText(/submission notes/i);
+    expect(noteFields[0].tagName).toBe("TEXTAREA");
+    expect(screen.getAllByText(/Verified DRC rules/i).length).toBeGreaterThan(0);
+  });
 });

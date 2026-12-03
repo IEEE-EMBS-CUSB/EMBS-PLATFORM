@@ -9,6 +9,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { formatDisplayName, getFullNameTitle } from "@/lib/display-name";
 import { cn } from "@/lib/utils";
 import type { LeaderboardEntry, MonthKey } from "@/types";
 
@@ -128,7 +129,12 @@ export function RankingTable({
                 <RankBadge rank={entry.rank} />
                 <div className="min-w-0">
                   <p className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
-                    <span className="truncate">{entry.memberName}</span>
+                    <span
+                      className="truncate"
+                      title={getFullNameTitle(entry.memberName)}
+                    >
+                      {formatDisplayName(entry.memberName)}
+                    </span>
                     {isHighlighted && <YouPill />}
                   </p>
                   <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
@@ -204,8 +210,11 @@ export function RankingTable({
                   </TableCell>
                   <TableCell className="py-3.5">
                     <div className="flex flex-col">
-                      <span className="inline-flex items-center gap-2 font-semibold text-foreground">
-                        {entry.memberName}
+                      <span
+                        className="inline-flex items-center gap-2 font-semibold text-foreground"
+                        title={getFullNameTitle(entry.memberName)}
+                      >
+                        {formatDisplayName(entry.memberName)}
                         {isHighlighted && <YouPill />}
                       </span>
                       <span className="mt-0.5 text-xs text-muted-foreground">

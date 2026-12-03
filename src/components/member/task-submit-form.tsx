@@ -78,30 +78,56 @@ export function TaskSubmitForm({
   };
 
   return (
-    <form onSubmit={handleSubmit} className="mt-2.5 space-y-2">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+    <form onSubmit={handleSubmit} className="mt-3 space-y-2.5">
+      <div className="space-y-1">
+        <label
+          htmlFor={`sub-url-${taskId}`}
+          className="block text-[11px] font-semibold text-[#002855]"
+        >
+          Deliverable link {requireUrl ? "(required)" : "(optional)"}
+        </label>
         <Input
-          aria-label="Submission notes"
-          placeholder="Submission notes"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          className="h-9 text-xs"
-        />
-        <Input
+          id={`sub-url-${taskId}`}
           aria-label="Submission URL"
           placeholder={
-            requireUrl ? "https://... (required)" : "https://... (optional)"
+            requireUrl
+              ? "https://github.com/... or Google Drive link (required)"
+              : "https://... (optional)"
           }
           value={url}
           onChange={(e) => setUrl(e.target.value)}
           className="h-9 text-xs"
         />
+      </div>
+
+      <div className="space-y-1">
+        <label
+          htmlFor={`sub-notes-${taskId}`}
+          className="block text-[11px] font-semibold text-[#002855]"
+        >
+          Submission notes{" "}
+          <span className="font-normal text-muted-foreground">
+            (multi-line paragraphs welcome)
+          </span>
+        </label>
+        <textarea
+          id={`sub-notes-${taskId}`}
+          aria-label="Submission notes"
+          rows={3}
+          placeholder="Write as much context as needed — a paragraph explaining what you built, decisions made, or anything your reviewer should check..."
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          className="w-full min-h-[76px] resize-y rounded-lg border border-input bg-white px-3 py-2 text-xs leading-relaxed text-foreground placeholder:text-muted-foreground focus:outline-2 focus:outline-[#772583]"
+        />
+      </div>
+
+      <div className="flex flex-wrap items-center justify-end gap-2">
         <Button
           type="submit"
           disabled={saving}
-          className="h-9 shrink-0 bg-[#772583] text-xs font-semibold text-white hover:bg-[#5a1b63]"
+          className="h-9 shrink-0 bg-[#772583] px-4 text-xs font-semibold text-white hover:bg-[#5a1b63]"
         >
-          {saving ? "Saving..." : "Submit"}
+          {saving ? "Saving..." : initialUrl || initialText ? "Update submission" : "Submit"}
         </Button>
       </div>
       {status && (

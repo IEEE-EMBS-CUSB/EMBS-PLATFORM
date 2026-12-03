@@ -33,6 +33,7 @@ import {
 import QRCode from "qrcode";
 import type { MembershipRole } from "@/lib/auth-helpers";
 import { buildCheckinQrUrl } from "@/lib/checkin-url";
+import { formatDisplayName, getFullNameTitle } from "@/lib/display-name";
 import {
   isEligibleSessionInstructor,
   isSlideDeckRequiredForRole,
@@ -1725,7 +1726,9 @@ export function AttendanceManagerView({
                     <p className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
                       <Users className="h-3.5 w-3.5 shrink-0 text-[#772583]" aria-hidden="true" />
                       <span className="truncate">
-                        {sess.instructors.map((inst) => inst.fullName).join(", ")}
+                        {sess.instructors
+                          .map((inst) => formatDisplayName(inst.fullName))
+                          .join(", ")}
                       </span>
                     </p>
                   )}
@@ -1971,7 +1974,9 @@ export function AttendanceManagerView({
                           key={inst.membershipId}
                           className="inline-flex items-center gap-1 rounded-md bg-[#f5edf7] px-2 py-0.5 text-[11px] font-semibold text-[#5a1b63]"
                         >
-                          <span>{inst.fullName}</span>
+                          <span title={getFullNameTitle(inst.fullName)}>
+                            {formatDisplayName(inst.fullName)}
+                          </span>
                           <span className="text-[10px] opacity-75">
                             ({formatRoleTag(inst.role)})
                           </span>
@@ -2219,8 +2224,11 @@ export function AttendanceManagerView({
                         >
                           <td className="px-4 py-2.5">
                             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                              <span className="font-heading text-sm font-bold leading-snug text-[#002855]">
-                                {row.fullName}
+                              <span
+                                className="font-heading text-sm font-bold leading-snug text-[#002855]"
+                                title={getFullNameTitle(row.fullName)}
+                              >
+                                {formatDisplayName(row.fullName)}
                               </span>
                               <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">
                                 {formatRoleTag(row.role)}

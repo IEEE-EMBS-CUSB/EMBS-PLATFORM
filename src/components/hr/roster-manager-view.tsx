@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { formatDisplayName, getFullNameTitle } from "@/lib/display-name";
 import {
   Check,
   Copy,
@@ -1209,8 +1210,11 @@ export function RosterManagerView({
                     className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-[#f8f9fb] p-3"
                   >
                     <div className="min-w-0">
-                      <p className="truncate font-heading text-xs font-bold text-[#002855]">
-                        {hr.fullName}
+                      <p
+                        className="truncate font-heading text-xs font-bold text-[#002855]"
+                        title={getFullNameTitle(hr.fullName)}
+                      >
+                        {formatDisplayName(hr.fullName)}
                       </p>
                       <p className="truncate font-mono text-[11px] text-muted-foreground">
                         {hr.email}
@@ -1719,8 +1723,11 @@ export function RosterManagerView({
                   <TableRow key={m.id}>
                     <TableCell>
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-heading text-sm font-bold text-[#002855]">
-                          {m.fullName}
+                        <span
+                          className="font-heading text-sm font-bold text-[#002855]"
+                          title={getFullNameTitle(m.fullName)}
+                        >
+                          {formatDisplayName(m.fullName)}
                         </span>
                         {isMultiRole && (
                           <Badge className="bg-[#ebf3f8] text-[10px] font-semibold text-[#00629b]">

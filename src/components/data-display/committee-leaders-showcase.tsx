@@ -7,6 +7,7 @@ import {
   groupCommitteesByTrack,
   resolveCommitteeTrackMeta,
 } from "@/lib/committee-catalog";
+import { formatDisplayName, getFullNameTitle } from "@/lib/display-name";
 import { cn } from "@/lib/utils";
 import type { CommitteeLeaderSpotlight } from "@/types";
 
@@ -191,8 +192,11 @@ export function CommitteeLeadersShowcase({
                 </div>
 
                 {/* Member name & committee with consistent height slots */}
-                <p className="mt-2.5 w-full truncate font-heading text-sm font-bold leading-5 text-[#002855] transition-colors group-hover:text-[#772583]">
-                  {leader ? leader.memberName : "Unranked"}
+                <p
+                  className="mt-2.5 w-full truncate font-heading text-sm font-bold leading-5 text-[#002855] transition-colors group-hover:text-[#772583]"
+                  title={leader ? getFullNameTitle(leader.memberName) : undefined}
+                >
+                  {leader ? formatDisplayName(leader.memberName) : "Unranked"}
                 </p>
                 <p
                   data-slot="leader-committee"

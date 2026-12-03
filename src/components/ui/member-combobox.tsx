@@ -11,6 +11,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown, Search, X } from "lucide-react";
+import { formatDisplayName, getFullNameTitle } from "@/lib/display-name";
 import { cn } from "@/lib/utils";
 
 export interface MemberComboboxOption {
@@ -103,7 +104,11 @@ export function MemberCombobox({
   const [highlightedIndex, setHighlightedIndex] = useState<number>(-1);
   const [dropdownRect, setDropdownRect] = useState<DropdownRect | null>(null);
 
-  const displayValue = isOpen ? query : (selectedOption?.fullName ?? "");
+  const displayValue = isOpen
+    ? query
+    : selectedOption
+      ? formatDisplayName(selectedOption.fullName)
+      : "";
 
   const updateDropdownPosition = useCallback(() => {
     setDropdownRect(measureDropdownRect(inputWrapperRef.current));
@@ -264,8 +269,11 @@ export function MemberCombobox({
               )}
             >
               <div className="min-w-0">
-                <div className="truncate text-xs font-bold text-[#002855]">
-                  {opt.fullName}
+                <div
+                  className="truncate text-xs font-bold text-[#002855]"
+                  title={getFullNameTitle(opt.fullName)}
+                >
+                  {formatDisplayName(opt.fullName)}
                 </div>
                 {metaParts.length > 0 && (
                   <div className="truncate text-[11px] text-muted-foreground">
@@ -443,7 +451,12 @@ export function MemberMultiCombobox({
               key={opt.id}
               className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-[#772583]/25 bg-[#f5edf7] py-1 pr-1.5 pl-2.5 text-xs font-semibold text-[#5a1b63]"
             >
-              <span className="truncate">{opt.fullName}</span>
+              <span
+                className="truncate"
+                title={getFullNameTitle(opt.fullName)}
+              >
+                {formatDisplayName(opt.fullName)}
+              </span>
               {opt.roleLabel && (
                 <span className="shrink-0 rounded bg-white/80 px-1.5 py-0.5 text-[10px] font-semibold text-[#772583]">
                   {opt.roleLabel}

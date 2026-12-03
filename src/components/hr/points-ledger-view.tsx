@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { formatDisplayName, getFullNameTitle } from "@/lib/display-name";
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -330,8 +331,11 @@ export function PointsLedgerView({
                       {entry.createdAt.slice(0, 10)}
                     </TableCell>
                     <TableCell>
-                      <div className="font-semibold text-foreground">
-                        {entry.memberName}
+                      <div
+                        className="font-semibold text-foreground"
+                        title={getFullNameTitle(entry.memberName)}
+                      >
+                        {formatDisplayName(entry.memberName)}
                       </div>
                       <div className="text-xs text-muted-foreground">
                         {entry.memberEmail}

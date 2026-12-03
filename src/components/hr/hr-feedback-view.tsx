@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { formatDisplayName, getFullNameTitle } from "@/lib/display-name";
 import {
   AlertTriangle,
   ArrowDownRight,
@@ -450,8 +451,11 @@ export function HrFeedbackView({
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-bold text-foreground">
-                          {item.memberName}
+                        <span
+                          className="font-bold text-foreground"
+                          title={getFullNameTitle(item.memberName)}
+                        >
+                          {formatDisplayName(item.memberName)}
                         </span>
                         <span className="text-xs text-muted-foreground">
                           · {item.committeeName}

@@ -505,4 +505,60 @@ describe("BulkTaskGradingView Component", () => {
     expect(screen.getByText("Clean implementation")).toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: /open link/i })).toHaveLength(2);
   });
+
+  it("renders full multi-paragraph submission notes without truncation, uses textarea for grader notes, and shortens long 5-part names", () => {
+    const longNote =
+      "First paragraph explaining our filter pipeline and Butterworth cutoffs.\n\nSecond paragraph documenting trade-offs and SNR validation on MIT-BIH records.";
+    render(
+      <BulkTaskGradingView
+        task={{
+          id: "t-notes",
+          title: "ECG Denoising Pipeline Deliverable",
+          description:
+            "Submit both the GitHub repo and a short write-up explaining preprocessing choices.",
+          committeeName: "AI and Machine Learning",
+          dueAt: "2026-12-10T23:59:00.000Z",
+          maxPoints: 50,
+          workType: "assignment",
+        }}
+        submissions={[
+          {
+            submissionId: "sub-long",
+            membershipId: "m-long",
+            memberName: "Abdelrahman Mohamed Mahmoud Hassan Ibrahim",
+            effortScore: null,
+            qualityScore: null,
+            timelinessScore: null,
+            totalPoints: null,
+            notes: "",
+            submittedAt: "2026-12-01T10:00:00.000Z",
+            submissionUrl: null,
+            submissionText: longNote,
+          },
+        ]}
+        collapsible
+        defaultExpanded
+      />
+    );
+
+    // Compact 3-part name visible, full legal name in tooltip
+    const nameEls = screen.getAllByText("Abdelrahman Mohamed Ibrahim");
+    expect(nameEls.length).toBeGreaterThan(0);
+    expect(nameEls[0]).toHaveAttribute(
+      "title",
+      "Abdelrahman Mohamed Mahmoud Hassan Ibrahim"
+    );
+
+    // Full multi-paragraph submission note is rendered (even without a URL) and NOT truncated
+    const noteMatches = screen.getAllByText(/Butterworth cutoffs/i);
+    expect(noteMatches.length).toBeGreaterThan(0);
+    expect(noteMatches[0].textContent).toContain("MIT-BIH records");
+    expect(noteMatches[0].className).not.toContain("truncate");
+
+    // Grader feedback notes field is a multi-line textarea, not a single-line input
+    const graderNotesFields = screen.getAllByLabelText(
+      /feedback notes for abdelrahman mohamed/i
+    );
+    expect(graderNotesFields[0].tagName).toBe("TEXTAREA");
+  });
 });

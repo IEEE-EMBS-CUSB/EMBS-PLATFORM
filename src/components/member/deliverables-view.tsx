@@ -150,8 +150,26 @@ export function MemberDeliverablesView({
                     )}
                   </div>
 
+                  {item.submissionText && (
+                    <div className="rounded-md border border-border/70 bg-[#f8f9fb] px-3 py-2 text-xs">
+                      <p className="text-[11px] font-semibold text-[#002855]">
+                        Your submission note
+                      </p>
+                      <p className="mt-1 whitespace-pre-wrap break-words leading-relaxed text-foreground">
+                        {item.submissionText}
+                      </p>
+                    </div>
+                  )}
+
                   {item.notes && (
-                    <p className="text-xs text-muted-foreground">{item.notes}</p>
+                    <div className="rounded-md border border-[#772583]/20 bg-[#f5edf7]/50 px-3 py-2 text-xs">
+                      <p className="text-[11px] font-semibold text-[#5a1b63]">
+                        Reviewer feedback
+                      </p>
+                      <p className="mt-1 whitespace-pre-wrap break-words leading-relaxed text-foreground">
+                        {item.notes}
+                      </p>
+                    </div>
                   )}
 
                   {isTask ? (
@@ -226,7 +244,6 @@ export function MemberDeliverablesView({
                         </p>
                         {(item.completedDate ||
                           item.submittedDate ||
-                          item.notes ||
                           (!isTask && safeUrl)) && (
                           <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                             {item.completedDate ? (
@@ -238,7 +255,6 @@ export function MemberDeliverablesView({
                                 Submitted {formatDisplayDate(item.submittedDate)}
                               </span>
                             ) : null}
-                            {item.notes && <span>{item.notes}</span>}
                             {!isTask && safeUrl && (
                               <a
                                 href={safeUrl}
@@ -253,6 +269,26 @@ export function MemberDeliverablesView({
                                 />
                               </a>
                             )}
+                          </div>
+                        )}
+                        {item.submissionText && (
+                          <div className="mt-2 rounded-md border border-border/70 bg-[#f8f9fb] px-2.5 py-2 text-xs">
+                            <p className="text-[11px] font-semibold text-[#002855]">
+                              Your submission note
+                            </p>
+                            <p className="mt-0.5 whitespace-pre-wrap break-words leading-relaxed text-foreground">
+                              {item.submissionText}
+                            </p>
+                          </div>
+                        )}
+                        {item.notes && (
+                          <div className="mt-2 rounded-md border border-[#772583]/20 bg-[#f5edf7]/50 px-2.5 py-2 text-xs">
+                            <p className="text-[11px] font-semibold text-[#5a1b63]">
+                              Reviewer feedback
+                            </p>
+                            <p className="mt-0.5 whitespace-pre-wrap break-words leading-relaxed text-foreground">
+                              {item.notes}
+                            </p>
                           </div>
                         )}
                       </TableCell>

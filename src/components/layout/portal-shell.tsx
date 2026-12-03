@@ -41,6 +41,7 @@ import {
   buildContextPickerModel,
   type ContextPickerOption,
 } from "@/lib/context-picker";
+import { formatDisplayName, getFullNameTitle } from "@/lib/display-name";
 import { cn } from "@/lib/utils";
 import type { ParticipantType } from "@/types";
 
@@ -270,8 +271,11 @@ export function PortalShell({
                   </SheetTitle>
                 </SheetHeader>
                 <div className="mt-5 border-b border-border pb-4">
-                  <p className="font-heading text-sm font-bold text-[#002855]">
-                    {userName}
+                  <p
+                    className="font-heading text-sm font-bold text-[#002855]"
+                    title={getFullNameTitle(userName)}
+                  >
+                    {formatDisplayName(userName)}
                   </p>
                   <p className="mt-0.5 text-xs text-muted-foreground">
                     {pickerModel.activeTriggerLabel || subtitle}
@@ -302,8 +306,11 @@ export function PortalShell({
         <aside className="hidden lg:block">
           <div className="sticky top-24 space-y-4 rounded-lg border border-border bg-white p-4">
             <div className="border-b border-border px-1 pb-3.5">
-              <p className="font-heading text-sm font-bold text-[#002855]">
-                {userName}
+              <p
+                className="font-heading text-sm font-bold text-[#002855]"
+                title={getFullNameTitle(userName)}
+              >
+                {formatDisplayName(userName)}
               </p>
               <p className="mt-0.5 truncate text-xs text-muted-foreground">
                 {pickerModel.activeHeading || subtitle}

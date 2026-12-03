@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { formatDisplayName, getFullNameTitle } from "@/lib/display-name";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
@@ -1813,8 +1814,11 @@ export function StatisticsView({ dataset }: StatisticsViewProps) {
                             <TableRow key={p.personId}>
                               <TableCell>
                                 <div className="min-w-0">
-                                  <p className="font-heading text-xs font-bold text-[#002855]">
-                                    {p.fullName}
+                                  <p
+                                    className="font-heading text-xs font-bold text-[#002855]"
+                                    title={getFullNameTitle(p.fullName)}
+                                  >
+                                    {formatDisplayName(p.fullName)}
                                   </p>
                                   <p className="text-[11px] text-muted-foreground">
                                     {p.roles
@@ -1981,8 +1985,11 @@ export function StatisticsView({ dataset }: StatisticsViewProps) {
                         <div key={p.personId} className="space-y-2.5 p-4">
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
-                              <p className="truncate font-heading text-sm font-bold text-[#002855]">
-                                {p.fullName}
+                              <p
+                                className="truncate font-heading text-sm font-bold text-[#002855]"
+                                title={getFullNameTitle(p.fullName)}
+                              >
+                                {formatDisplayName(p.fullName)}
                               </p>
                               <p className="truncate text-[11px] text-muted-foreground">
                                 {p.roles.map((r) => ROLE_LABELS[r]).join(" · ")}{" "}

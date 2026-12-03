@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { formatDisplayName, getFullNameTitle } from "@/lib/display-name";
 import {
   AlertCircle,
   CalendarClock,
@@ -445,8 +446,11 @@ export function LeaderboardPublisherView({
                           {renderTrend(leader.rank, leader.previousRank)}
                         </TableCell>
                         <TableCell>
-                          <div className="font-semibold text-foreground">
-                            {leader.memberName}
+                          <div
+                            className="font-semibold text-foreground"
+                            title={getFullNameTitle(leader.memberName)}
+                          >
+                            {formatDisplayName(leader.memberName)}
                           </div>
                           <div className="text-xs capitalize text-muted-foreground">
                             {leader.role.replace("_", " ")}
@@ -500,8 +504,11 @@ export function LeaderboardPublisherView({
                           <TableCell>
                             {renderTrend(m.rank, m.previousRank)}
                           </TableCell>
-                          <TableCell className="font-medium text-foreground">
-                            {m.memberName}
+                          <TableCell
+                            className="font-medium text-foreground"
+                            title={getFullNameTitle(m.memberName)}
+                          >
+                            {formatDisplayName(m.memberName)}
                           </TableCell>
                           <TableCell className="text-right font-mono font-semibold text-[#00629b]">
                             {m.monthlyScore} pts

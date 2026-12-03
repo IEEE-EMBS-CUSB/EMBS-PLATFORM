@@ -18,6 +18,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { formatDisplayName, getFullNameTitle } from "@/lib/display-name";
 import {
   calculateRubricPoints,
   DEFAULT_SEASON_SETTINGS,
@@ -28,6 +29,8 @@ import {
 export interface TaskHeaderRef {
   id: string;
   title: string;
+  description?: string | null;
+  dueAt?: string | null;
   workType?: "assignment" | "task";
   completionMode?: TaskCompletionMode;
   committeeName: string;
@@ -361,11 +364,11 @@ export function BulkTaskGradingView({
                     Read-only
                   </span>
                 )}
-                <span className="truncate font-heading text-sm font-bold text-[#002855]">
+                <span className="break-words font-heading text-sm font-bold text-[#002855]">
                   {task.title}
                 </span>
               </div>
-              <p className="mt-0.5 truncate text-xs text-muted-foreground">
+              <p className="mt-0.5 break-words text-xs text-muted-foreground">
                 {task.committeeName}
               </p>
             </div>
@@ -493,8 +496,11 @@ export function BulkTaskGradingView({
                   );
                   return (
                     <TableRow key={sub.membershipId}>
-                      <TableCell className="font-heading text-sm font-bold text-[#002855]">
-                        {sub.memberName}
+                      <TableCell
+                        className="font-heading text-sm font-bold text-[#002855]"
+                        title={getFullNameTitle(sub.memberName)}
+                      >
+                        {formatDisplayName(sub.memberName)}
                       </TableCell>
                       <TableCell>
                         {readOnly ? (
@@ -562,6 +568,11 @@ export function BulkTaskGradingView({
               ? "Read-only view of member submissions and grades."
               : "Tab across rows to grade."}
           </p>
+          {task.description?.trim() && (
+            <p className="mt-1.5 whitespace-pre-wrap break-words rounded-md border border-border/70 bg-white px-3 py-2 text-xs leading-relaxed text-foreground">
+              {task.description}
+            </p>
+          )}
         </div>
 
         {!readOnly && (
@@ -631,23 +642,28 @@ export function BulkTaskGradingView({
                   : null;
                 return (
                   <TableRow key={sub.membershipId}>
-                    <TableCell className="font-heading text-sm font-bold text-[#002855]">
-                      {sub.memberName}
+                    <TableCell
+                      className="align-top font-heading text-sm font-bold text-[#002855]"
+                      title={getFullNameTitle(sub.memberName)}
+                    >
+                      {formatDisplayName(sub.memberName)}
                     </TableCell>
-                    <TableCell className="text-xs">
-                      {safeUrl ? (
-                        <div className="space-y-0.5">
-                          <a
-                            href={safeUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 font-semibold text-[#00629b] underline-offset-2 hover:underline"
-                          >
-                            <span>Open link</span>
-                            <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                          </a>
-                          {sub.submissionText && (
-                            <p className="max-w-[180px] truncate text-[11px] text-muted-foreground">
+                    <TableCell className="min-w-[220px] max-w-[360px] align-top text-xs">
+                      {safeUrl || sub.submissionText?.trim() ? (
+                        <div className="space-y-1.5">
+                          {safeUrl && (
+                            <a
+                              href={safeUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 font-semibold text-[#00629b] underline-offset-2 hover:underline"
+                            >
+                              <span>Open link</span>
+                              <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                            </a>
+                          )}
+                          {sub.submissionText?.trim() && (
+                            <p className="whitespace-pre-wrap break-words rounded-md border border-border/70 bg-[#f8f9fb] px-2.5 py-1.5 text-xs leading-relaxed text-foreground">
                               {sub.submissionText}
                             </p>
                           )}
@@ -722,19 +738,19 @@ export function BulkTaskGradingView({
                     <TableCell className="font-heading text-sm font-bold text-[#002855] tabular-nums">
                       {sub.totalPoints ?? "—"} pts
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="min-w-[220px] align-top">
                       {readOnly ? (
-                        <span className="text-xs text-muted-foreground">
+                        <p className="whitespace-pre-wrap break-words text-xs leading-relaxed text-foreground">
                           {sub.notes?.trim() ? sub.notes : "—"}
-                        </span>
+                        </p>
                       ) : (
-                        <Input
-                          type="text"
+                        <textarea
+                          rows={2}
                           aria-label={`Feedback notes for ${sub.memberName}`}
-                          placeholder="Optional note..."
+                          placeholder="Write feedback notes (paragraphs welcome)..."
                           value={sub.notes}
                           onChange={(e) => handleNotesChange(idx, e.target.value)}
-                          className="h-9 text-xs"
+                          className="w-full min-w-[200px] min-h-[60px] resize-y rounded-lg border border-input bg-white px-2.5 py-1.5 text-xs leading-relaxed text-foreground placeholder:text-muted-foreground focus:outline-2 focus:outline-[#772583]"
                         />
                       )}
                     </TableCell>

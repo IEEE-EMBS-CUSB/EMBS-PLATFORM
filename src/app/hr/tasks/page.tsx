@@ -39,6 +39,8 @@ export default async function HrTasksPage() {
   type BulkTask = {
     id: string;
     title: string;
+    description?: string | null;
+    dueAt?: string | null;
     workType: WorkItemType;
     completionMode: TaskCompletionMode;
     committeeName: string;
@@ -392,6 +394,8 @@ export default async function HrTasksPage() {
             task: {
               id: t.id,
               title: t.title,
+              description: t.description ?? null,
+              dueAt: t.dueAt ? t.dueAt.toISOString() : null,
               workType: t.workType === "task" ? "task" : "assignment",
               completionMode:
                 t.completionMode === "hr_only" ? "hr_only" : "self_report",
