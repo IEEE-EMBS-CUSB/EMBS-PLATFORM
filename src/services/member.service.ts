@@ -803,12 +803,19 @@ export async function getMemberTasks(memberId: string): Promise<MemberTask[]> {
           ? task.createdAt.toISOString().slice(0, 10)
           : "",
         dueDate: task.dueAt ? task.dueAt.toISOString().slice(0, 10) : "",
+        dueAt: task.dueAt ? task.dueAt.toISOString() : null,
         submittedDate: submission.submittedAt
           ? submission.submittedAt.toISOString().slice(0, 10)
           : undefined,
+        submittedAt: submission.submittedAt
+          ? submission.submittedAt.toISOString()
+          : null,
         completedDate: submission.gradedAt
           ? submission.gradedAt.toISOString().slice(0, 10)
           : undefined,
+        completedAt: submission.gradedAt
+          ? submission.gradedAt.toISOString()
+          : null,
         effort: submission.effortScore ?? null,
         quality: submission.qualityScore,
         onTime:

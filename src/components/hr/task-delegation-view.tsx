@@ -23,6 +23,7 @@ import {
   type MemberComboboxOption,
 } from "@/components/ui/member-combobox";
 import type { MembershipRole } from "@/lib/auth-helpers";
+import { formatDisplayDateTime } from "@/lib/format";
 import {
   canAssignTask,
   canAssignTaskToRole,
@@ -49,6 +50,8 @@ export interface AssignedTaskItem {
   assignedByName: string;
   assignerRole: MembershipRole;
   dueAt: Date;
+  submittedAt?: string | null;
+  gradedAt?: string | null;
   maxPoints: number;
   status: "not_started" | "in_progress" | "completed";
   submissionUrl?: string | null;
@@ -467,14 +470,25 @@ export function TaskDelegationView({
                         {item.assignedByName}
                       </span>
                     </div>
-                    <div className="flex items-center gap-1.5">
-                      <Clock
-                        className="h-3.5 w-3.5 text-muted-foreground"
-                        aria-hidden="true"
-                      />
-                      <span>
-                        Due {new Date(item.dueAt).toLocaleDateString()}
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
+                      <span className="inline-flex items-center gap-1.5">
+                        <Clock
+                          className="h-3.5 w-3.5 text-muted-foreground"
+                          aria-hidden="true"
+                        />
+                        Due {formatDisplayDateTime(item.dueAt)}
                       </span>
+                      {item.submittedAt && (
+                        <span>
+                          {itemIsTask ? "Marked" : "Submitted"}{" "}
+                          {formatDisplayDateTime(item.submittedAt)}
+                        </span>
+                      )}
+                      {item.gradedAt && !itemIsTask && (
+                        <span>
+                          Graded {formatDisplayDateTime(item.gradedAt)}
+                        </span>
+                      )}
                     </div>
 
                     {item.submissionUrl &&

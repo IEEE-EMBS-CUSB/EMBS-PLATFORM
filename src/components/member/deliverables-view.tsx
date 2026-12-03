@@ -13,7 +13,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { formatDisplayDate } from "@/lib/format";
+import { formatDisplayDate, formatDisplayDateTime } from "@/lib/format";
 import type { MemberTask } from "@/types";
 
 interface MemberDeliverablesViewProps {
@@ -130,7 +130,12 @@ export function MemberDeliverablesView({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground tabular-nums">
-                    <span>Deadline {formatDisplayDate(item.dueDate)}</span>
+                    <span>
+                      Deadline{" "}
+                      {item.dueAt
+                        ? formatDisplayDateTime(item.dueAt)
+                        : formatDisplayDate(item.dueDate)}
+                    </span>
                     {!isTask && (
                       item.effort !== null ? (
                         <>
@@ -143,11 +148,23 @@ export function MemberDeliverablesView({
                         <span>Pending grade</span>
                       )
                     )}
-                    {!isTask && !item.completedDate && item.submittedDate && (
+                    {(item.submittedAt || item.submittedDate) && (
                       <span>
-                        Submitted {formatDisplayDate(item.submittedDate)}
+                        {isTask ? "Marked" : "Submitted"}{" "}
+                        {item.submittedAt
+                          ? formatDisplayDateTime(item.submittedAt)
+                          : formatDisplayDate(item.submittedDate!)}
                       </span>
                     )}
+                    {(item.completedAt || item.completedDate) &&
+                      (!isTask || item.completedAt !== item.submittedAt) && (
+                        <span>
+                          {isTask ? "Verified" : "Graded"}{" "}
+                          {item.completedAt
+                            ? formatDisplayDateTime(item.completedAt)
+                            : formatDisplayDate(item.completedDate!)}
+                        </span>
+                      )}
                   </div>
 
                   {item.submissionText && (
@@ -242,19 +259,30 @@ export function MemberDeliverablesView({
                         <p className="font-semibold text-foreground">
                           {item.title}
                         </p>
-                        {(item.completedDate ||
+                        {(item.submittedAt ||
                           item.submittedDate ||
+                          item.completedAt ||
+                          item.completedDate ||
                           (!isTask && safeUrl)) && (
-                          <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                            {item.completedDate ? (
+                          <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground tabular-nums">
+                            {(item.submittedAt || item.submittedDate) && (
                               <span>
-                                Completed {formatDisplayDate(item.completedDate)}
+                                {isTask ? "Marked" : "Submitted"}{" "}
+                                {item.submittedAt
+                                  ? formatDisplayDateTime(item.submittedAt)
+                                  : formatDisplayDate(item.submittedDate!)}
                               </span>
-                            ) : item.submittedDate ? (
-                              <span>
-                                Submitted {formatDisplayDate(item.submittedDate)}
-                              </span>
-                            ) : null}
+                            )}
+                            {(item.completedAt || item.completedDate) &&
+                              (!isTask ||
+                                item.completedAt !== item.submittedAt) && (
+                                <span>
+                                  {isTask ? "Verified" : "Graded"}{" "}
+                                  {item.completedAt
+                                    ? formatDisplayDateTime(item.completedAt)
+                                    : formatDisplayDate(item.completedDate!)}
+                                </span>
+                              )}
                             {!isTask && safeUrl && (
                               <a
                                 href={safeUrl}
@@ -293,7 +321,9 @@ export function MemberDeliverablesView({
                         )}
                       </TableCell>
                       <TableCell className="whitespace-nowrap py-3.5 text-sm text-muted-foreground tabular-nums">
-                        {formatDisplayDate(item.dueDate)}
+                        {item.dueAt
+                          ? formatDisplayDateTime(item.dueAt)
+                          : formatDisplayDate(item.dueDate)}
                       </TableCell>
                       <TableCell className="whitespace-nowrap py-3.5 text-sm text-muted-foreground tabular-nums">
                         {isTask ? (

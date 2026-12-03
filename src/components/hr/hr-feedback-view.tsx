@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { formatDisplayName, getFullNameTitle } from "@/lib/display-name";
+import { formatDisplayDateTime } from "@/lib/format";
 import {
   AlertTriangle,
   ArrowDownRight,
@@ -607,9 +608,9 @@ export function HrFeedbackView({
                   </p>
 
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-xs text-muted-foreground">
-                    <span>
+                    <span className="tabular-nums">
                       Logged by {formatDisplayName(item.createdByName || "HR Team")} ·{" "}
-                      {item.createdAt.slice(0, 10)}
+                      {formatDisplayDateTime(item.createdAt)}
                     </span>
                     {item.canEdit && (onUpdateFeedback || onDeleteFeedback) && (
                       <div className="flex items-center gap-1.5">

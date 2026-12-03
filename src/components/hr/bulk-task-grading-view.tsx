@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { formatDisplayName, getFullNameTitle } from "@/lib/display-name";
+import { formatDisplayDateTime } from "@/lib/format";
 import {
   calculateRubricPoints,
   DEFAULT_SEASON_SETTINGS,
@@ -44,6 +45,7 @@ export interface SubmissionGradingItem {
   submissionUrl?: string | null;
   submissionText?: string | null;
   submittedAt?: string | null;
+  gradedAt?: string | null;
   completed?: boolean;
 }
 
@@ -215,6 +217,8 @@ export function BulkTaskGradingView({
     const sub = submissions[idx];
     if (!sub?.submissionId) return;
 
+    const prevSub = sub;
+    const nowIso = new Date().toISOString();
     setSaveError(null);
     setTogglingId(sub.submissionId);
 
@@ -223,7 +227,9 @@ export function BulkTaskGradingView({
       copy[idx] = {
         ...copy[idx],
         completed: nextCompleted,
-        totalPoints: nextCompleted ? task.maxPoints : null,
+        totalPoints: nextCompleted ? taskState.maxPoints : null,
+        submittedAt: nextCompleted ? copy[idx].submittedAt ?? nowIso : null,
+        gradedAt: nextCompleted ? copy[idx].gradedAt ?? nowIso : null,
       };
       return copy;
     });
@@ -237,11 +243,7 @@ export function BulkTaskGradingView({
         if (res && !res.ok) {
           setSubmissions((prev) => {
             const copy = [...prev];
-            copy[idx] = {
-              ...copy[idx],
-              completed: !nextCompleted,
-              totalPoints: !nextCompleted ? task.maxPoints : null,
-            };
+            copy[idx] = prevSub;
             return copy;
           });
           setSaveError(
@@ -252,11 +254,7 @@ export function BulkTaskGradingView({
     } catch (err: unknown) {
       setSubmissions((prev) => {
         const copy = [...prev];
-        copy[idx] = {
-          ...copy[idx],
-          completed: !nextCompleted,
-          totalPoints: !nextCompleted ? task.maxPoints : null,
-        };
+        copy[idx] = prevSub;
         return copy;
       });
       setSaveError(
@@ -317,6 +315,17 @@ export function BulkTaskGradingView({
           return;
         }
       }
+      const gradedIds = new Set(
+        gradableRows.map((r) => r.submissionId).filter(Boolean)
+      );
+      const gradedIso = new Date().toISOString();
+      setSubmissions((prev) =>
+        prev.map((row) =>
+          row.submissionId && gradedIds.has(row.submissionId)
+            ? { ...row, gradedAt: row.gradedAt ?? gradedIso }
+            : row
+        )
+      );
       setHasUnsavedChanges(false);
       setSavedNotification(true);
       setTimeout(() => setSavedNotification(false), 3000);
@@ -468,8 +477,11 @@ export function BulkTaskGradingView({
               <p className="mt-1 break-words font-heading text-sm font-bold leading-snug text-[#002855]">
                 {taskState.title}
               </p>
-              <p className="mt-0.5 break-words text-xs text-muted-foreground">
+              <p className="mt-0.5 break-words text-xs text-muted-foreground tabular-nums">
                 {taskState.committeeName}
+                {taskState.dueAt && (
+                  <span> · Due {formatDisplayDateTime(taskState.dueAt)}</span>
+                )}
               </p>
             </div>
           </div>
@@ -749,12 +761,13 @@ export function BulkTaskGradingView({
                 const isDone = Boolean(
                   sub.completed ?? (sub.totalPoints !== null && sub.totalPoints > 0)
                 );
+                const markedTimestamp = sub.submittedAt ?? sub.gradedAt ?? null;
                 return (
                   <div
                     key={sub.membershipId}
                     className="flex flex-wrap items-center justify-between gap-2.5 px-4 py-3 sm:grid sm:grid-cols-[minmax(0,1fr)_112px_96px] sm:gap-3"
                   >
-                    <div className="flex min-w-0 items-center gap-2.5">
+                    <div className="flex min-w-0 items-start gap-2.5">
                       {!readOnly && (
                         <input
                           type="checkbox"
@@ -764,15 +777,22 @@ export function BulkTaskGradingView({
                             handleToggleChecklist(idx, e.target.checked)
                           }
                           aria-label={`Mark ${taskState.title} completed for ${sub.memberName}`}
-                          className="h-4 w-4 shrink-0 cursor-pointer rounded border-border accent-[#772583]"
+                          className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer rounded border-border accent-[#772583]"
                         />
                       )}
-                      <span
-                        className="truncate font-heading text-sm font-bold text-[#002855]"
-                        title={getFullNameTitle(sub.memberName)}
-                      >
-                        {formatDisplayName(sub.memberName)}
-                      </span>
+                      <div className="min-w-0">
+                        <span
+                          className="block truncate font-heading text-sm font-bold text-[#002855]"
+                          title={getFullNameTitle(sub.memberName)}
+                        >
+                          {formatDisplayName(sub.memberName)}
+                        </span>
+                        {markedTimestamp && (
+                          <span className="mt-0.5 block text-[11px] text-muted-foreground tabular-nums">
+                            Marked {formatDisplayDateTime(markedTimestamp)}
+                          </span>
+                        )}
+                      </div>
                     </div>
 
                     <div className="flex items-center gap-2 sm:contents">
@@ -901,32 +921,70 @@ export function BulkTaskGradingView({
                     {sub.totalPoints ?? "—"} pts
                   </div>
 
-                  {/* Submission link & full non-truncated multi-paragraph notes */}
+                  {/* Submission link, timestamps & full non-truncated multi-paragraph notes */}
                   <div className="col-span-2 min-w-0 text-xs lg:order-2 lg:col-span-1">
-                    {safeUrl || sub.submissionText?.trim() ? (
-                      <div className="space-y-1.5">
-                        {safeUrl && (
-                          <a
-                            href={safeUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 font-semibold text-[#00629b] underline-offset-2 hover:underline"
-                          >
-                            <span>Open link</span>
-                            <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                          </a>
-                        )}
-                        {sub.submissionText?.trim() && (
-                          <p className="whitespace-pre-wrap break-words rounded-md border border-border/70 bg-[#f8f9fb] px-2.5 py-2 text-xs leading-relaxed text-foreground">
-                            {sub.submissionText}
-                          </p>
-                        )}
-                      </div>
-                    ) : (
-                      <span className="text-muted-foreground">
-                        Not submitted
-                      </span>
-                    )}
+                    {(() => {
+                      const isLate = Boolean(
+                        sub.submittedAt &&
+                          taskState.dueAt &&
+                          new Date(sub.submittedAt).getTime() >
+                            new Date(taskState.dueAt).getTime()
+                      );
+                      const hasContent = Boolean(
+                        safeUrl ||
+                          sub.submissionText?.trim() ||
+                          sub.submittedAt ||
+                          sub.gradedAt
+                      );
+                      if (!hasContent) {
+                        return (
+                          <span className="text-muted-foreground">
+                            Not submitted
+                          </span>
+                        );
+                      }
+                      return (
+                        <div className="space-y-1.5">
+                          {safeUrl && (
+                            <a
+                              href={safeUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 font-semibold text-[#00629b] underline-offset-2 hover:underline"
+                            >
+                              <span>Open link</span>
+                              <ExternalLink
+                                className="h-3 w-3"
+                                aria-hidden="true"
+                              />
+                            </a>
+                          )}
+                          {sub.submittedAt && (
+                            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground tabular-nums">
+                              <span>
+                                Submitted{" "}
+                                {formatDisplayDateTime(sub.submittedAt)}
+                              </span>
+                              {isLate && (
+                                <span className="rounded bg-[#ba0c2f]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[#ba0c2f]">
+                                  Late
+                                </span>
+                              )}
+                            </div>
+                          )}
+                          {sub.gradedAt && (
+                            <p className="text-[11px] text-muted-foreground tabular-nums">
+                              Graded {formatDisplayDateTime(sub.gradedAt)}
+                            </p>
+                          )}
+                          {sub.submissionText?.trim() && (
+                            <p className="whitespace-pre-wrap break-words rounded-md border border-border/70 bg-[#f8f9fb] px-2.5 py-2 text-xs leading-relaxed text-foreground">
+                              {sub.submissionText}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   {/* 3-column Rubric Score Inputs (Effort / Quality / Timeliness) */}

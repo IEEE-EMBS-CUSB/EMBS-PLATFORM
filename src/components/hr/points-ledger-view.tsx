@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { formatDisplayName, getFullNameTitle } from "@/lib/display-name";
+import { formatDisplayDateTime } from "@/lib/format";
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -400,8 +401,8 @@ export function PointsLedgerView({
           <div
             className={`hidden border-b border-border bg-[#f8f9fb] px-4 py-2.5 text-xs font-semibold text-muted-foreground lg:grid lg:items-center lg:gap-3 ${
               readOnly
-                ? "lg:grid-cols-[96px_minmax(0,1.2fr)_minmax(0,0.9fr)_124px_minmax(0,1.5fr)_92px_minmax(0,0.8fr)]"
-                : "lg:grid-cols-[96px_minmax(0,1.2fr)_minmax(0,0.9fr)_124px_minmax(0,1.4fr)_92px_minmax(0,0.8fr)_76px]"
+                ? "lg:grid-cols-[148px_minmax(0,1.2fr)_minmax(0,0.9fr)_124px_minmax(0,1.5fr)_92px_minmax(0,0.8fr)]"
+                : "lg:grid-cols-[148px_minmax(0,1.2fr)_minmax(0,0.9fr)_124px_minmax(0,1.4fr)_92px_minmax(0,0.8fr)_76px]"
             }`}
           >
             <span>Date</span>
@@ -425,8 +426,8 @@ export function PointsLedgerView({
                   key={entry.id}
                   className={`grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 gap-y-2 p-4 lg:items-center lg:gap-3 lg:py-3 ${
                     readOnly
-                      ? "lg:grid-cols-[96px_minmax(0,1.2fr)_minmax(0,0.9fr)_124px_minmax(0,1.5fr)_92px_minmax(0,0.8fr)]"
-                      : "lg:grid-cols-[96px_minmax(0,1.2fr)_minmax(0,0.9fr)_124px_minmax(0,1.4fr)_92px_minmax(0,0.8fr)_76px]"
+                      ? "lg:grid-cols-[148px_minmax(0,1.2fr)_minmax(0,0.9fr)_124px_minmax(0,1.5fr)_92px_minmax(0,0.8fr)]"
+                      : "lg:grid-cols-[148px_minmax(0,1.2fr)_minmax(0,0.9fr)_124px_minmax(0,1.4fr)_92px_minmax(0,0.8fr)_76px]"
                   }`}
                 >
                   {/* Member */}
@@ -466,7 +467,7 @@ export function PointsLedgerView({
                       {getSourceBadge(entry.sourceType)}
                     </div>
                     <span className="text-muted-foreground tabular-nums lg:order-1">
-                      {entry.createdAt.slice(0, 10)}
+                      {formatDisplayDateTime(entry.createdAt)}
                     </span>
                   </div>
 

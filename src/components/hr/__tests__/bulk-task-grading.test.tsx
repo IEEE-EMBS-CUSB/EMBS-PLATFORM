@@ -558,4 +558,86 @@ describe("BulkTaskGradingView Component", () => {
     );
     expect(graderNotesFields[0].tagName).toBe("TEXTAREA");
   });
+
+  it("displays deadline, submission date/time (with Late indicator), and task completion timestamps", () => {
+    const { rerender } = render(
+      <BulkTaskGradingView
+        task={{
+          id: "t-dates",
+          title: "Signal Processing Lab",
+          committeeName: "AI and Machine Learning",
+          dueAt: "2026-12-10T18:00:00.000Z",
+          maxPoints: 50,
+          workType: "assignment",
+        }}
+        submissions={[
+          {
+            submissionId: "sub-late",
+            membershipId: "m-1",
+            memberName: "Salma El-Sayed",
+            effortScore: 5,
+            qualityScore: 4,
+            timelinessScore: 2,
+            totalPoints: 40,
+            notes: "Good work",
+            submittedAt: "2026-12-11T12:30:00.000Z",
+            gradedAt: "2026-12-12T09:15:00.000Z",
+            submissionUrl: "https://github.com/example/lab",
+            submissionText: null,
+          },
+        ]}
+        collapsible
+        defaultExpanded
+      />
+    );
+
+    // Deadline shown in card header with date and time (Africa/Cairo UTC+2: Dec 10, 2026, 8:00 PM)
+    expect(screen.getByText(/Due Dec 10, 2026, 8:00 PM/i)).toBeInTheDocument();
+    // Exact submission timestamp + Late badge (Dec 11, 2026, 2:30 PM)
+    expect(
+      screen.getByText(/Submitted Dec 11, 2026, 2:30 PM/i)
+    ).toBeInTheDocument();
+    expect(screen.getByText(/^Late$/i)).toBeInTheDocument();
+    // Graded timestamp (Dec 12, 2026, 11:15 AM)
+    expect(
+      screen.getByText(/Graded Dec 12, 2026, 11:15 AM/i)
+    ).toBeInTheDocument();
+
+    // Checkable HR task also shows when it was marked submitted / completed
+    rerender(
+      <BulkTaskGradingView
+        task={{
+          id: "t-check-dates",
+          title: "Complete IEEE Safety Form",
+          committeeName: "AI and Machine Learning",
+          dueAt: "2026-12-15T18:00:00.000Z",
+          maxPoints: 10,
+          workType: "task",
+          completionMode: "self_report",
+        }}
+        submissions={[
+          {
+            submissionId: "sub-check-1",
+            membershipId: "m-2",
+            memberName: "Omar Tarek",
+            effortScore: null,
+            qualityScore: null,
+            timelinessScore: null,
+            totalPoints: 10,
+            notes: "",
+            submittedAt: "2026-12-14T14:05:00.000Z",
+            gradedAt: "2026-12-14T14:05:00.000Z",
+            completed: true,
+          },
+        ]}
+        collapsible
+        defaultExpanded
+      />
+    );
+
+    expect(screen.getByText(/Due Dec 15, 2026, 8:00 PM/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Marked Dec 14, 2026, 4:05 PM/i)
+    ).toBeInTheDocument();
+  });
 });

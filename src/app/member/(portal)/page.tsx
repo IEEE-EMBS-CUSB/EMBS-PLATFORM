@@ -8,7 +8,7 @@ import { ScoreBreakdown } from "@/components/data-display/score-breakdown";
 import { MemberEngagementCard } from "@/components/data-display/member-engagement-card";
 import { EmptyState } from "@/components/states/empty-state";
 import { MemberDashboardLoadingState } from "@/components/states/loading-state";
-import { formatDisplayDate } from "@/lib/format";
+import { formatDisplayDate, formatDisplayDateTime } from "@/lib/format";
 import { requireMemberSession } from "@/lib/portal-guards";
 import { getMemberDashboard, getMemberTasks } from "@/services/member.service";
 
@@ -261,7 +261,18 @@ async function MemberDashboardContent() {
                       {item.title}
                     </p>
                     <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
-                      Due {formatDisplayDate(item.dueDate)}
+                      Due{" "}
+                      {item.dueAt
+                        ? formatDisplayDateTime(item.dueAt)
+                        : formatDisplayDate(item.dueDate)}
+                      {(item.submittedAt || item.submittedDate) && (
+                        <>
+                          {" · Submitted "}
+                          {item.submittedAt
+                            ? formatDisplayDateTime(item.submittedAt)
+                            : formatDisplayDate(item.submittedDate!)}
+                        </>
+                      )}
                     </p>
                   </div>
                   <div className="flex items-center gap-2.5">

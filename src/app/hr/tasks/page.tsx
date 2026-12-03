@@ -60,6 +60,7 @@ export default async function HrTasksPage() {
     submissionUrl?: string | null;
     submissionText?: string | null;
     submittedAt?: string | null;
+    gradedAt?: string | null;
     completed?: boolean;
   };
   const bulkTasks: {
@@ -151,6 +152,7 @@ export default async function HrTasksPage() {
                   maxPoints: schema.tasks.maxPoints,
                   totalPoints: schema.taskSubmissions.totalPoints,
                   submittedAt: schema.taskSubmissions.submittedAt,
+                  gradedAt: schema.taskSubmissions.gradedAt,
                   submissionUrl: schema.taskSubmissions.submissionUrl,
                   submissionText: schema.taskSubmissions.submissionText,
                 })
@@ -284,6 +286,8 @@ export default async function HrTasksPage() {
           assignerRole:
             creator?.role ?? (s.workType === "task" ? "hr_admin" : "director"),
           dueAt: s.dueAt,
+          submittedAt: s.submittedAt ? s.submittedAt.toISOString() : null,
+          gradedAt: s.gradedAt ? s.gradedAt.toISOString() : null,
           maxPoints: s.maxPoints,
           status:
             s.totalPoints !== null
@@ -384,6 +388,7 @@ export default async function HrTasksPage() {
             submissionUrl: sub.submissionUrl,
             submissionText: sub.submissionText,
             submittedAt: sub.submittedAt ? sub.submittedAt.toISOString() : null,
+            gradedAt: sub.gradedAt ? sub.gradedAt.toISOString() : null,
             completed: sub.gradedAt !== null && (sub.totalPoints ?? 0) > 0,
           });
           subsByTask.set(sub.taskId, list);

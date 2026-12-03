@@ -102,8 +102,11 @@ export interface MemberTask {
   completionMode?: "self_report" | "hr_only";
   assignedDate: string;
   dueDate: string;
+  dueAt?: string | null;
   submittedDate?: string;
+  submittedAt?: string | null;
   completedDate?: string;
+  completedAt?: string | null;
   status: MemberTaskStatus;
   /** 1 (small) to 5 (huge), null while ungraded. */
   effort: number | null;
