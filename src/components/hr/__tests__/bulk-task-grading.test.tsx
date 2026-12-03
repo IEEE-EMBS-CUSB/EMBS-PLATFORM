@@ -489,9 +489,6 @@ describe("BulkTaskGradingView Component", () => {
     );
 
     expect(screen.getByText(/^Read-only$/i)).toBeInTheDocument();
-    expect(
-      screen.getByText(/Read-only view of member submissions and grades/i)
-    ).toBeInTheDocument();
     expect(screen.queryByText(/to grade/i)).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /save grades/i })

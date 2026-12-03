@@ -7,7 +7,6 @@ import {
   ArrowDownRight,
   ArrowUpRight,
   CalendarCheck,
-  Eye,
   EyeOff,
   Lock,
   MessageSquare,
@@ -442,29 +441,19 @@ export function HrFeedbackView({
         </div>
       )}
 
-      {/* Explicit Visibility & Privacy Matrix Banner */}
-      <div className="flex items-start gap-3 rounded-lg border border-[#00629b]/25 bg-[#f0f6fa] p-4 text-xs text-[#002855]">
-        <Lock
-          className="mt-0.5 h-4 w-4 shrink-0 text-[#00629b]"
-          aria-hidden="true"
-        />
-        <div className="space-y-1">
-          <p className="font-bold">Visibility</p>
-          <p>
-            <strong>Sent to Member</strong> (Public Recognition, Excused
-            Absence, General Note, and <strong>Official Warning</strong>) appears
-            in the member&apos;s portal.
-          </p>
-          <p>
-            <strong>Hidden HR Notes</strong> are visible only to Master Admin,
-            Track Director, HR Admin, and the committee&apos;s HR Member —{" "}
-            <strong>
-              never visible to the member, attendees, or committee heads
-            </strong>
-            .
-          </p>
-        </div>
-      </div>
+      {/* Compact visibility reminder */}
+      {canCreateWarning && (
+        <p className="flex items-center gap-2 text-xs text-muted-foreground">
+          <Lock
+            className="h-3.5 w-3.5 shrink-0 text-[#00629b]"
+            aria-hidden="true"
+          />
+          <span>
+            Hidden HR notes are never visible to the member, attendees, or
+            committee heads.
+          </span>
+        </p>
+      )}
 
       {/* Filter and Search Bar */}
       <Card className="border-border">
@@ -581,19 +570,12 @@ export function HrFeedbackView({
                         {meta.label}
                       </span>
 
-                      <span className="inline-flex items-center gap-1 rounded-full border border-border bg-white px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
-                        {meta.visibility === "hidden" ? (
-                          <>
-                            <EyeOff className="h-3 w-3" aria-hidden="true" />
-                            Hidden from member
-                          </>
-                        ) : (
-                          <>
-                            <Eye className="h-3 w-3" aria-hidden="true" />
-                            Sent to member
-                          </>
-                        )}
-                      </span>
+                      {meta.visibility === "hidden" && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-border bg-white px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                          <EyeOff className="h-3 w-3" aria-hidden="true" />
+                          Hidden from member
+                        </span>
+                      )}
 
                       {delta !== 0 && (
                         <span

@@ -1311,10 +1311,22 @@ export function RosterManagerView({
               })}
             </div>
             {uncoveredCommittees.length > 0 && (
-              <p className="mt-3 text-[11px] text-muted-foreground">
-                <strong className="text-[#002855]">Uncovered:</strong>{" "}
-                {uncoveredCommittees.map((c) => c.name).join(", ")}
-              </p>
+              <details className="mt-3 text-[11px] text-muted-foreground">
+                <summary className="cursor-pointer font-semibold text-[#002855] hover:text-[#772583]">
+                  Show {uncoveredCommittees.length} uncovered committee
+                  {uncoveredCommittees.length === 1 ? "" : "s"}
+                </summary>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {uncoveredCommittees.map((c) => (
+                    <span
+                      key={c.id}
+                      className="rounded-full border border-border bg-[#f8f9fb] px-2 py-0.5 text-[11px] text-[#002855]"
+                    >
+                      {c.name}
+                    </span>
+                  ))}
+                </div>
+              </details>
             )}
           </CardContent>
         </Card>

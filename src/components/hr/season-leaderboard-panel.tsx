@@ -311,11 +311,13 @@ export function SeasonLeaderboardPanel({
                     )}
                     {style.label}
                   </Badge>
-                  <Badge
-                    className={`text-[10px] font-semibold ${TIER_BADGE_CLASSES[entry.tier]}`}
-                  >
-                    {entry.tier}
-                  </Badge>
+                  {entry.tier !== "Member" && (
+                    <Badge
+                      className={`text-[10px] font-semibold ${TIER_BADGE_CLASSES[entry.tier]}`}
+                    >
+                      {entry.tier}
+                    </Badge>
+                  )}
                 </div>
                 <p
                   className="mt-2.5 truncate font-heading text-base font-bold text-[#002855]"
@@ -430,11 +432,13 @@ export function SeasonLeaderboardPanel({
                                 <span className="font-mono text-xs font-bold text-[#772583] tabular-nums">
                                   {e.seasonPoints} pts
                                 </span>
-                                <Badge
-                                  className={`text-[10px] font-semibold ${TIER_BADGE_CLASSES[e.tier]}`}
-                                >
-                                  {e.tier}
-                                </Badge>
+                                {e.tier !== "Member" && (
+                                  <Badge
+                                    className={`text-[10px] font-semibold ${TIER_BADGE_CLASSES[e.tier]}`}
+                                  >
+                                    {e.tier}
+                                  </Badge>
+                                )}
                               </div>
                               <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#e6ebf2]">
                                 <div
@@ -542,11 +546,13 @@ export function SeasonLeaderboardPanel({
                         <span className="font-mono text-sm font-bold text-[#772583] tabular-nums">
                           {e.seasonPoints} pts
                         </span>
-                        <Badge
-                          className={`text-[10px] font-semibold ${TIER_BADGE_CLASSES[e.tier]}`}
-                        >
-                          {e.tier}
-                        </Badge>
+                        {e.tier !== "Member" && (
+                          <Badge
+                            className={`text-[10px] font-semibold ${TIER_BADGE_CLASSES[e.tier]}`}
+                          >
+                            {e.tier}
+                          </Badge>
+                        )}
                       </div>
                     </div>
 

@@ -2044,7 +2044,9 @@ export function AttendanceManagerView({
             ? sheetSession.locationAddress.trim() || null
             : null;
 
-        const showRoleTag = sheetSession.committeeId === null;
+        const showRoleTag =
+          sheetSession.committeeId === null &&
+          rosterRows.some((r) => r.role !== "member");
 
         return (
         <div

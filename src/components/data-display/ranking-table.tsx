@@ -116,6 +116,8 @@ export function RankingTable({
         {entries.map((entry) => {
           const isHighlighted = highlightMemberId === entry.memberId;
           const isFirst = entry.rank === 1 && !isHighlighted;
+          const showRole =
+            Boolean(entry.role) && entry.role.toLowerCase() !== "member";
           return (
             <li
               key={entry.memberId}
@@ -137,20 +139,22 @@ export function RankingTable({
                     </span>
                     {isHighlighted && <YouPill />}
                   </p>
-                  <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
-                    <span>{entry.role}</span>
-                    {showCommittee && (
-                      <>
+                  {(showRole || showCommittee) && (
+                    <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
+                      {showRole && <span>{entry.role}</span>}
+                      {showRole && showCommittee && (
                         <span aria-hidden="true">·</span>
+                      )}
+                      {showCommittee && (
                         <Link
                           href={`/leaderboards/committees/${entry.committeeSlug}?month=${month}`}
                           className="font-medium text-[#00629b] hover:underline"
                         >
                           {entry.committeeName}
                         </Link>
-                      </>
-                    )}
-                  </p>
+                      )}
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -196,6 +200,8 @@ export function RankingTable({
             {entries.map((entry) => {
               const isHighlighted = highlightMemberId === entry.memberId;
               const isFirst = entry.rank === 1 && !isHighlighted;
+              const showRole =
+                Boolean(entry.role) && entry.role.toLowerCase() !== "member";
               return (
                 <TableRow
                   key={entry.memberId}
@@ -217,9 +223,11 @@ export function RankingTable({
                         {formatDisplayName(entry.memberName)}
                         {isHighlighted && <YouPill />}
                       </span>
-                      <span className="mt-0.5 text-xs text-muted-foreground">
-                        {entry.role}
-                      </span>
+                      {showRole && (
+                        <span className="mt-0.5 text-xs text-muted-foreground">
+                          {entry.role}
+                        </span>
+                      )}
                     </div>
                   </TableCell>
                   {showCommittee && (

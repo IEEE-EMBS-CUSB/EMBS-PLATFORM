@@ -87,7 +87,8 @@ async function MemberDashboardContent() {
             )}
           </div>
           <p className="text-sm text-muted-foreground">
-            {profile.committee.name} · {profile.role}
+            {profile.committee.name}
+            {profile.role !== "Member" ? ` · ${profile.role}` : ""}
             {currentMonthScore ? ` · ${currentMonthScore.monthLabel}` : ""}
           </p>
         </div>

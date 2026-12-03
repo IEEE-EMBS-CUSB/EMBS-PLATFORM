@@ -192,6 +192,11 @@ export function StatisticsView({ dataset }: StatisticsViewProps) {
     return dataset.committees.filter((c) => c.trackId === filters.trackId);
   }, [dataset.committees, filters.trackId]);
 
+  const hasMixedRolesInPeople = useMemo(
+    () => stats.people.some((p) => p.roles.some((r) => r !== "member")),
+    [stats.people]
+  );
+
   const displayedPeople = useMemo(() => {
     const base =
       peopleFlagFilter === "all"
@@ -301,8 +306,7 @@ export function StatisticsView({ dataset }: StatisticsViewProps) {
             )}
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
-            Graphical performance, attendance, work pipeline, and engagement
-            analytics for the people you manage.
+            Performance, attendance, and work metrics for your scope.
           </p>
         </div>
 
@@ -1827,12 +1831,23 @@ export function StatisticsView({ dataset }: StatisticsViewProps) {
                                   >
                                     {formatDisplayName(p.fullName)}
                                   </p>
-                                  <p className="text-[11px] text-muted-foreground">
-                                    {p.roles
-                                      .map((r) => ROLE_LABELS[r])
-                                      .join(" · ")}{" "}
-                                    · {p.committeeNames.join(", ")}
-                                  </p>
+                                  {(hasMixedRolesInPeople ||
+                                    dataset.scopeKind !== "committee") && (
+                                    <p className="text-[11px] text-muted-foreground">
+                                      {[
+                                        hasMixedRolesInPeople
+                                          ? p.roles
+                                              .map((r) => ROLE_LABELS[r])
+                                              .join(" · ")
+                                          : null,
+                                        dataset.scopeKind !== "committee"
+                                          ? p.committeeNames.join(", ")
+                                          : null,
+                                      ]
+                                        .filter(Boolean)
+                                        .join(" · ")}
+                                    </p>
+                                  )}
                                   {p.phoneNumber && (
                                     <div className="mt-0.5">
                                       <WhatsAppPhoneLink
@@ -1849,13 +1864,14 @@ export function StatisticsView({ dataset }: StatisticsViewProps) {
                                     <span className="font-mono text-xs font-bold text-[#002855] tabular-nums">
                                       {p.points} pts
                                     </span>
-                                    {p.isLeaderboardEligible && (
-                                      <Badge
-                                        className={`text-[10px] font-semibold ${TIER_BADGE_CLASSES[p.tier]}`}
-                                      >
-                                        {p.tier}
-                                      </Badge>
-                                    )}
+                                    {p.isLeaderboardEligible &&
+                                      p.tier !== "Member" && (
+                                        <Badge
+                                          className={`text-[10px] font-semibold ${TIER_BADGE_CLASSES[p.tier]}`}
+                                        >
+                                          {p.tier}
+                                        </Badge>
+                                      )}
                                   </div>
                                   <p className="font-mono text-[10px] text-muted-foreground tabular-nums">
                                     Att {p.attendancePoints} · Work{" "}
@@ -1998,10 +2014,23 @@ export function StatisticsView({ dataset }: StatisticsViewProps) {
                               >
                                 {formatDisplayName(p.fullName)}
                               </p>
-                              <p className="truncate text-[11px] text-muted-foreground">
-                                {p.roles.map((r) => ROLE_LABELS[r]).join(" · ")}{" "}
-                                · {p.committeeNames.join(", ")}
-                              </p>
+                              {(hasMixedRolesInPeople ||
+                                dataset.scopeKind !== "committee") && (
+                                <p className="truncate text-[11px] text-muted-foreground">
+                                  {[
+                                    hasMixedRolesInPeople
+                                      ? p.roles
+                                          .map((r) => ROLE_LABELS[r])
+                                          .join(" · ")
+                                      : null,
+                                    dataset.scopeKind !== "committee"
+                                      ? p.committeeNames.join(", ")
+                                      : null,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(" · ")}
+                                </p>
+                              )}
                               {p.phoneNumber && (
                                 <div className="mt-0.5">
                                   <WhatsAppPhoneLink
@@ -2015,13 +2044,14 @@ export function StatisticsView({ dataset }: StatisticsViewProps) {
                               <span className="font-mono text-xs font-bold text-[#772583] tabular-nums">
                                 {p.points} pts
                               </span>
-                              {p.isLeaderboardEligible && (
-                                <Badge
-                                  className={`text-[10px] font-semibold ${TIER_BADGE_CLASSES[p.tier]}`}
-                                >
-                                  {p.tier}
-                                </Badge>
-                              )}
+                              {p.isLeaderboardEligible &&
+                                p.tier !== "Member" && (
+                                  <Badge
+                                    className={`text-[10px] font-semibold ${TIER_BADGE_CLASSES[p.tier]}`}
+                                  >
+                                    {p.tier}
+                                  </Badge>
+                                )}
                             </div>
                           </div>
 

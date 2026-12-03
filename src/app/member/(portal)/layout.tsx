@@ -52,7 +52,11 @@ export default async function MemberPortalLayout({
     <PortalShell
       portalType="member"
       userName={profile.fullName}
-      subtitle={`${profile.committee.name} · ${profile.role}`}
+      subtitle={
+        profile.role !== "Member"
+          ? `${profile.committee.name} · ${profile.role}`
+          : profile.committee.name
+      }
       currentUserRole={role}
       contexts={toContextPickerOptions(eligibleContexts)}
       activeMembershipId={session.participantId}

@@ -808,7 +808,7 @@ export function BulkTaskGradingView({
           {!collapsible && (
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="font-heading text-xl font-bold tracking-tight text-[#002855]">
-                Keyboard Bulk Grading
+                Grading
               </h2>
               <span className="inline-flex rounded-full bg-[#ebf3f8] px-2.5 py-0.5 text-[11px] font-semibold text-[#00629b]">
                 Assignment
@@ -816,13 +816,11 @@ export function BulkTaskGradingView({
             </div>
           )}
           <p className="mt-0.5 text-xs text-muted-foreground">
-            {task.title} · {task.committeeName} (Max {task.maxPoints} pts ·
-            Effort ×{gradingWeights.effortWeight}, Quality ×
-            {gradingWeights.qualityWeight}, Timeliness ×
-            {gradingWeights.timelinessWeight}).{" "}
-            {readOnly
-              ? "Read-only view of member submissions and grades."
-              : "Tab across rows to grade."}
+            {!collapsible && `${taskState.title} · ${taskState.committeeName} · `}
+            Max {taskState.maxPoints} pts · Effort ×{gradingWeights.effortWeight}
+            , Quality ×{gradingWeights.qualityWeight}, Timeliness ×
+            {gradingWeights.timelinessWeight}
+            {readOnly ? " · Read-only" : ""}
           </p>
           {task.description?.trim() && (
             <p className="mt-1.5 whitespace-pre-wrap break-words rounded-md border border-border/70 bg-white px-3 py-2 text-xs leading-relaxed text-foreground">

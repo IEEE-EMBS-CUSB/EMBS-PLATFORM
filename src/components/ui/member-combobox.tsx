@@ -243,8 +243,11 @@ export function MemberCombobox({
         filteredOptions.map((opt, idx) => {
           const isSelected = opt.id === value;
           const isHighlighted = idx === highlightedIndex;
+          const showRole = options.some(
+            (o) => o.roleLabel && o.roleLabel.toLowerCase() !== "member"
+          );
           const metaParts = [
-            opt.roleLabel,
+            showRole ? opt.roleLabel : undefined,
             opt.committeeName,
             opt.email,
           ].filter(Boolean);
@@ -457,11 +460,14 @@ export function MemberMultiCombobox({
               >
                 {formatDisplayName(opt.fullName)}
               </span>
-              {opt.roleLabel && (
-                <span className="shrink-0 rounded bg-white/80 px-1.5 py-0.5 text-[10px] font-semibold text-[#772583]">
-                  {opt.roleLabel}
-                </span>
-              )}
+              {opt.roleLabel &&
+                options.some(
+                  (o) => o.roleLabel && o.roleLabel.toLowerCase() !== "member"
+                ) && (
+                  <span className="shrink-0 rounded bg-white/80 px-1.5 py-0.5 text-[10px] font-semibold text-[#772583]">
+                    {opt.roleLabel}
+                  </span>
+                )}
               {!disabled && (
                 <button
                   type="button"

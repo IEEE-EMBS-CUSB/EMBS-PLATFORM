@@ -94,4 +94,20 @@ describe("RankingTable", () => {
       screen.getByText(/no published rankings available/i)
     ).toBeInTheDocument();
   });
+
+  it("omits redundant Member role labels on ranked member rows", () => {
+    const { container } = render(
+      <RankingTable
+        entries={[SAMPLE_ENTRIES[1]]}
+        month="2026-10"
+        showCommittee={false}
+      />
+    );
+
+    expect(screen.getAllByText("Ziad Hany").length).toBeGreaterThanOrEqual(1);
+    const mobileList = container.querySelector("ol")!;
+    expect(mobileList.textContent).not.toContain("Member");
+    const tbody = container.querySelector("tbody")!;
+    expect(tbody.textContent).not.toContain("Member");
+  });
 });
