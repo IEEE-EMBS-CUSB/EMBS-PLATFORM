@@ -154,12 +154,13 @@ describe("CommitteeLeadersShowcase", () => {
       />
     );
 
-    // 2-way tie: single crowned icon, BOTH names rendered under it
+    // 2-way tie: single crowned icon, BOTH names rendered under it with "&" separator
     const aiLink = screen.getByRole("link", {
-      name: /Ahmed Ali.*Nour Hassan/i,
+      name: /Ahmed Ali.*&.*Nour Hassan/i,
     });
     expect(aiLink.querySelectorAll('[data-slot="leader-crown"]')).toHaveLength(1);
     expect(screen.getByText("Ahmed Ali")).toBeInTheDocument();
+    expect(screen.getByText("&")).toBeInTheDocument();
     expect(screen.getByText("Nour Hassan")).toBeInTheDocument();
 
     // 3-way tie: single crowned icon, says multiple people got it instead of listing all names

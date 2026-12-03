@@ -208,14 +208,18 @@ export function CommitteeLeadersShowcase({
                   </p>
                 ) : topLeaders.length === 2 ? (
                   <div
-                    className="mt-2.5 w-full space-y-0.5 font-heading text-sm font-bold leading-4 text-[#002855] transition-colors group-hover:text-[#772583]"
+                    className="mt-2.5 w-full space-y-0.5 font-heading text-xs font-bold leading-4 text-[#002855] transition-colors group-hover:text-[#772583]"
                     title={topLeaders.map((l) => l.memberName).join(" & ")}
                   >
-                    {topLeaders.map((item, idx) => (
-                      <p key={`${committee.id}-leader-${idx}`} className="truncate">
-                        {formatDisplayName(item.memberName)}
-                      </p>
-                    ))}
+                    <p className="truncate">
+                      {formatDisplayName(topLeaders[0].memberName)}
+                    </p>
+                    <p className="text-[10px] font-semibold leading-3 text-[#772583]/75">
+                      &amp;
+                    </p>
+                    <p className="truncate">
+                      {formatDisplayName(topLeaders[1].memberName)}
+                    </p>
                   </div>
                 ) : (
                   <p

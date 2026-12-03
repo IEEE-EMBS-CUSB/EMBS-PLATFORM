@@ -353,7 +353,7 @@ export function LeaderboardPublisherView({
                 Historical rankings permanently locked
                 {snapshot.publishedAt ? ` on ${snapshot.publishedAt}` : ""}
                 {snapshot.publishedByName
-                  ? ` by ${snapshot.publishedByName}`
+                  ? ` by ${formatDisplayName(snapshot.publishedByName)}`
                   : ""}
                 . Public leaderboards now display these standings.
               </span>
@@ -463,16 +463,20 @@ export function LeaderboardPublisherView({
                               </div>
                             ) : leaders.length === 2 ? (
                               <div
-                                className="space-y-0.5 font-semibold text-foreground"
+                                className="flex flex-wrap items-center gap-x-1.5 font-semibold text-foreground"
                                 title={leaders
                                   .map((l) => l.memberName)
                                   .join(" & ")}
                               >
-                                {leaders.map((l) => (
-                                  <div key={l.memberId} className="truncate">
-                                    {formatDisplayName(l.memberName)}
-                                  </div>
-                                ))}
+                                <span className="truncate">
+                                  {formatDisplayName(leaders[0].memberName)}
+                                </span>
+                                <span className="text-xs font-medium text-[#772583]">
+                                  &amp;
+                                </span>
+                                <span className="truncate">
+                                  {formatDisplayName(leaders[1].memberName)}
+                                </span>
                               </div>
                             ) : (
                               <div
