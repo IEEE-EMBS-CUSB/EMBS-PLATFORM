@@ -437,16 +437,20 @@ export default async function HrTasksPage() {
         committees={dbCommitteesList}
       />
 
-      {bulkTasks.length > 0 && (
-        <div id="grading" className="space-y-4 border-t border-border pt-8">
-          <div>
-            <h2 className="font-heading text-xl font-bold tracking-tight text-[#002855]">
-              Assignments &amp; Tasks Grading ({bulkTasks.length})
-            </h2>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              Click any row to expand the full keyboard grading table or task completion checklist.
-            </p>
-          </div>
+      <div id="grading" className="space-y-4 border-t border-border pt-8">
+        <div>
+          <h2 className="font-heading text-xl font-bold tracking-tight text-[#002855]">
+            Assignments &amp; Tasks ({bulkTasks.length})
+          </h2>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Tap any item to review submissions or update completion.
+          </p>
+        </div>
+        {bulkTasks.length === 0 ? (
+          <p className="rounded-lg border border-dashed border-border bg-white px-4 py-6 text-center text-xs text-muted-foreground">
+            No assignments or tasks in this scope yet.
+          </p>
+        ) : (
           <div className="space-y-2.5">
             {bulkTasks.map(({ task, submissions, readOnly }) => (
               <BulkTaskGradingView
@@ -464,8 +468,8 @@ export default async function HrTasksPage() {
               />
             ))}
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }

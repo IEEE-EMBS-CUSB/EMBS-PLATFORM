@@ -61,4 +61,17 @@ describe("MemberEngagementCard", () => {
     expect(screen.queryByText(/Chapter Leader/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Gold Member/i)).not.toBeInTheDocument();
   });
+
+  it("omits redundant Member Member badge when activityTier is baseline Member", () => {
+    render(
+      <MemberEngagementCard
+        {...defaultProps}
+        currentRank={12}
+        activityTier="Member"
+      />
+    );
+
+    expect(screen.getByText("Current Rank: #12")).toBeInTheDocument();
+    expect(screen.queryByText(/Member Member/i)).not.toBeInTheDocument();
+  });
 });

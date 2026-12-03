@@ -70,11 +70,13 @@ export function MemberEngagementCard({
             <div className="flex flex-wrap items-center gap-2">
               {isRanked ? (
                 <>
-                  <span
-                    className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-bold ${tierStyle.badge}`}
-                  >
-                    {activityTier} Member
-                  </span>
+                  {activityTier !== "Member" && (
+                    <span
+                      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-bold ${tierStyle.badge}`}
+                    >
+                      {activityTier} Member
+                    </span>
+                  )}
                   <span className="text-xs font-medium text-muted-foreground tabular-nums">
                     Current Rank: #{currentRank}
                   </span>
