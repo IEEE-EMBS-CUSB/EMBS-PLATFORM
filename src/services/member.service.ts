@@ -250,7 +250,6 @@ async function resolvePersonSeasonScope(memberId: string): Promise<{
   seasonId: string;
   activeRole: MembershipRole;
   committeeId: string | null;
-  committeeIds: string[];
   membershipIds: string[];
 } | null> {
   const [member] = await db
@@ -274,9 +273,6 @@ async function resolvePersonSeasonScope(memberId: string): Promise<{
   const seasonHats = await db
     .select({
       id: schema.rosterMemberships.id,
-      role: schema.rosterMemberships.role,
-      committeeId: schema.rosterMemberships.committeeId,
-      isActive: schema.rosterMemberships.isActive,
     })
     .from(schema.rosterMemberships)
     .where(
@@ -290,28 +286,12 @@ async function resolvePersonSeasonScope(memberId: string): Promise<{
   const membershipIds = Array.from(
     new Set([memberId, ...seasonHats.map((h) => h.id)])
   );
-  // Committee session attendance applies only to committees where the person
-  // holds an active regular member (`member`) or HR member (`hr_member`) hat;
-  // heads/leadership are only prompted for branch-wide sessions.
-  const committeeIds = Array.from(
-    new Set(
-      seasonHats
-        .filter(
-          (h) =>
-            h.isActive &&
-            (h.role === "member" || h.role === "hr_member") &&
-            Boolean(h.committeeId)
-        )
-        .map((h) => h.committeeId!)
-    )
-  );
 
   return {
     personId: member.personId,
     seasonId: member.seasonId,
     activeRole: member.role as MembershipRole,
     committeeId: member.committeeId,
-    committeeIds,
     membershipIds,
   };
 }
@@ -628,8 +608,33 @@ export async function getMemberAttendance(
   try {
     const scope = await resolvePersonSeasonScope(memberId);
     const membershipIds = scope?.membershipIds ?? [memberId];
+    const activeCommitteeId = scope?.committeeId ?? null;
 
-    const records = await db
+    // Strictly scope committee attendance to the active membership's committee,
+    // while still surfacing branch-wide (committeeId IS NULL) sessions attended under any hat.
+    const whereClause = activeCommitteeId
+      ? or(
+          and(
+            eq(schema.attendanceRecords.membershipId, memberId),
+            or(
+              isNull(schema.branchSessions.committeeId),
+              eq(schema.branchSessions.committeeId, activeCommitteeId)
+            )
+          ),
+          and(
+            inArray(schema.attendanceRecords.membershipId, membershipIds),
+            isNull(schema.branchSessions.committeeId)
+          )
+        )
+      : or(
+          eq(schema.attendanceRecords.membershipId, memberId),
+          and(
+            inArray(schema.attendanceRecords.membershipId, membershipIds),
+            isNull(schema.branchSessions.committeeId)
+          )
+        );
+
+    const rawRecords = await db
       .select({
         record: schema.attendanceRecords,
         session: schema.branchSessions,
@@ -639,8 +644,22 @@ export async function getMemberAttendance(
         schema.branchSessions,
         eq(schema.attendanceRecords.sessionId, schema.branchSessions.id)
       )
-      .where(inArray(schema.attendanceRecords.membershipId, membershipIds))
+      .where(whereClause)
       .orderBy(desc(schema.branchSessions.startsAt));
+
+    // Deduplicate by session.id (preferring the active membership's own record)
+    const bySession = new Map<string, (typeof rawRecords)[number]>();
+    for (const row of rawRecords) {
+      const existing = bySession.get(row.session.id);
+      if (
+        !existing ||
+        (row.record.membershipId === memberId &&
+          existing.record.membershipId !== memberId)
+      ) {
+        bySession.set(row.session.id, row);
+      }
+    }
+    const records = Array.from(bySession.values());
 
     if (records.length > 0) {
       const instructorsBySession = await loadInstructorNamesBySessionIds(
@@ -688,8 +707,8 @@ export async function getMemberAttendance(
 
 /**
  * Returns upcoming and currently-live sessions in the member's active season
- * scoped strictly to their committee(s) plus branch-wide sessions (committeeId IS NULL),
- * so members can access session slide decks, meeting links, locations, and instructors before or during a session.
+ * scoped strictly to the active membership's committee (for `member` / `hr_member`)
+ * plus branch-wide sessions (committeeId IS NULL), so switching contexts never mixes committees.
  */
 export async function getMemberUpcomingSessions(
   memberId: string
@@ -699,13 +718,15 @@ export async function getMemberUpcomingSessions(
     if (!scope) return [];
 
     const now = new Date();
-    const committeeScopeCondition =
-      scope.committeeIds.length > 0
-        ? or(
-            isNull(schema.branchSessions.committeeId),
-            inArray(schema.branchSessions.committeeId, scope.committeeIds)
-          )
-        : isNull(schema.branchSessions.committeeId);
+    const canSeeActiveCommitteeSessions =
+      (scope.activeRole === "member" || scope.activeRole === "hr_member") &&
+      Boolean(scope.committeeId);
+    const committeeScopeCondition = canSeeActiveCommitteeSessions
+      ? or(
+          isNull(schema.branchSessions.committeeId),
+          eq(schema.branchSessions.committeeId, scope.committeeId!)
+        )
+      : isNull(schema.branchSessions.committeeId);
 
     const rows = await db
       .select({
@@ -768,9 +789,6 @@ export async function getMemberUpcomingSessions(
 
 export async function getMemberTasks(memberId: string): Promise<MemberTask[]> {
   try {
-    const scope = await resolvePersonSeasonScope(memberId);
-    const membershipIds = scope?.membershipIds ?? [memberId];
-
     const tasks = await db
       .select({
         submission: schema.taskSubmissions,
@@ -778,7 +796,7 @@ export async function getMemberTasks(memberId: string): Promise<MemberTask[]> {
       })
       .from(schema.taskSubmissions)
       .innerJoin(schema.tasks, eq(schema.taskSubmissions.taskId, schema.tasks.id))
-      .where(inArray(schema.taskSubmissions.membershipId, membershipIds))
+      .where(eq(schema.taskSubmissions.membershipId, memberId))
       .orderBy(desc(schema.tasks.dueAt));
 
     if (tasks.length > 0) {
@@ -839,19 +857,16 @@ export async function getMemberFeedback(
   memberId: string
 ): Promise<PublishedFeedback[]> {
   try {
-    const scope = await resolvePersonSeasonScope(memberId);
-    const membershipIds = scope?.membershipIds ?? [memberId];
-
     // Data-layer privacy: hidden HR notes (isPublished === false) are ALWAYS
     // filtered at the SQL query layer and never returned to members/attendees.
     // Published Official Warnings (isPublished === true, category === "warning")
-    // ARE delivered to the warned member.
+    // ARE delivered to the warned member, strictly scoped to the active membership.
     const feedbackRows = await db
       .select()
       .from(schema.hrFeedback)
       .where(
         and(
-          inArray(schema.hrFeedback.membershipId, membershipIds),
+          eq(schema.hrFeedback.membershipId, memberId),
           eq(schema.hrFeedback.isPublished, true)
         )
       )

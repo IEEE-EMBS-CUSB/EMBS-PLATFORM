@@ -154,17 +154,18 @@ export async function getMemberNavNotifications(
         )
       );
 
-    const membershipIds =
+    const activeMembership =
+      memberships.find((m) => m.id === memberId) ?? null;
+    const allPersonMembershipIds =
       memberships.length > 0 ? memberships.map((m) => m.id) : [memberId];
-    // Committee session check-in alerts apply only to committees where the person
-    // is a regular member (`member`) or HR member (`hr_member`). Heads are alerted
-    // for branch-wide sessions only.
-    const committeeIdSet = new Set(
-      memberships
-        .filter((m) => m.role === "member" || m.role === "hr_member")
-        .map((m) => m.committeeId)
-        .filter((id): id is string => Boolean(id))
-    );
+    // Strictly scope committee session check-in alerts to the ACTIVE membership's
+    // committee (for `member` / `hr_member`). Heads are alerted for branch-wide sessions only.
+    const activeCommitteeId =
+      activeMembership &&
+      (activeMembership.role === "member" ||
+        activeMembership.role === "hr_member")
+        ? activeMembership.committeeId
+        : null;
 
     const now = new Date();
     const cutoff = new Date(
@@ -187,7 +188,7 @@ export async function getMemberNavNotifications(
           .where(
             and(
               eq(schema.tasks.seasonId, seasonId),
-              inArray(schema.taskSubmissions.membershipId, membershipIds),
+              eq(schema.taskSubmissions.membershipId, memberId),
               isNull(schema.taskSubmissions.gradedAt)
             )
           ),
@@ -211,7 +212,10 @@ export async function getMemberNavNotifications(
           .from(schema.attendanceRecords)
           .where(
             and(
-              inArray(schema.attendanceRecords.membershipId, membershipIds),
+              inArray(
+                schema.attendanceRecords.membershipId,
+                allPersonMembershipIds
+              ),
               eq(schema.attendanceRecords.status, "present")
             )
           ),
@@ -226,7 +230,7 @@ export async function getMemberNavNotifications(
           .where(
             and(
               eq(schema.hrFeedback.seasonId, seasonId),
-              inArray(schema.hrFeedback.membershipId, membershipIds),
+              eq(schema.hrFeedback.membershipId, memberId),
               eq(schema.hrFeedback.isPublished, true),
               gte(schema.hrFeedback.createdAt, cutoff)
             )
@@ -253,7 +257,10 @@ export async function getMemberNavNotifications(
     const liveUncheckedCount = openSessions.filter((sess) => {
       if (!isSessionCheckinLive(sess, now)) return false;
       if (attendedSessionIds.has(sess.id)) return false;
-      return sess.committeeId === null || committeeIdSet.has(sess.committeeId);
+      return (
+        sess.committeeId === null ||
+        (activeCommitteeId !== null && sess.committeeId === activeCommitteeId)
+      );
     }).length;
     if (liveUncheckedCount > 0) {
       badges["/member/attendance"] = {
@@ -274,7 +281,7 @@ export async function getMemberNavNotifications(
       badges["/member/feedback"] = {
         count: recentItemDates.length,
         tone: recentWarningDates.length > 0 ? "red" : "purple",
-        seenKey: `member_feedback:${personId}`,
+        seenKey: `member_feedback:${memberId}`,
         recentItemDates,
         recentWarningDates,
         label:
