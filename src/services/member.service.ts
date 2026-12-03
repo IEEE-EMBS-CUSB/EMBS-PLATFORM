@@ -7,6 +7,7 @@ import {
   deriveActivityTier,
   normalizeSeasonSettings,
 } from "@/lib/season-settings";
+import { computeCompetitionRank } from "@/lib/ranking";
 import { getSessionCheckinState } from "@/services/hr-ops/attendance.service";
 import { isCommitteeBoardEligibleRole } from "@/services/scoring.service";
 import type {
@@ -142,13 +143,12 @@ export function computePersonMonthlyScores(input: {
         );
       }
 
-      const sortedOverall = Array.from(overallPointsByPerson.entries()).sort(
-        (a, b) => b[1] - a[1]
-      );
-      const overallIdx = sortedOverall.findIndex(([pid]) => pid === personId);
+      const myOverallScore = overallPointsByPerson.get(personId);
       overallRank =
-        overallIdx >= 0 ? overallIdx + 1 : sortedOverall.length + 1;
-      overallTotal = Math.max(sortedOverall.length, 1);
+        myOverallScore !== undefined
+          ? computeCompetitionRank(overallPointsByPerson.values(), myOverallScore)
+          : overallPointsByPerson.size + 1;
+      overallTotal = Math.max(overallPointsByPerson.size, 1);
 
       // Committee rank: committee-scoped entries for activeCommitteeId + open entries (counted once per eligible person)
       committeeRank = 1;
@@ -186,12 +186,12 @@ export function computePersonMonthlyScores(input: {
             );
           }
         }
-        const sortedComm = Array.from(commPointsByPerson.entries()).sort(
-          (a, b) => b[1] - a[1]
-        );
-        const commIdx = sortedComm.findIndex(([pid]) => pid === personId);
-        committeeRank = commIdx >= 0 ? commIdx + 1 : sortedComm.length + 1;
-        committeeTotal = Math.max(sortedComm.length, 1);
+        const myCommScore = commPointsByPerson.get(personId);
+        committeeRank =
+          myCommScore !== undefined
+            ? computeCompetitionRank(commPointsByPerson.values(), myCommScore)
+            : commPointsByPerson.size + 1;
+        committeeTotal = Math.max(commPointsByPerson.size, 1);
       }
     }
 
@@ -968,8 +968,10 @@ export async function getMemberDashboard(
           totals.set(e.personId, (totals.get(e.personId) ?? 0) + e.points);
         }
         const sortedScores = Array.from(totals.values()).sort((a, b) => b - a);
-        const aboveScore = sortedScores[currentRank - 2];
+        const strictlyHigher = sortedScores.filter((s) => s > livePoints);
+        const aboveScore = strictlyHigher[strictlyHigher.length - 1];
         if (aboveScore !== undefined) {
+          targetRank = computeCompetitionRank(sortedScores, aboveScore);
           pointsToNextRank = Math.max(1, aboveScore - livePoints + 1);
         }
       }

@@ -295,8 +295,13 @@ export function SeasonLeaderboardPanel({
       {/* Top 3 Podium Cards */}
       {podium.length > 0 && (
         <div className="grid gap-3 sm:grid-cols-3">
-          {podium.map((entry, idx) => {
-            const style = PODIUM_STYLES[idx] ?? PODIUM_STYLES[2];
+          {podium.map((entry) => {
+            const style =
+              entry.rank === 1
+                ? PODIUM_STYLES[0]
+                : entry.rank === 2
+                  ? PODIUM_STYLES[1]
+                  : PODIUM_STYLES[2];
             return (
               <div
                 key={`podium-${entry.personId}`}
@@ -304,12 +309,12 @@ export function SeasonLeaderboardPanel({
               >
                 <div className="flex items-center justify-between gap-2">
                   <Badge className={`gap-1 text-xs font-bold ${style.badge}`}>
-                    {idx === 0 ? (
+                    {entry.rank === 1 ? (
                       <Crown className="h-3.5 w-3.5" aria-hidden="true" />
                     ) : (
                       <Trophy className="h-3.5 w-3.5" aria-hidden="true" />
                     )}
-                    {style.label}
+                    #{entry.rank}
                   </Badge>
                   {entry.tier !== "Member" && (
                     <Badge

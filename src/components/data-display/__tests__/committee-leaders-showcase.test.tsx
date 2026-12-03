@@ -111,4 +111,60 @@ describe("CommitteeLeadersShowcase", () => {
     expect(screen.getByText("Youssef Adel")).toBeInTheDocument();
     expect(screen.queryByText("Nourhan Khaled")).not.toBeInTheDocument();
   });
+
+  it("shows both names under one icon for a 2-way tie and 'Multiple leaders' for 3 or more tied leaders", () => {
+    const tiedSpotlights: CommitteeLeaderSpotlight[] = [
+      {
+        committee: {
+          ...getCommitteeOrThrow("ai-and-machine-learning"),
+          trackSlug: "technical",
+          trackName: "Technical",
+          trackSortOrder: 1,
+        },
+        month: "2026-10",
+        monthLabel: "October 2026",
+        leader: { memberName: "Ahmed Ali", role: "Member", monthlyScore: 100 },
+        leaders: [
+          { memberName: "Ahmed Ali", role: "Member", monthlyScore: 100 },
+          { memberName: "Nour Hassan", role: "Member", monthlyScore: 100 },
+        ],
+      },
+      {
+        committee: {
+          ...getCommitteeOrThrow("graphic-design"),
+          trackSlug: "creative",
+          trackName: "Creative",
+          trackSortOrder: 2,
+        },
+        month: "2026-10",
+        monthLabel: "October 2026",
+        leader: { memberName: "Mona Adel", role: "Member", monthlyScore: 95 },
+        leaders: [
+          { memberName: "Mona Adel", role: "Member", monthlyScore: 95 },
+          { memberName: "Karim Nabil", role: "Member", monthlyScore: 95 },
+          { memberName: "Sara Tarek", role: "Member", monthlyScore: 95 },
+        ],
+      },
+    ];
+
+    render(
+      <CommitteeLeadersShowcase
+        spotlights={tiedSpotlights}
+        monthLabel="October 2026"
+      />
+    );
+
+    // 2-way tie: single crowned icon, BOTH names rendered under it
+    const aiLink = screen.getByRole("link", {
+      name: /Ahmed Ali.*Nour Hassan/i,
+    });
+    expect(aiLink.querySelectorAll('[data-slot="leader-crown"]')).toHaveLength(1);
+    expect(screen.getByText("Ahmed Ali")).toBeInTheDocument();
+    expect(screen.getByText("Nour Hassan")).toBeInTheDocument();
+
+    // 3-way tie: single crowned icon, says multiple people got it instead of listing all names
+    expect(screen.getByText(/multiple leaders/i)).toBeInTheDocument();
+    expect(screen.queryByText("Mona Adel")).not.toBeInTheDocument();
+    expect(screen.queryByText("Karim Nabil")).not.toBeInTheDocument();
+  });
 });

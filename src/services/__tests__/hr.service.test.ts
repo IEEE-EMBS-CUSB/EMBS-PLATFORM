@@ -146,4 +146,62 @@ describe("HR Service: Draft Monthly Snapshot Calculator", () => {
     expect(hrEntries[0].memberName).toBe("Laila Amr");
     expect(hrEntries[0].monthlyScore).toBe(91);
   });
+
+  it("assigns standard competition ranks (1, 1, 3) when members tie on score", () => {
+    const members = [
+      {
+        id: "m-1",
+        fullName: "Ahmed Ali",
+        committeeId: "com-ai",
+        committeeSlug: "ai-and-machine-learning",
+        committeeName: "AI and Machine Learning",
+        role: "member",
+      },
+      {
+        id: "m-2",
+        fullName: "Nour Hassan",
+        committeeId: "com-ai",
+        committeeSlug: "ai-and-machine-learning",
+        committeeName: "AI and Machine Learning",
+        role: "member",
+      },
+      {
+        id: "m-3",
+        fullName: "Youssef Tarek",
+        committeeId: "com-ai",
+        committeeSlug: "ai-and-machine-learning",
+        committeeName: "AI and Machine Learning",
+        role: "member",
+      },
+      {
+        id: "m-4",
+        fullName: "Ziad Hany",
+        committeeId: "com-ai",
+        committeeSlug: "ai-and-machine-learning",
+        committeeName: "AI and Machine Learning",
+        role: "member",
+      },
+    ];
+
+    const snapshot = calculateDraftMonthlySnapshot({
+      month: "2026-10",
+      members,
+      ledgerEntries: [
+        { membershipId: "m-1", points: 100 },
+        { membershipId: "m-2", points: 100 },
+        { membershipId: "m-3", points: 85 },
+        { membershipId: "m-4", points: 85 },
+      ],
+    });
+
+    const aiEntries = snapshot.committeeEntries["ai-and-machine-learning"];
+    expect(aiEntries.map((e) => [e.memberName, e.monthlyScore, e.rank])).toEqual(
+      [
+        ["Ahmed Ali", 100, 1],
+        ["Nour Hassan", 100, 1],
+        ["Youssef Tarek", 85, 3],
+        ["Ziad Hany", 85, 3],
+      ]
+    );
+  });
 });

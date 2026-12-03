@@ -140,7 +140,10 @@ export function CommitteeLeadersShowcase({
           embedded ? "md:grid-cols-3 xl:grid-cols-4" : "md:grid-cols-4 lg:grid-cols-6"
         )}
       >
-        {filtered.map(({ committee, leader }) => {
+        {filtered.map(({ committee, leader, leaders }) => {
+          const topLeaders =
+            leaders && leaders.length > 0 ? leaders : leader ? [leader] : [];
+          const sharedScore = topLeaders[0]?.monthlyScore;
           const avatarBg =
             AVATAR_BG_BY_SLUG[committee.slug] ??
             (committee.track === "technical" ? "bg-[#00629b]" : "bg-[#772583]");
@@ -183,21 +186,47 @@ export function CommitteeLeadersShowcase({
                   </div>
 
                   <div className="relative z-10 -mt-3 flex h-5 items-center justify-center">
-                    {leader && (
+                    {sharedScore !== undefined && (
                       <span className="inline-flex h-5 items-center rounded-full bg-white px-2 font-heading text-[11px] font-bold text-[#002855] shadow-xs ring-1 ring-border tabular-nums">
-                        {leader.monthlyScore}
+                        {sharedScore}
                       </span>
                     )}
                   </div>
                 </div>
 
-                {/* Member name & committee with consistent height slots */}
-                <p
-                  className="mt-2.5 w-full truncate font-heading text-sm font-bold leading-5 text-[#002855] transition-colors group-hover:text-[#772583]"
-                  title={leader ? getFullNameTitle(leader.memberName) : undefined}
-                >
-                  {leader ? formatDisplayName(leader.memberName) : "Unranked"}
-                </p>
+                {/* Member name(s) & committee with consistent height slots */}
+                {topLeaders.length === 0 ? (
+                  <p className="mt-2.5 w-full truncate font-heading text-sm font-bold leading-5 text-[#002855] transition-colors group-hover:text-[#772583]">
+                    Unranked
+                  </p>
+                ) : topLeaders.length === 1 ? (
+                  <p
+                    className="mt-2.5 w-full truncate font-heading text-sm font-bold leading-5 text-[#002855] transition-colors group-hover:text-[#772583]"
+                    title={getFullNameTitle(topLeaders[0].memberName)}
+                  >
+                    {formatDisplayName(topLeaders[0].memberName)}
+                  </p>
+                ) : topLeaders.length === 2 ? (
+                  <div
+                    className="mt-2.5 w-full space-y-0.5 font-heading text-sm font-bold leading-4 text-[#002855] transition-colors group-hover:text-[#772583]"
+                    title={topLeaders.map((l) => l.memberName).join(" & ")}
+                  >
+                    {topLeaders.map((item, idx) => (
+                      <p key={`${committee.id}-leader-${idx}`} className="truncate">
+                        {formatDisplayName(item.memberName)}
+                      </p>
+                    ))}
+                  </div>
+                ) : (
+                  <p
+                    className="mt-2.5 w-full truncate font-heading text-sm font-bold leading-5 text-[#002855] transition-colors group-hover:text-[#772583]"
+                    title={`${topLeaders.length} tied: ${topLeaders
+                      .map((l) => l.memberName)
+                      .join(", ")}`}
+                  >
+                    Multiple leaders ({topLeaders.length})
+                  </p>
+                )}
                 <p
                   data-slot="leader-committee"
                   className="mt-0.5 min-h-8 text-balance text-xs font-medium leading-4 text-muted-foreground"

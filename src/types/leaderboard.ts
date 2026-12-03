@@ -41,9 +41,15 @@ export interface LeaderboardHistorySummary {
   committeeCount: number;
 }
 
+export type CommitteeLeaderEntry = Pick<
+  LeaderboardEntry,
+  "memberName" | "role" | "monthlyScore"
+>;
+
 export interface CommitteeLeaderSpotlight {
   committee: Committee;
   month: MonthKey;
   monthLabel: string;
-  leader: Pick<LeaderboardEntry, "memberName" | "role" | "monthlyScore"> | null;
+  leader: CommitteeLeaderEntry | null;
+  leaders?: CommitteeLeaderEntry[];
 }

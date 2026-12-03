@@ -110,4 +110,38 @@ describe("RankingTable", () => {
     const tbody = container.querySelector("tbody")!;
     expect(tbody.textContent).not.toContain("Member");
   });
+
+  it("renders tied first-place rows with shared rank 1 gold styling followed by rank 3", () => {
+    const { container } = render(
+      <RankingTable
+        entries={[
+          { ...SAMPLE_ENTRIES[0], rank: 1, monthlyScore: 100 },
+          { ...SAMPLE_ENTRIES[1], rank: 1, monthlyScore: 100 },
+          {
+            rank: 3,
+            previousRank: null,
+            memberId: "mem-109",
+            memberName: "Karim Nabil",
+            committeeSlug: "ai-and-machine-learning",
+            committeeName: "AI and Machine Learning",
+            role: "Member",
+            monthlyScore: 80,
+          },
+        ]}
+        month="2026-10"
+        showCommittee={false}
+      />
+    );
+
+    const desktopRows = container.querySelectorAll("tbody tr");
+    expect(desktopRows).toHaveLength(3);
+    expect(desktopRows[0].className).toContain("bg-[#ffc627]/[0.06]");
+    expect(desktopRows[1].className).toContain("bg-[#ffc627]/[0.06]");
+    expect(desktopRows[2].className).not.toContain("bg-[#ffc627]/[0.06]");
+
+    const mobileRankBadges = Array.from(
+      container.querySelectorAll("ol > li > div:first-child > span:first-child")
+    ).map((el) => el.textContent?.trim());
+    expect(mobileRankBadges).toEqual(["1", "1", "3"]);
+  });
 });

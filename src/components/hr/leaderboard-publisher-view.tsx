@@ -403,14 +403,17 @@ export function LeaderboardPublisherView({
       {activeTab === "leaders" ? (
         (() => {
           const committeeLeaders = Object.entries(snapshot.committeeEntries)
-            .map(([slug, list]) => ({
-              slug,
-              leader: list[0] ?? null,
-            }))
-            .filter(
-              (item): item is { slug: string; leader: CalculatedSnapshotEntry } =>
-                item.leader !== null
-            );
+            .map(([slug, list]) => {
+              const tiedFirst = list.filter((e) => e.rank === 1);
+              const leaders =
+                tiedFirst.length > 0
+                  ? tiedFirst
+                  : list[0]
+                    ? [list[0]]
+                    : [];
+              return { slug, leaders };
+            })
+            .filter((item) => item.leaders.length > 0);
           return (
             <Card className="overflow-hidden border-border">
               <CardHeader className="border-b bg-[#fafafa] px-4 py-3.5 sm:px-6 sm:py-4">
@@ -431,30 +434,63 @@ export function LeaderboardPublisherView({
                   </div>
                 ) : (
                   <div className="divide-y divide-border/70">
-                    {committeeLeaders.map(({ slug, leader }) => (
-                      <div
-                        key={`${slug}-${leader.memberId}`}
-                        className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-0.5 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_72px_minmax(0,1.2fr)_104px] sm:items-center sm:gap-y-0"
-                      >
-                        <div className="col-start-1 row-start-1 text-xs font-semibold text-[#00629b] sm:col-auto sm:row-auto sm:text-[#002855]">
-                          {leader.committeeName || slug}
-                        </div>
-                        <div className="col-start-2 row-start-2 justify-self-end sm:col-auto sm:row-auto sm:justify-self-start">
-                          {renderTrend(leader.rank, leader.previousRank)}
-                        </div>
-                        <div className="col-start-1 row-start-2 min-w-0 sm:col-auto sm:row-auto">
-                          <div
-                            className="truncate font-semibold text-foreground"
-                            title={getFullNameTitle(leader.memberName)}
-                          >
-                            {formatDisplayName(leader.memberName)}
+                    {committeeLeaders.map(({ slug, leaders }) => {
+                      const primary = leaders[0];
+                      return (
+                        <div
+                          key={`${slug}-${primary.memberId}`}
+                          className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-0.5 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_72px_minmax(0,1.2fr)_104px] sm:items-center sm:gap-y-0"
+                        >
+                          <div className="col-start-1 row-start-1 text-xs font-semibold text-[#00629b] sm:col-auto sm:row-auto sm:text-[#002855]">
+                            {primary.committeeName || slug}
+                          </div>
+                          <div className="col-start-2 row-start-2 justify-self-end sm:col-auto sm:row-auto sm:justify-self-start">
+                            {leaders.length === 1 ? (
+                              renderTrend(primary.rank, primary.previousRank)
+                            ) : (
+                              <span className="text-xs font-medium text-muted-foreground">
+                                Tie
+                              </span>
+                            )}
+                          </div>
+                          <div className="col-start-1 row-start-2 min-w-0 sm:col-auto sm:row-auto">
+                            {leaders.length === 1 ? (
+                              <div
+                                className="truncate font-semibold text-foreground"
+                                title={getFullNameTitle(primary.memberName)}
+                              >
+                                {formatDisplayName(primary.memberName)}
+                              </div>
+                            ) : leaders.length === 2 ? (
+                              <div
+                                className="space-y-0.5 font-semibold text-foreground"
+                                title={leaders
+                                  .map((l) => l.memberName)
+                                  .join(" & ")}
+                              >
+                                {leaders.map((l) => (
+                                  <div key={l.memberId} className="truncate">
+                                    {formatDisplayName(l.memberName)}
+                                  </div>
+                                ))}
+                              </div>
+                            ) : (
+                              <div
+                                className="truncate font-semibold text-foreground"
+                                title={`${leaders.length} tied: ${leaders
+                                  .map((l) => l.memberName)
+                                  .join(", ")}`}
+                              >
+                                Multiple leaders ({leaders.length})
+                              </div>
+                            )}
+                          </div>
+                          <div className="col-start-2 row-start-1 justify-self-end font-mono text-sm font-bold text-[#00629b] tabular-nums sm:col-auto sm:row-auto sm:justify-self-stretch sm:text-right">
+                            {primary.monthlyScore} pts
                           </div>
                         </div>
-                        <div className="col-start-2 row-start-1 justify-self-end font-mono text-sm font-bold text-[#00629b] tabular-nums sm:col-auto sm:row-auto sm:justify-self-stretch sm:text-right">
-                          {leader.monthlyScore} pts
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </CardContent>

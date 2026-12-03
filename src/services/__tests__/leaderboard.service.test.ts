@@ -90,6 +90,56 @@ describe("extractCommitteeEntriesFromSnapshot", () => {
       monthlyScore: 95,
     });
   });
+
+  it("normalizes tied scores to standard competition ranks (1, 1, 3) even for legacy sequential snapshots", () => {
+    const entries = extractCommitteeEntriesFromSnapshot(
+      {
+        monthLabel: "November 2026",
+        committeeEntries: {
+          "ai-and-machine-learning": [
+            {
+              rank: 1,
+              previousRank: null,
+              memberId: "m-1",
+              memberName: "Ahmed Ali",
+              committeeSlug: "ai-and-machine-learning",
+              committeeName: "AI and Machine Learning",
+              role: "member",
+              monthlyScore: 100,
+            },
+            {
+              rank: 2,
+              previousRank: null,
+              memberId: "m-2",
+              memberName: "Nour Hassan",
+              committeeSlug: "ai-and-machine-learning",
+              committeeName: "AI and Machine Learning",
+              role: "member",
+              monthlyScore: 100,
+            },
+            {
+              rank: 3,
+              previousRank: null,
+              memberId: "m-3",
+              memberName: "Youssef Tarek",
+              committeeSlug: "ai-and-machine-learning",
+              committeeName: "AI and Machine Learning",
+              role: "member",
+              monthlyScore: 80,
+            },
+          ],
+        },
+      },
+      "ai-and-machine-learning",
+      10
+    );
+
+    expect(entries.map((e) => [e.memberName, e.rank])).toEqual([
+      ["Ahmed Ali", 1],
+      ["Nour Hassan", 1],
+      ["Youssef Tarek", 3],
+    ]);
+  });
 });
 
 describe("leaderboard.service", () => {

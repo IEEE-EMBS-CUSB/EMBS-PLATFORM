@@ -1,3 +1,5 @@
+import { assignCompetitionRanks } from "@/lib/ranking";
+
 export type LedgerPostingScope = "committee" | "open";
 
 export interface ScoringMembershipRef {
@@ -238,9 +240,12 @@ export function computeMonthlyBoards(input: {
     }
 
     group.sort(sortScoreDescending);
-    committeeEntries[slug] = group.slice(0, topLimit).map((item, idx) => ({
+    const rankedGroup = assignCompetitionRanks(
+      group,
+      (item) => item.monthlyScore
+    );
+    committeeEntries[slug] = rankedGroup.slice(0, topLimit).map((item) => ({
       ...item,
-      rank: idx + 1,
       previousRank:
         prevComm.byPerson.get(item.personId) ??
         prevComm.byMember.get(item.memberId) ??

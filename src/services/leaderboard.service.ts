@@ -10,6 +10,7 @@ import {
   inferDefaultTrackSlug,
   normalizeSeasonSettings,
 } from "@/lib/season-settings";
+import { assignCompetitionRanks } from "@/lib/ranking";
 import {
   isCommitteeBoardEligibleRole,
   isHrMemberEligibleForCommittee,
@@ -70,14 +71,11 @@ export function extractCommitteeEntriesFromSnapshot(
       isHrMemberEligibleForCommittee(entry.role, committeeSlug)
   );
   const wasFiltered = filtered.length !== rawCommEntries.length;
-  const limited =
-    topLimit !== undefined ? filtered.slice(0, topLimit) : filtered;
+  const ranked = assignCompetitionRanks(filtered, (entry) => entry.monthlyScore);
+  const limited = topLimit !== undefined ? ranked.slice(0, topLimit) : ranked;
 
-  return limited.map((entry, index) => ({
-    rank:
-      hasCommitteeEntries && !wasFiltered
-        ? (entry.rank ?? index + 1)
-        : index + 1,
+  return limited.map((entry) => ({
+    rank: entry.rank,
     previousRank: wasFiltered
       ? null
       : entry.previousCommitteeRank !== undefined
@@ -381,22 +379,21 @@ export async function getCommitteeLeaders(
       return comms.map((committee) => {
         const committeeEntries = extractCommitteeEntriesFromSnapshot(
           json,
-          committee.slug,
-          1
+          committee.slug
         );
-        const topEntry = committeeEntries[0] ?? null;
+        const topEntries = committeeEntries.filter((e) => e.rank === 1);
+        const leaders = topEntries.map((entry) => ({
+          memberName: entry.memberName,
+          role: entry.role,
+          monthlyScore: entry.monthlyScore,
+        }));
 
         return {
           committee: { ...committee },
           month: target.month as MonthKey,
           monthLabel: json.monthLabel ?? target.month,
-          leader: topEntry
-            ? {
-                memberName: topEntry.memberName,
-                role: topEntry.role,
-                monthlyScore: topEntry.monthlyScore,
-              }
-            : null,
+          leader: leaders[0] ?? null,
+          leaders,
         };
       });
     }

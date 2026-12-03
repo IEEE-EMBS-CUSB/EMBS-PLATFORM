@@ -3,6 +3,7 @@ import * as schema from "@/db/schema";
 import { and, desc, eq, ne } from "drizzle-orm";
 import type { MembershipRole } from "@/lib/auth-helpers";
 import { canPublishLeaderboard } from "@/lib/permissions";
+import { assignCompetitionRanks } from "@/lib/ranking";
 import {
   calculateDraftMonthlySnapshot,
   type CalculatedSnapshotEntry,
@@ -52,13 +53,11 @@ function sanitizeStoredCommitteeEntries(
     );
     if (filtered.length === 0) continue;
     const wasFiltered = filtered.length !== raw.length;
-    result[slug] = wasFiltered
-      ? filtered.map((e, idx) => ({
-          ...e,
-          rank: idx + 1,
-          previousRank: null,
-        }))
-      : filtered;
+    const ranked = assignCompetitionRanks(filtered, (e) => e.monthlyScore);
+    result[slug] = ranked.map((e) => ({
+      ...e,
+      previousRank: wasFiltered ? null : e.previousRank,
+    }));
   }
   return result;
 }

@@ -3,6 +3,7 @@ import {
   deriveActivityTier,
   type SeasonSettings,
 } from "@/lib/season-settings";
+import { assignCompetitionRanks } from "@/lib/ranking";
 
 export type StatisticsScopeKind = "chapter" | "track" | "committee";
 export type StatisticsStatusFilter = "active" | "all" | "inactive";
@@ -1765,10 +1766,10 @@ export function computeSeasonLeaderboard(
 
   const overallRankByPerson = new Map<string, number>();
   const baselinePersonMap = new Map<string, PersonStatRow>();
-  baselineEligible.forEach((p, idx) => {
-    overallRankByPerson.set(p.personId, idx + 1);
+  for (const p of assignCompetitionRanks(baselineEligible, (row) => row.points)) {
+    overallRankByPerson.set(p.personId, p.rank);
     baselinePersonMap.set(p.personId, p);
-  });
+  }
 
   // 2. Resolve eligible memberships matching the leaderboard's status/committee/track/role filters
   const committeeFocusId =
@@ -1898,9 +1899,10 @@ export function computeSeasonLeaderboard(
     return a.fullName.localeCompare(b.fullName);
   });
 
-  return entries.map((entry, idx) => ({
-    ...entry,
-    rank: idx + 1,
-    overallRank: entry.overallRank || idx + 1,
-  }));
+  return assignCompetitionRanks(entries, (entry) => entry.seasonPoints).map(
+    (entry) => ({
+      ...entry,
+      overallRank: entry.overallRank || entry.rank,
+    })
+  );
 }
