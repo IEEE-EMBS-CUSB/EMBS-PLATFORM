@@ -22,7 +22,7 @@ import {
 } from "@/lib/season-settings";
 import { db } from "@/db";
 import * as schema from "@/db/schema";
-import { and, desc, eq, inArray, ne } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, ne, or } from "drizzle-orm";
 import {
   gradeTaskSubmissionAction,
   hrToggleTaskCompletionAction,
@@ -104,7 +104,10 @@ export default async function HrTasksPage() {
         isCommitteeScoped && operationalCommitteeId
           ? and(
               eq(schema.tasks.seasonId, seasonId),
-              eq(schema.tasks.committeeId, operationalCommitteeId)
+              or(
+                eq(schema.tasks.committeeId, operationalCommitteeId),
+                isNull(schema.tasks.committeeId)
+              )
             )
           : eq(schema.tasks.seasonId, seasonId);
 

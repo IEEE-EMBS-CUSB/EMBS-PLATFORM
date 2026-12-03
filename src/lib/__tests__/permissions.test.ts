@@ -766,7 +766,8 @@ describe("RBAC Permissions Engine", () => {
       ).toBe(false);
       expect(canCreateWorkType("hr_member", "assignment")).toBe(false);
 
-      // Never exposes assignments given TO a committee head
+      // Read-only visibility ALSO includes assignments given to committee heads they follow
+      // (both committee-scoped and branch-wide `all_heads` assignments), still non-gradeable
       expect(
         canViewWorkSubmission({
           actor: hrTrackedAi,
@@ -776,6 +777,40 @@ describe("RBAC Permissions Engine", () => {
           submissionPersonId: "p-head-ai",
           memberRole: "committee_head",
           memberCommitteeId: commAi,
+        })
+      ).toBe(true);
+      expect(
+        canViewWorkSubmission({
+          actor: hrTrackedAi,
+          workType: "assignment",
+          taskCommitteeId: null,
+          submissionMembershipId: "m-head-ai",
+          submissionPersonId: "p-head-ai",
+          memberRole: "committee_head",
+          memberCommitteeId: commAi,
+        })
+      ).toBe(true);
+      expect(
+        canGradeWorkSubmission({
+          actor: hrTrackedAi,
+          workType: "assignment",
+          taskCommitteeId: commAi,
+          submissionMembershipId: "m-head-ai",
+          submissionPersonId: "p-head-ai",
+          memberRole: "committee_head",
+          memberCommitteeId: commAi,
+        })
+      ).toBe(false);
+      // Heads in OTHER committees remain hidden from hr_member
+      expect(
+        canViewWorkSubmission({
+          actor: hrTrackedAi,
+          workType: "assignment",
+          taskCommitteeId: null,
+          submissionMembershipId: "m-head-web",
+          submissionPersonId: "p-head-web",
+          memberRole: "committee_head",
+          memberCommitteeId: commWeb,
         })
       ).toBe(false);
 
@@ -827,6 +862,119 @@ describe("RBAC Permissions Engine", () => {
       expect(canAwardBonus(headAiUser, commAi, "committee_head")).toBe(false);
       expect(canAwardBonus(headAiUser, commAi, "hr_admin")).toBe(false);
       expect(canAwardBonus(headAiUser, commAi, "director")).toBe(false);
+    });
+
+    it("lets hr_admin make/grade assignments for hr_members and SEE (read-only) assignments for all other committees", () => {
+      const hrComm = "comm-hr";
+      const hrAdminCtx = {
+        id: "m-hr-admin",
+        personId: "p-hr-admin",
+        email: "hr.admin@embs.org",
+        role: "hr_admin" as const,
+        committeeId: hrComm,
+      };
+
+      // Can create & grade assignments for HR members
+      expect(canCreateWorkType("hr_admin", "assignment")).toBe(true);
+      expect(
+        canAssignTask(
+          hrAdminCtx,
+          { id: "m-hr-1", email: "hr1@embs.org", role: "hr_member", committeeId: hrComm },
+          "assignment"
+        )
+      ).toBe(true);
+      expect(
+        canAssignTask(
+          hrAdminCtx,
+          { id: "m-ai-1", email: "ai1@embs.org", role: "member", committeeId: commAi },
+          "assignment"
+        )
+      ).toBe(false);
+      expect(
+        canGradeWorkSubmission({
+          actor: hrAdminCtx,
+          workType: "assignment",
+          taskCommitteeId: hrComm,
+          submissionMembershipId: "m-hr-1",
+          submissionPersonId: "p-hr-1",
+          memberRole: "hr_member",
+          memberCommitteeId: hrComm,
+          hrCommitteeId: hrComm,
+        })
+      ).toBe(true);
+
+      // Can SEE (read-only) assignments for ALL other committees (members and heads)
+      expect(
+        canTaskHaveVisibleSubmissions({
+          actor: hrAdminCtx,
+          workType: "assignment",
+          taskCommitteeId: commAi,
+          hrCommitteeId: hrComm,
+        })
+      ).toBe(true);
+      expect(
+        canViewWorkSubmission({
+          actor: hrAdminCtx,
+          workType: "assignment",
+          taskCommitteeId: commAi,
+          submissionMembershipId: "m-ai-1",
+          submissionPersonId: "p-ai-1",
+          memberRole: "member",
+          memberCommitteeId: commAi,
+          hrCommitteeId: hrComm,
+        })
+      ).toBe(true);
+      expect(
+        canViewWorkSubmission({
+          actor: hrAdminCtx,
+          workType: "assignment",
+          taskCommitteeId: null,
+          submissionMembershipId: "m-head-web",
+          submissionPersonId: "p-head-web",
+          memberRole: "committee_head",
+          memberCommitteeId: commWeb,
+          hrCommitteeId: hrComm,
+        })
+      ).toBe(true);
+
+      // Still CANNOT grade other committees' assignments or see/grade own assignment in grading table
+      expect(
+        canGradeWorkSubmission({
+          actor: hrAdminCtx,
+          workType: "assignment",
+          taskCommitteeId: commAi,
+          submissionMembershipId: "m-ai-1",
+          submissionPersonId: "p-ai-1",
+          memberRole: "member",
+          memberCommitteeId: commAi,
+          hrCommitteeId: hrComm,
+        })
+      ).toBe(false);
+      expect(
+        canViewWorkSubmission({
+          actor: hrAdminCtx,
+          workType: "assignment",
+          taskCommitteeId: null,
+          submissionMembershipId: "m-hr-admin",
+          submissionPersonId: "p-hr-admin",
+          memberRole: "hr_admin",
+          memberCommitteeId: hrComm,
+          hrCommitteeId: hrComm,
+        })
+      ).toBe(false);
+
+      // committee_head still cannot view or grade a co-head's submission on a branch-wide all_heads assignment
+      expect(
+        canViewWorkSubmission({
+          actor: headAiUser,
+          workType: "assignment",
+          taskCommitteeId: null,
+          submissionMembershipId: "m-head-ai-2",
+          submissionPersonId: "p-head-ai-2",
+          memberRole: "committee_head",
+          memberCommitteeId: commAi,
+        })
+      ).toBe(false);
     });
   });
 });

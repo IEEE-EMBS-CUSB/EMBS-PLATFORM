@@ -722,6 +722,10 @@ export function canGradeWorkSubmission(input: {
     return false;
   }
 
+  if (actor.role === "committee_head" && memberRole !== "member") {
+    return false;
+  }
+
   const scopeCommitteeId = resolveWorkScopeCommitteeId({
     taskCommitteeId,
     memberCommitteeId,
@@ -750,8 +754,9 @@ export function canGradeWorkSubmission(input: {
 
 /**
  * Pre-filters tasks/assignments visible in `/hr/tasks`, including read-only
- * visibility for `hr_member` to inspect member assignments in their tracked committee
- * without granting assignment creation or grading authority.
+ * visibility for:
+ * - `hr_member`: assignments for regular members AND committee heads of their tracked committee
+ * - `hr_admin`: assignments across ALL other committees (while keeping HR assignments gradeable)
  */
 export function canTaskHaveVisibleSubmissions(input: {
   actor: UserPermissionContext;
@@ -770,6 +775,10 @@ export function canTaskHaveVisibleSubmissions(input: {
     return input.taskCommitteeId === null || input.taskCommitteeId === scopeId;
   }
 
+  if (input.actor.role === "hr_admin" && input.workType === "assignment") {
+    return true;
+  }
+
   return false;
 }
 
@@ -777,8 +786,10 @@ export function canTaskHaveVisibleSubmissions(input: {
  * Determines whether an operational actor can view a work submission in `/hr/tasks`.
  * - Anyone who can grade/verify the submission can view it.
  * - `hr_member` can also view (read-only) `assignment` submissions belonging to
- *   regular `member`s in their active tracked committee (never their own hats,
- *   never committee heads' assignments, and never other committees).
+ *   regular `member`s AND `committee_head`s in their active tracked committee
+ *   (never their own hats, and never other committees).
+ * - `hr_admin` can also view (read-only) `assignment` submissions across ALL
+ *   other committees (never their own hats, which appear in Assigned to Me).
  */
 export function canViewWorkSubmission(input: {
   actor: UserPermissionContext;
@@ -806,7 +817,7 @@ export function canViewWorkSubmission(input: {
     hrCommitteeId,
   } = input;
 
-  if (actor.role !== "hr_member" || workType !== "assignment") {
+  if (workType !== "assignment") {
     return false;
   }
 
@@ -818,7 +829,15 @@ export function canViewWorkSubmission(input: {
     return false;
   }
 
-  if (memberRole !== "member") {
+  if (actor.role === "hr_admin") {
+    return true;
+  }
+
+  if (actor.role !== "hr_member") {
+    return false;
+  }
+
+  if (memberRole !== "member" && memberRole !== "committee_head") {
     return false;
   }
 
