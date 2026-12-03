@@ -149,7 +149,7 @@ export function HrShell({
               <span>Leaderboard</span>
             </Link>
 
-            <LogoutButton className="border-white/30 bg-white/10 text-white hover:bg-white/20 hover:text-white" />
+            <LogoutButton className="hidden border-white/30 bg-white/10 text-white hover:bg-white/20 hover:text-white lg:inline-flex" />
 
             <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
               <SheetTrigger

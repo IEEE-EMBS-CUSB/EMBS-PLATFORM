@@ -144,18 +144,10 @@ async function CommitteeLeaderboardContent({
         <div className="space-y-4 lg:col-span-8 xl:col-span-9">
           {leaderboard ? (
             <>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-heading text-lg font-bold text-[#002855]">
-                  {leaderboard.monthLabel} · Top {leaderboard.entries.length}{" "}
-                  committee standings
-                </h2>
-                <Link
-                  href={`/leaderboards?month=${leaderboard.month}`}
-                  className="text-sm font-medium text-[#00629b] hover:text-[#002855] hover:underline"
-                >
-                  View all committee leaders
-                </Link>
-              </div>
+              <h2 className="font-heading text-lg font-bold text-[#002855]">
+                {leaderboard.monthLabel} · Top {leaderboard.entries.length}{" "}
+                committee standings
+              </h2>
               <RankingTable
                 entries={leaderboard.entries}
                 month={leaderboard.month}

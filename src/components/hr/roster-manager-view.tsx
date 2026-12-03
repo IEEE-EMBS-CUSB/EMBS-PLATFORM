@@ -22,14 +22,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { WhatsAppPhoneLink } from "@/components/ui/whatsapp-phone-link";
 import { normalizePhoneNumber } from "@/lib/phone";
 import type { MembershipRole } from "@/lib/auth-helpers";
@@ -186,7 +178,7 @@ const ROLE_BADGE_COLORS: Record<MembershipRole, string> = {
 };
 
 const SELECT_CLASS =
-  "h-8 min-w-0 max-w-[190px] rounded-md border border-border bg-white px-2 text-xs font-semibold text-[#002855] focus:outline-2 focus:outline-[#772583]";
+  "h-9 w-full min-w-0 rounded-md border border-border bg-white px-2.5 text-xs font-semibold text-[#002855] focus:outline-2 focus:outline-[#772583] lg:h-8 lg:max-w-[190px]";
 
 const FILTER_SELECT_CLASS =
   "h-10 w-full min-w-0 max-w-full rounded-lg border border-border bg-white px-3 text-xs font-semibold text-[#002855] focus:outline-2 focus:outline-[#772583] sm:w-auto";
@@ -1699,53 +1691,60 @@ export function RosterManagerView({
         </CardContent>
       </Card>
 
-      {/* Roster Table */}
-      <Card className="border-border bg-white shadow-xs">
-        <CardContent className="overflow-x-auto p-0">
-          <Table>
-            <TableHeader className="bg-[#f8f9fb]">
-              <TableRow>
-                <TableHead className="font-heading text-xs font-bold text-[#002855]">
-                  Member
-                </TableHead>
-                <TableHead className="font-heading text-xs font-bold text-[#002855]">
-                  Committee / Track
-                </TableHead>
-                <TableHead className="font-heading text-xs font-bold text-[#002855]">
-                  Role
-                </TableHead>
-                <TableHead className="font-heading text-xs font-bold text-[#002855]">
-                  Status
-                </TableHead>
-                {(isMaster || canAssignHr) && (
-                  <TableHead className="text-right font-heading text-xs font-bold text-[#002855]">
-                    Actions
-                  </TableHead>
-                )}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {filtered.map((m) => {
-                const personKey = m.personId ?? m.email.toLowerCase();
-                const personRoles = rolesByPersonKey.get(personKey) ?? [m];
-                const isMultiRole = personRoles.length > 1;
-                const hasProtectedHat = personRoles.some((r) =>
-                  PROTECTED_RESET_ROLES.has(r.role)
-                );
+      {/* Roster List (Mobile Cards -> Desktop Grid Table) */}
+      <Card className="overflow-hidden border-border bg-white shadow-xs">
+        <CardContent role="table" aria-label="Chapter roster" className="p-0">
+          <div
+            role="row"
+            className={`hidden border-b border-border bg-[#f8f9fb] px-4 py-2.5 font-heading text-xs font-bold text-[#002855] lg:grid lg:items-center lg:gap-3 ${
+              isMaster || canAssignHr
+                ? "lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1.1fr)_148px_92px_auto]"
+                : "lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1.2fr)_148px_96px]"
+            }`}
+          >
+            <span role="columnheader">Member</span>
+            <span role="columnheader">Committee / Track</span>
+            <span role="columnheader">Role</span>
+            <span role="columnheader">Status</span>
+            {(isMaster || canAssignHr) && (
+              <span role="columnheader" className="text-right">
+                Actions
+              </span>
+            )}
+          </div>
 
-                const canEditThisRole = isMaster;
-                const canAssignThisCommittee =
-                  isMaster || (canAssignHr && m.role === "hr_member");
-                const canResetThisPassword =
-                  isMaster ||
-                  (currentUserRole === "hr_admin" && !hasProtectedHat);
+          <div className="divide-y divide-border/80">
+            {filtered.map((m) => {
+              const personKey = m.personId ?? m.email.toLowerCase();
+              const personRoles = rolesByPersonKey.get(personKey) ?? [m];
+              const isMultiRole = personRoles.length > 1;
+              const hasProtectedHat = personRoles.some((r) =>
+                PROTECTED_RESET_ROLES.has(r.role)
+              );
 
-                return (
-                  <TableRow key={m.id}>
-                    <TableCell>
-                      <div className="flex flex-wrap items-center gap-1.5">
+              const canEditThisRole = isMaster;
+              const canAssignThisCommittee =
+                isMaster || (canAssignHr && m.role === "hr_member");
+              const canResetThisPassword =
+                isMaster ||
+                (currentUserRole === "hr_admin" && !hasProtectedHat);
+
+              return (
+                <div
+                  key={m.id}
+                  role="row"
+                  className={`space-y-3 p-4 lg:grid lg:items-center lg:gap-3 lg:space-y-0 lg:py-3 ${
+                    isMaster || canAssignHr
+                      ? "lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1.1fr)_148px_92px_auto]"
+                      : "lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1.2fr)_148px_96px]"
+                  }`}
+                >
+                  {/* Member identity */}
+                  <div className="min-w-0">
+                    <div className="flex items-start justify-between gap-2 lg:block">
+                      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                         <span
-                          className="font-heading text-sm font-bold text-[#002855]"
+                          className="font-heading text-sm font-bold text-[#002855] break-words"
                           title={getFullNameTitle(m.fullName)}
                         >
                           {formatDisplayName(m.fullName)}
@@ -1756,105 +1755,132 @@ export function RosterManagerView({
                           </Badge>
                         )}
                       </div>
-                      <div className="font-mono text-xs text-muted-foreground">
-                        {m.email}
-                      </div>
-                      {editingPhoneMemberId === m.id ? (
-                        <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                          <Input
-                            type="tel"
-                            aria-label={`Phone number for ${m.fullName}`}
-                            placeholder="01012345678 or +20..."
-                            value={editingPhoneValue}
-                            onChange={(e) =>
-                              setEditingPhoneValue(e.target.value)
-                            }
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter") {
-                                e.preventDefault();
-                                void handleSavePhoneNumber(m);
-                              } else if (e.key === "Escape") {
-                                setEditingPhoneMemberId(null);
-                                setEditingPhoneValue("");
-                              }
-                            }}
-                            className="h-7 w-44 font-mono text-xs"
-                          />
-                          <Button
-                            type="button"
-                            size="sm"
-                            disabled={savingPhoneId === m.id}
-                            onClick={() => handleSavePhoneNumber(m)}
-                            className="h-7 bg-[#772583] px-2.5 text-[11px] font-semibold text-white hover:bg-[#5a1b63]"
-                          >
-                            {savingPhoneId === m.id ? "Saving..." : "Save"}
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => {
+                      <span className="shrink-0 lg:hidden">
+                        {m.isActive ? (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1e6b0a]">
+                            <UserCheck
+                              className="h-3.5 w-3.5"
+                              aria-hidden="true"
+                            />
+                            Active
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-muted-foreground">
+                            <UserX
+                              className="h-3.5 w-3.5"
+                              aria-hidden="true"
+                            />
+                            Deactivated
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                    <div className="truncate font-mono text-xs text-muted-foreground">
+                      {m.email}
+                    </div>
+                    {editingPhoneMemberId === m.id ? (
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                        <Input
+                          type="tel"
+                          aria-label={`Phone number for ${m.fullName}`}
+                          placeholder="01012345678 or +20..."
+                          value={editingPhoneValue}
+                          onChange={(e) =>
+                            setEditingPhoneValue(e.target.value)
+                          }
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              void handleSavePhoneNumber(m);
+                            } else if (e.key === "Escape") {
                               setEditingPhoneMemberId(null);
                               setEditingPhoneValue("");
+                            }
+                          }}
+                          className="h-7 w-44 font-mono text-xs"
+                        />
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={savingPhoneId === m.id}
+                          onClick={() => handleSavePhoneNumber(m)}
+                          className="h-7 bg-[#772583] px-2.5 text-[11px] font-semibold text-white hover:bg-[#5a1b63]"
+                        >
+                          {savingPhoneId === m.id ? "Saving..." : "Save"}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            setEditingPhoneMemberId(null);
+                            setEditingPhoneValue("");
+                          }}
+                          className="h-7 px-2 text-[11px]"
+                        >
+                          Cancel
+                        </Button>
+                      </div>
+                    ) : (
+                      <div className="mt-0.5 flex flex-wrap items-center gap-2">
+                        {m.phoneNumber ? (
+                          <WhatsAppPhoneLink
+                            phoneNumber={m.phoneNumber}
+                            personName={m.fullName}
+                          />
+                        ) : null}
+                        {(isMaster || (canAssignHr && !hasProtectedHat)) && (
+                          <button
+                            type="button"
+                            aria-label={`Edit info for ${m.fullName}`}
+                            onClick={() => {
+                              if (onUpdatePersonInfo) {
+                                setEditPersonModal({
+                                  member: m,
+                                  fullName: m.fullName,
+                                  email: m.email,
+                                  phoneNumber: m.phoneNumber ?? "",
+                                  saving: false,
+                                  error: null,
+                                });
+                              } else {
+                                setEditingPhoneMemberId(m.id);
+                                setEditingPhoneValue(m.phoneNumber ?? "");
+                              }
                             }}
-                            className="h-7 px-2 text-[11px]"
+                            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-[#002855]"
                           >
-                            Cancel
-                          </Button>
-                        </div>
-                      ) : (
-                        <div className="mt-0.5 flex flex-wrap items-center gap-2">
-                          {m.phoneNumber ? (
-                            <WhatsAppPhoneLink
-                              phoneNumber={m.phoneNumber}
-                              personName={m.fullName}
+                            <Pencil
+                              className="h-2.5 w-2.5"
+                              aria-hidden="true"
                             />
-                          ) : null}
-                          {(isMaster || (canAssignHr && !hasProtectedHat)) && (
-                            <button
-                              type="button"
-                              aria-label={`Edit info for ${m.fullName}`}
-                              onClick={() => {
-                                if (onUpdatePersonInfo) {
-                                  setEditPersonModal({
-                                    member: m,
-                                    fullName: m.fullName,
-                                    email: m.email,
-                                    phoneNumber: m.phoneNumber ?? "",
-                                    saving: false,
-                                    error: null,
-                                  });
-                                } else {
-                                  setEditingPhoneMemberId(m.id);
-                                  setEditingPhoneValue(m.phoneNumber ?? "");
-                                }
-                              }}
-                              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-[#002855]"
-                            >
-                              <Pencil
-                                className="h-2.5 w-2.5"
-                                aria-hidden="true"
-                              />
-                              <span>Edit info</span>
-                            </button>
-                          )}
-                        </div>
-                      )}
-                      {isMultiRole && (
-                        <div className="mt-0.5 text-[11px] text-muted-foreground">
-                          Also:{" "}
-                          {personRoles
-                            .filter((r) => r.id !== m.id)
-                            .map((r) =>
-                              r.role === "director"
-                                ? `Director (${r.managedTrackName ?? "All Tracks"})`
-                                : `${ROLE_LABELS[r.role]} (${r.committeeName})`
-                            )
-                            .join(", ")}
-                        </div>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-xs font-medium">
+                            <span>Edit info</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    {isMultiRole && (
+                      <div className="mt-1 break-words whitespace-normal text-[11px] text-muted-foreground">
+                        Also:{" "}
+                        {personRoles
+                          .filter((r) => r.id !== m.id)
+                          .map((r) =>
+                            r.role === "director"
+                              ? `Director (${r.managedTrackName ?? "All Tracks"})`
+                              : `${ROLE_LABELS[r.role]} (${r.committeeName})`
+                          )
+                          .join(", ")}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Mobile 2-col wrapper for Committee & Role / Desktop separate columns */}
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:contents">
+                    {/* Committee / Track */}
+                    <div className="min-w-0 text-xs font-medium">
+                      <span className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-muted-foreground lg:hidden">
+                        Committee / Track
+                      </span>
                       {m.role === "director" ? (
                         isMaster ? (
                           <select
@@ -1984,8 +2010,13 @@ export function RosterManagerView({
                       ) : (
                         m.committeeName
                       )}
-                    </TableCell>
-                    <TableCell>
+                    </div>
+
+                    {/* Role */}
+                    <div className="min-w-0">
+                      <span className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-muted-foreground lg:hidden">
+                        Role
+                      </span>
                       {canEditThisRole ? (
                         <select
                           aria-label={`Assign role for ${m.fullName}`}
@@ -2013,129 +2044,126 @@ export function RosterManagerView({
                           {ROLE_LABELS[m.role] ?? m.role}
                         </Badge>
                       )}
-                    </TableCell>
-                    <TableCell>
-                      {m.isActive ? (
-                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#1e6b0a]">
-                          <UserCheck
+                    </div>
+                  </div>
+
+                  {/* Desktop Status */}
+                  <div className="hidden lg:block">
+                    {m.isActive ? (
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#1e6b0a]">
+                        <UserCheck
+                          className="h-3.5 w-3.5"
+                          aria-hidden="true"
+                        />
+                        Active
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-muted-foreground">
+                        <UserX className="h-3.5 w-3.5" aria-hidden="true" />
+                        Deactivated
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Actions */}
+                  {(isMaster || canAssignHr) && (
+                    <div className="flex flex-wrap items-center gap-1.5 border-t border-border/60 pt-2.5 lg:justify-end lg:border-t-0 lg:pt-0">
+                      {isMaster && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() =>
+                            openAddModalPrefilled({
+                              fullName: m.fullName,
+                              email: m.email,
+                              phoneNumber: m.phoneNumber ?? null,
+                              fromDirectory: true,
+                            })
+                          }
+                          aria-label={`Add another role for ${m.fullName}`}
+                          className="h-8 gap-1 border-border px-2.5 text-xs font-semibold text-[#002855] hover:bg-[#ebf3f8]"
+                        >
+                          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Add Role</span>
+                        </Button>
+                      )}
+                      {canResetThisPassword && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handleResetPassword(m)}
+                          disabled={resettingId === m.id}
+                          aria-label={`Reset password for ${m.fullName}`}
+                          className="h-8 gap-1.5 border-border text-xs font-semibold text-[#002855] hover:bg-[#f5edf7] hover:text-[#772583]"
+                        >
+                          <KeyRound
+                            className="h-3.5 w-3.5 text-[#772583]"
+                            aria-hidden="true"
+                          />
+                          <span>Reset Password</span>
+                        </Button>
+                      )}
+                      {isMaster && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() =>
+                            m.role !== "master_admin" &&
+                            handleRemoveMember(m)
+                          }
+                          disabled={
+                            removingId === m.id ||
+                            m.role === "master_admin"
+                          }
+                          title={
+                            m.role === "master_admin"
+                              ? "Master Admin cannot be removed"
+                              : undefined
+                          }
+                          aria-label={`Remove ${m.fullName} from roster`}
+                          className={
+                            m.role === "master_admin"
+                              ? "h-8 gap-1.5 border-border text-xs font-semibold text-muted-foreground"
+                              : "h-8 gap-1.5 border-[#ba0c2f]/30 text-xs font-semibold text-[#ba0c2f] hover:bg-[#ba0c2f]/10"
+                          }
+                        >
+                          <Trash2
                             className="h-3.5 w-3.5"
                             aria-hidden="true"
                           />
-                          Active
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-muted-foreground">
-                          <UserX className="h-3.5 w-3.5" aria-hidden="true" />
-                          Deactivated
-                        </span>
+                          <span>Remove</span>
+                        </Button>
                       )}
-                    </TableCell>
-                    {(isMaster || canAssignHr) && (
-                      <TableCell className="text-right">
-                        <div className="flex items-center justify-end gap-1.5">
-                          {isMaster && (
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={() =>
-                                openAddModalPrefilled({
-                                  fullName: m.fullName,
-                                  email: m.email,
-                                  phoneNumber: m.phoneNumber ?? null,
-                                  fromDirectory: true,
-                                })
-                              }
-                              aria-label={`Add another role for ${m.fullName}`}
-                              className="h-8 gap-1 border-border px-2.5 text-xs font-semibold text-[#002855] hover:bg-[#ebf3f8]"
-                            >
-                              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span>Add Role</span>
-                            </Button>
-                          )}
-                          {canResetThisPassword && (
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={() => handleResetPassword(m)}
-                              disabled={resettingId === m.id}
-                              aria-label={`Reset password for ${m.fullName}`}
-                              className="h-8 gap-1.5 border-border text-xs font-semibold text-[#002855] hover:bg-[#f5edf7] hover:text-[#772583]"
-                            >
-                              <KeyRound
-                                className="h-3.5 w-3.5 text-[#772583]"
-                                aria-hidden="true"
-                              />
-                              <span>Reset Password</span>
-                            </Button>
-                          )}
-                          {isMaster && (
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={() =>
-                                m.role !== "master_admin" &&
-                                handleRemoveMember(m)
-                              }
-                              disabled={
-                                removingId === m.id ||
-                                m.role === "master_admin"
-                              }
-                              title={
-                                m.role === "master_admin"
-                                  ? "Master Admin cannot be removed"
-                                  : undefined
-                              }
-                              aria-label={`Remove ${m.fullName} from roster`}
-                              className={
-                                m.role === "master_admin"
-                                  ? "h-8 gap-1.5 border-border text-xs font-semibold text-muted-foreground"
-                                  : "h-8 gap-1.5 border-[#ba0c2f]/30 text-xs font-semibold text-[#ba0c2f] hover:bg-[#ba0c2f]/10"
-                              }
-                            >
-                              <Trash2
-                                className="h-3.5 w-3.5"
-                                aria-hidden="true"
-                              />
-                              <span>Remove</span>
-                            </Button>
-                          )}
-                        </div>
-                      </TableCell>
-                    )}
-                  </TableRow>
-                );
-              })}
-              {filtered.length === 0 && (
-                <TableRow>
-                  <TableCell
-                    colSpan={isMaster || canAssignHr ? 5 : 4}
-                    className="py-8 text-center text-sm text-muted-foreground"
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+            {filtered.length === 0 && (
+              <div className="py-8 text-center text-sm text-muted-foreground">
+                <p>No members match your current filters.</p>
+                {isMaster && trimmedQuery && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() =>
+                      openAddModalPrefilled({
+                        fullName: queryLooksLikeEmail ? "" : trimmedQuery,
+                        email: queryLooksLikeEmail ? trimmedQuery : "",
+                      })
+                    }
+                    className="mt-3 h-9 gap-1.5 bg-[#772583] px-4 text-xs font-semibold text-white hover:bg-[#5a1b63]"
                   >
-                    <p>No members match your current filters.</p>
-                    {isMaster && trimmedQuery && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        onClick={() =>
-                          openAddModalPrefilled({
-                            fullName: queryLooksLikeEmail ? "" : trimmedQuery,
-                            email: queryLooksLikeEmail ? trimmedQuery : "",
-                          })
-                        }
-                        className="mt-3 h-9 gap-1.5 bg-[#772583] px-4 text-xs font-semibold text-white hover:bg-[#5a1b63]"
-                      >
-                        <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Add &ldquo;{trimmedQuery}&rdquo; to Roster</span>
-                      </Button>
-                    )}
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
+                    <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Add &ldquo;{trimmedQuery}&rdquo; to Roster</span>
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
         </CardContent>
       </Card>
 

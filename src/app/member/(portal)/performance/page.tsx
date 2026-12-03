@@ -6,14 +6,6 @@ import { ScoreBreakdown } from "@/components/data-display/score-breakdown";
 import { ScoreTrendChart } from "@/components/data-display/score-trend-chart";
 import { EmptyState } from "@/components/states/empty-state";
 import { MemberPerformanceLoadingState } from "@/components/states/loading-state";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { requireMemberSession } from "@/lib/portal-guards";
 import { cn } from "@/lib/utils";
 import { getMemberMonthlyScores } from "@/services/member.service";
@@ -127,57 +119,67 @@ async function MemberPerformanceContent({
           {hasRankings ? "Historical monthly standings" : "Monthly score history"}
         </h2>
         <div className="overflow-hidden rounded-lg border border-border bg-white">
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow className="bg-muted/45 hover:bg-muted/45">
-                  <TableHead className="pl-4 font-semibold text-[#002855]">
-                    Month
-                  </TableHead>
-                  {hasRankings && (
-                    <>
-                      <TableHead className="font-semibold text-[#002855]">
-                        Overall rank
-                      </TableHead>
-                      <TableHead className="font-semibold text-[#002855]">
-                        Committee rank
-                      </TableHead>
-                    </>
-                  )}
-                  <TableHead className="pr-4 text-right font-semibold text-[#002855]">
-                    Monthly score
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {scores.map((record) => (
-                  <TableRow key={record.month}>
-                    <TableCell className="pl-4 py-3.5 font-semibold text-foreground">
-                      {record.monthLabel}
-                    </TableCell>
-                    {hasRankings && (
-                      <>
-                        <TableCell className="py-3.5 text-sm text-muted-foreground tabular-nums">
-                          {record.overallRank !== null &&
-                          record.overallTotal !== null
-                            ? `#${record.overallRank} of ${record.overallTotal}`
-                            : "Unranked"}
-                        </TableCell>
-                        <TableCell className="py-3.5 text-sm text-muted-foreground tabular-nums">
-                          {record.committeeRank !== null &&
-                          record.committeeTotal !== null
-                            ? `#${record.committeeRank} of ${record.committeeTotal}`
-                            : "Unranked"}
-                        </TableCell>
-                      </>
-                    )}
-                    <TableCell className="pr-4 py-3.5 text-right font-heading text-base font-bold text-[#002855] tabular-nums">
-                      {record.totalScore}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+          <div
+            className={`hidden border-b border-border bg-muted/45 px-4 py-2.5 text-xs font-semibold text-[#002855] sm:grid sm:items-center sm:gap-3 ${
+              hasRankings
+                ? "sm:grid-cols-[minmax(0,1fr)_130px_130px_100px]"
+                : "sm:grid-cols-[minmax(0,1fr)_120px]"
+            }`}
+          >
+            <span>Month</span>
+            {hasRankings && (
+              <>
+                <span>Overall rank</span>
+                <span>Committee rank</span>
+              </>
+            )}
+            <span className="text-right">Monthly score</span>
+          </div>
+          <div className="divide-y divide-border/70">
+            {scores.map((record) => (
+              <div
+                key={record.month}
+                className={`space-y-1.5 px-4 py-3.5 sm:grid sm:items-center sm:gap-3 sm:space-y-0 ${
+                  hasRankings
+                    ? "sm:grid-cols-[minmax(0,1fr)_130px_130px_100px]"
+                    : "sm:grid-cols-[minmax(0,1fr)_120px]"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2 sm:block">
+                  <span className="font-semibold text-foreground">
+                    {record.monthLabel}
+                  </span>
+                  <span className="font-heading text-base font-bold text-[#002855] tabular-nums sm:hidden">
+                    {record.totalScore} pts
+                  </span>
+                </div>
+                {hasRankings && (
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground tabular-nums sm:contents sm:text-sm">
+                    <span>
+                      <span className="font-medium text-foreground/70 sm:hidden">
+                        Overall:{" "}
+                      </span>
+                      {record.overallRank !== null &&
+                      record.overallTotal !== null
+                        ? `#${record.overallRank} of ${record.overallTotal}`
+                        : "Unranked"}
+                    </span>
+                    <span>
+                      <span className="font-medium text-foreground/70 sm:hidden">
+                        Committee:{" "}
+                      </span>
+                      {record.committeeRank !== null &&
+                      record.committeeTotal !== null
+                        ? `#${record.committeeRank} of ${record.committeeTotal}`
+                        : "Unranked"}
+                    </span>
+                  </div>
+                )}
+                <div className="hidden text-right font-heading text-base font-bold text-[#002855] tabular-nums sm:block">
+                  {record.totalScore}
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       </div>

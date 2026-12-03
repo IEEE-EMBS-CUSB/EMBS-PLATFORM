@@ -449,8 +449,12 @@ describe("RosterManagerView Component", () => {
     expect(waLink).toHaveAttribute("target", "_blank");
 
     // Both rows have a Remove button so columns stay aligned; master_admin's is disabled
-    const masterRow = screen.getByText("Sheref Master").closest("tr")!;
-    const headRow = screen.getByText("Salma AI Head").closest("tr")!;
+    const masterRow = screen
+      .getByText("Sheref Master")
+      .closest<HTMLElement>('[role="row"]')!;
+    const headRow = screen
+      .getByText("Salma AI Head")
+      .closest<HTMLElement>('[role="row"]')!;
 
     const masterRemoveBtn = within(masterRow).getByRole("button", {
       name: /remove/i,

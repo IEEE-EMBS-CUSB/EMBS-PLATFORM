@@ -149,7 +149,7 @@ export function PublicHeader({ session }: PublicHeaderProps) {
               <Button
                 variant="outline"
                 size="icon"
-                className="h-10 w-10 border-white/30 bg-white/10 text-white hover:bg-white/20 hover:text-white md:hidden"
+                className="h-10 w-10 border-white/30 bg-white/10 text-white hover:bg-white/20 hover:text-white focus-visible:bg-white/20 focus-visible:text-white md:hidden"
                 aria-label="Open menu"
               />
             }

@@ -39,7 +39,7 @@ export function FeedbackList({ items }: FeedbackListProps) {
                 : "border-border bg-white"
             }`}
           >
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-heading text-sm font-bold text-[#002855]">
                   {item.authorRole}
@@ -62,7 +62,7 @@ export function FeedbackList({ items }: FeedbackListProps) {
                   </span>
                 )}
               </div>
-              <span className="inline-flex items-center gap-1 text-xs tabular-nums text-muted-foreground">
+              <span className="inline-flex shrink-0 items-center gap-1 text-xs tabular-nums text-muted-foreground">
                 <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
                 {formatDisplayDate(item.publishedAt)}
               </span>

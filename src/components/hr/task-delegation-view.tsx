@@ -218,6 +218,7 @@ export function TaskDelegationView({
     taskDefaults.defaultCompletionMode
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [mobileFormOpen, setMobileFormOpen] = useState(false);
   const [successNotice, setSuccessNotice] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -543,19 +544,34 @@ export function TaskDelegationView({
         <Card className="border-border bg-white shadow-xs">
           <CardHeader className="border-b border-border/70 pb-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-              <div>
-                <CardTitle className="font-heading text-lg font-bold text-[#002855]">
-                  {formHeading}
-                </CardTitle>
-                {currentUserRole === "hr_admin" && isAssignment && (
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    HR Admin assignments go to HR committee members. Switch to
-                    Task to assign chapter-wide tasks.
-                  </p>
-                )}
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <CardTitle className="font-heading text-lg font-bold text-[#002855]">
+                    {formHeading}
+                  </CardTitle>
+                  {currentUserRole === "hr_admin" && isAssignment && (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      HR Admin assignments go to HR committee members. Switch to
+                      Task to assign chapter-wide tasks.
+                    </p>
+                  )}
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setMobileFormOpen((v) => !v)}
+                  className="h-8 shrink-0 text-xs font-semibold md:hidden"
+                >
+                  {mobileFormOpen ? "Hide form" : "New"}
+                </Button>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div
+                className={`${
+                  mobileFormOpen ? "flex" : "hidden md:flex"
+                } flex-wrap items-center gap-2`}
+              >
                 {canChooseWorkType && (
                   <div
                     role="group"
@@ -633,7 +649,9 @@ export function TaskDelegationView({
             )}
           </CardHeader>
 
-          <CardContent className="pt-4">
+          <CardContent
+            className={`${mobileFormOpen ? "block" : "hidden md:block"} pt-4`}
+          >
             <form onSubmit={handleFormSubmit} className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>

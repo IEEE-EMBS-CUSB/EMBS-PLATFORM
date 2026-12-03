@@ -147,7 +147,7 @@ export function RoleOperationalDashboard({
       <div className="space-y-6">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <h2 className="font-heading text-xl font-bold text-[#002855]">
                   Committee Leadership Console
                 </h2>

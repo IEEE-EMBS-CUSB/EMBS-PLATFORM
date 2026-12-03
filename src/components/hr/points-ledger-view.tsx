@@ -16,14 +16,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { MemberCombobox } from "@/components/ui/member-combobox";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 
 export interface LedgerEntryItem {
   id: string;
@@ -398,78 +390,100 @@ export function PointsLedgerView({
           {listError}
         </div>
       )}
-      <Card className="border-border">
-        <CardHeader className="border-b bg-[#fafafa] px-6 py-4">
+      <Card className="overflow-hidden border-border">
+        <CardHeader className="border-b bg-[#fafafa] px-4 py-3.5 sm:px-6 sm:py-4">
           <CardTitle className="text-base font-semibold text-[#002855]">
             Ledger Records ({filteredEntries.length})
           </CardTitle>
         </CardHeader>
         <CardContent className="p-0">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-[140px]">Date</TableHead>
-                <TableHead>Member</TableHead>
-                <TableHead>Committee</TableHead>
-                <TableHead>Type</TableHead>
-                <TableHead className="min-w-[200px]">Reason</TableHead>
-                <TableHead className="text-right">Points</TableHead>
-                <TableHead>Author</TableHead>
-                {!readOnly && <TableHead className="text-right">Actions</TableHead>}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {filteredEntries.length === 0 ? (
-                <TableRow>
-                  <TableCell
-                    colSpan={readOnly ? 7 : 8}
-                    className="py-8 text-center text-sm text-muted-foreground"
-                  >
-                    No ledger entries matching your search.
-                  </TableCell>
-                </TableRow>
-              ) : (
-                filteredEntries.map((entry) => (
-                  <TableRow key={entry.id}>
-                    <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
-                      {entry.createdAt.slice(0, 10)}
-                    </TableCell>
-                    <TableCell>
-                      <div
-                        className="font-semibold text-foreground"
-                        title={getFullNameTitle(entry.memberName)}
-                      >
-                        {formatDisplayName(entry.memberName)}
-                      </div>
-                      <div className="text-xs text-muted-foreground">
-                        {entry.memberEmail}
-                      </div>
-                    </TableCell>
-                    <TableCell className="text-xs font-medium text-foreground">
+          <div
+            className={`hidden border-b border-border bg-[#f8f9fb] px-4 py-2.5 text-xs font-semibold text-muted-foreground lg:grid lg:items-center lg:gap-3 ${
+              readOnly
+                ? "lg:grid-cols-[96px_minmax(0,1.2fr)_minmax(0,0.9fr)_124px_minmax(0,1.5fr)_92px_minmax(0,0.8fr)]"
+                : "lg:grid-cols-[96px_minmax(0,1.2fr)_minmax(0,0.9fr)_124px_minmax(0,1.4fr)_92px_minmax(0,0.8fr)_76px]"
+            }`}
+          >
+            <span>Date</span>
+            <span>Member</span>
+            <span>Committee</span>
+            <span>Type</span>
+            <span>Reason</span>
+            <span className="text-right">Points</span>
+            <span>Author</span>
+            {!readOnly && <span className="text-right">Actions</span>}
+          </div>
+
+          {filteredEntries.length === 0 ? (
+            <div className="py-8 text-center text-sm text-muted-foreground">
+              No ledger entries matching your search.
+            </div>
+          ) : (
+            <div className="divide-y divide-border/70">
+              {filteredEntries.map((entry) => (
+                <div
+                  key={entry.id}
+                  className={`grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 gap-y-2 p-4 lg:items-center lg:gap-3 lg:py-3 ${
+                    readOnly
+                      ? "lg:grid-cols-[96px_minmax(0,1.2fr)_minmax(0,0.9fr)_124px_minmax(0,1.5fr)_92px_minmax(0,0.8fr)]"
+                      : "lg:grid-cols-[96px_minmax(0,1.2fr)_minmax(0,0.9fr)_124px_minmax(0,1.4fr)_92px_minmax(0,0.8fr)_76px]"
+                  }`}
+                >
+                  {/* Member */}
+                  <div className="min-w-0 lg:order-2">
+                    <div
+                      className="font-semibold text-foreground"
+                      title={getFullNameTitle(entry.memberName)}
+                    >
+                      {formatDisplayName(entry.memberName)}
+                    </div>
+                    <div className="truncate text-xs text-muted-foreground">
+                      {entry.memberEmail}
+                    </div>
+                  </div>
+
+                  {/* Points (single DOM node) */}
+                  <div className="shrink-0 justify-self-end font-mono font-bold lg:order-6 lg:justify-self-stretch lg:text-right">
+                    {entry.points >= 0 ? (
+                      <span className="inline-flex items-center gap-0.5 rounded-full border border-[#78be20]/40 bg-[#78be20]/10 px-2 py-0.5 text-xs text-[#1e6b0a]">
+                        <ArrowUpRight className="h-3 w-3" aria-hidden="true" />+
+                        {entry.points} pts
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-0.5 rounded-full border border-[#ba0c2f]/30 bg-[#ba0c2f]/10 px-2 py-0.5 text-xs text-[#ba0c2f]">
+                        <ArrowDownRight className="h-3 w-3" aria-hidden="true" />
+                        {entry.points} pts
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Meta row on mobile (Committee + Type + Date) / dissolved into grid columns on desktop */}
+                  <div className="col-span-2 flex flex-wrap items-center gap-2 text-xs lg:contents">
+                    <span className="font-medium text-foreground lg:order-3">
                       {entry.committeeName}
-                    </TableCell>
-                    <TableCell>{getSourceBadge(entry.sourceType)}</TableCell>
-                    <TableCell className="text-xs text-foreground/90">
-                      {entry.reason}
-                    </TableCell>
-                    <TableCell className="text-right font-mono font-bold">
-                      {entry.points >= 0 ? (
-                        <span className="inline-flex items-center gap-0.5 rounded-full bg-[#78be20]/10 px-2.5 py-0.5 text-xs text-[#1e6b0a] border border-[#78be20]/40">
-                          <ArrowUpRight className="h-3 w-3" aria-hidden="true" />+
-                          {entry.points} pts
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-0.5 rounded-full bg-[#ba0c2f]/10 px-2.5 py-0.5 text-xs text-[#ba0c2f] border border-[#ba0c2f]/30">
-                          <ArrowDownRight className="h-3 w-3" aria-hidden="true" />
-                          {entry.points} pts
-                        </span>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-xs text-muted-foreground">
+                    </span>
+                    <div className="lg:order-4">
+                      {getSourceBadge(entry.sourceType)}
+                    </div>
+                    <span className="text-muted-foreground tabular-nums lg:order-1">
+                      {entry.createdAt.slice(0, 10)}
+                    </span>
+                  </div>
+
+                  {/* Full Reason */}
+                  <div className="col-span-2 whitespace-pre-wrap break-words text-xs leading-relaxed text-foreground/90 lg:order-5 lg:col-span-1">
+                    {entry.reason}
+                  </div>
+
+                  {/* Author + Actions */}
+                  <div className="col-span-2 flex items-center justify-between gap-2 text-xs text-muted-foreground lg:contents">
+                    <span className="truncate lg:order-7">
+                      <span className="lg:hidden">By </span>
                       {formatDisplayName(entry.createdByName || "System")}
-                    </TableCell>
+                    </span>
+
                     {!readOnly && (
-                      <TableCell className="text-right whitespace-nowrap">
+                      <div className="text-right whitespace-nowrap lg:order-8">
                         {entry.canEdit && (onUpdateEntry || onDeleteEntry) ? (
                           <div className="inline-flex items-center gap-1">
                             {onUpdateEntry && (
@@ -499,15 +513,17 @@ export function PointsLedgerView({
                             )}
                           </div>
                         ) : (
-                          <span className="text-xs text-muted-foreground">—</span>
+                          <span className="hidden text-xs text-muted-foreground lg:inline">
+                            —
+                          </span>
                         )}
-                      </TableCell>
+                      </div>
                     )}
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </CardContent>
       </Card>
 
@@ -597,7 +613,7 @@ export function PointsLedgerView({
                     htmlFor="pointsInput"
                     className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground"
                   >
-                    Points (+/-)
+                    Points Adjustment (+/-)
                   </label>
                   <Input
                     id="pointsInput"

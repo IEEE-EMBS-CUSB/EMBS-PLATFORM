@@ -807,11 +807,11 @@ export function StatisticsView({ dataset }: StatisticsViewProps) {
                     No monthly activity recorded yet for this selection.
                   </p>
                 ) : (
-                  <div className="h-56 w-full sm:h-64">
+                  <div className="h-56 w-full overflow-hidden sm:h-64">
                     <ResponsiveContainer width="100%" height="100%">
                       <AreaChart
                         data={stats.monthlyTrend}
-                        margin={{ top: 8, right: 12, left: -8, bottom: 0 }}
+                        margin={{ top: 8, right: 18, left: -8, bottom: 4 }}
                       >
                         <CartesianGrid
                           strokeDasharray="3 3"
@@ -820,7 +820,13 @@ export function StatisticsView({ dataset }: StatisticsViewProps) {
                         />
                         <XAxis
                           dataKey="monthLabel"
-                          tick={{ fontSize: 11, fill: "#4c5a6d" }}
+                          tick={{ fontSize: 10, fill: "#4c5a6d" }}
+                          tickFormatter={(val: string) =>
+                            val.replace(/\s+20(\d{2})$/, " '$1")
+                          }
+                          interval="preserveStartEnd"
+                          minTickGap={18}
+                          padding={{ left: 8, right: 12 }}
                           axisLine={{ stroke: "#dde3ec" }}
                           tickLine={false}
                         />
@@ -988,7 +994,7 @@ export function StatisticsView({ dataset }: StatisticsViewProps) {
                 </CardTitle>
               </CardHeader>
               <CardContent className="pt-2">
-                <div className="h-56 w-full sm:h-60">
+                <div className="h-56 w-full overflow-hidden sm:h-60">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart
                       data={stats.pointsBySource}
@@ -1001,7 +1007,8 @@ export function StatisticsView({ dataset }: StatisticsViewProps) {
                       />
                       <XAxis
                         dataKey="label"
-                        tick={{ fontSize: 11, fill: "#4c5a6d" }}
+                        tick={{ fontSize: 10, fill: "#4c5a6d" }}
+                        interval={0}
                         axisLine={{ stroke: "#dde3ec" }}
                         tickLine={false}
                       />
@@ -1511,7 +1518,7 @@ export function StatisticsView({ dataset }: StatisticsViewProps) {
                 <CardContent className="space-y-5">
                   {/* Graphical Horizontal Bar Chart */}
                   <div
-                    className="w-full"
+                    className="w-full overflow-hidden"
                     style={{
                       height: `${Math.max(200, stats.committeeComparison.length * 36)}px`,
                     }}

@@ -38,11 +38,11 @@ export function ScoreTrendChart({ records }: ScoreTrendChartProps) {
         Monthly score progression
       </h3>
 
-      <div className="h-60 w-full">
+      <div className="h-60 w-full overflow-hidden">
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart
             data={chronological}
-            margin={{ top: 8, right: 16, left: 0, bottom: 4 }}
+            margin={{ top: 8, right: 18, left: 0, bottom: 4 }}
           >
             <CartesianGrid
               strokeDasharray="3 3"
@@ -51,7 +51,13 @@ export function ScoreTrendChart({ records }: ScoreTrendChartProps) {
             />
             <XAxis
               dataKey="monthLabel"
-              tick={{ fontSize: 12, fill: "#4c5a6d" }}
+              tick={{ fontSize: 11, fill: "#4c5a6d" }}
+              tickFormatter={(val: string) =>
+                val.replace(/\s+20(\d{2})$/, " '$1")
+              }
+              interval="preserveStartEnd"
+              minTickGap={18}
+              padding={{ left: 8, right: 12 }}
               axisLine={{ stroke: "#dde3ec" }}
               tickLine={false}
             />

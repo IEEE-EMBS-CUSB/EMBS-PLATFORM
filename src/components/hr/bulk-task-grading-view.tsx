@@ -13,14 +13,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { formatDisplayName, getFullNameTitle } from "@/lib/display-name";
 import {
   calculateRubricPoints,
@@ -431,22 +423,22 @@ export function BulkTaskGradingView({
           type="button"
           aria-expanded={isExpanded}
           onClick={() => setIsExpanded((prev) => !prev)}
-          className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-[#f8f9fb] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#772583] sm:px-5"
+          className="flex w-full flex-col gap-2.5 px-4 py-3.5 text-left transition-colors hover:bg-[#f8f9fb] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#772583] sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:px-5"
         >
-          <div className="flex min-w-0 items-center gap-3">
+          <div className="flex min-w-0 items-start gap-2.5 sm:items-center sm:gap-3">
             {isExpanded ? (
               <ChevronDown
-                className="h-4 w-4 shrink-0 text-[#772583]"
+                className="mt-0.5 h-4 w-4 shrink-0 text-[#772583] sm:mt-0"
                 aria-hidden="true"
               />
             ) : (
               <ChevronRight
-                className="h-4 w-4 shrink-0 text-muted-foreground"
+                className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground sm:mt-0"
                 aria-hidden="true"
               />
             )}
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                 <span
                   className={
                     isCheckableTask
@@ -472,17 +464,17 @@ export function BulkTaskGradingView({
                     Read-only
                   </span>
                 )}
-                <span className="break-words font-heading text-sm font-bold text-[#002855]">
-                  {taskState.title}
-                </span>
               </div>
+              <p className="mt-1 break-words font-heading text-sm font-bold leading-snug text-[#002855]">
+                {taskState.title}
+              </p>
               <p className="mt-0.5 break-words text-xs text-muted-foreground">
                 {taskState.committeeName}
               </p>
             </div>
           </div>
 
-          <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5 sm:gap-2">
+          <div className="flex shrink-0 flex-wrap items-center gap-1.5 pl-6.5 sm:justify-end sm:gap-2 sm:pl-0">
             {attentionCount > 0 && (
               <span
                 className="inline-flex items-center rounded-full bg-[#772583] px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-white"
@@ -745,75 +737,64 @@ export function BulkTaskGradingView({
           )}
         </div>
 
-        <Card className="border-border bg-white shadow-xs">
+        <Card className="overflow-hidden border-border bg-white shadow-xs">
           <CardContent className="p-0">
-            <Table>
-              <TableHeader className="bg-[#f8f9fb]">
-                <TableRow>
-                  <TableHead className="font-heading text-xs font-bold text-[#002855]">
-                    Member
-                  </TableHead>
-                  <TableHead className="w-40 font-heading text-xs font-bold text-[#002855]">
-                    Completed
-                  </TableHead>
-                  <TableHead className="w-36 font-heading text-xs font-bold text-[#002855]">
-                    Status
-                  </TableHead>
-                  <TableHead className="w-32 text-right font-heading text-xs font-bold text-[#002855]">
-                    Points
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {submissions.map((sub, idx) => {
-                  const isDone = Boolean(
-                    sub.completed ?? (sub.totalPoints !== null && sub.totalPoints > 0)
-                  );
-                  return (
-                    <TableRow key={sub.membershipId}>
-                      <TableCell
-                        className="font-heading text-sm font-bold text-[#002855]"
+            <div className="hidden border-b border-border bg-[#f8f9fb] px-4 py-2.5 text-xs font-bold text-[#002855] sm:grid sm:grid-cols-[minmax(0,1fr)_112px_96px] sm:items-center sm:gap-3">
+              <span>Member</span>
+              <span>Status</span>
+              <span className="text-right">Points</span>
+            </div>
+            <div className="divide-y divide-border/70">
+              {submissions.map((sub, idx) => {
+                const isDone = Boolean(
+                  sub.completed ?? (sub.totalPoints !== null && sub.totalPoints > 0)
+                );
+                return (
+                  <div
+                    key={sub.membershipId}
+                    className="flex flex-wrap items-center justify-between gap-2.5 px-4 py-3 sm:grid sm:grid-cols-[minmax(0,1fr)_112px_96px] sm:gap-3"
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      {!readOnly && (
+                        <input
+                          type="checkbox"
+                          checked={isDone}
+                          disabled={!sub.submissionId || togglingId === sub.submissionId}
+                          onChange={(e) =>
+                            handleToggleChecklist(idx, e.target.checked)
+                          }
+                          aria-label={`Mark ${taskState.title} completed for ${sub.memberName}`}
+                          className="h-4 w-4 shrink-0 cursor-pointer rounded border-border accent-[#772583]"
+                        />
+                      )}
+                      <span
+                        className="truncate font-heading text-sm font-bold text-[#002855]"
                         title={getFullNameTitle(sub.memberName)}
                       >
                         {formatDisplayName(sub.memberName)}
-                      </TableCell>
-                      <TableCell>
-                        {readOnly ? (
-                          <span className="text-xs font-medium text-muted-foreground">
-                            {isDone ? "Yes" : "No"}
-                          </span>
-                        ) : (
-                          <input
-                            type="checkbox"
-                            checked={isDone}
-                            disabled={!sub.submissionId || togglingId === sub.submissionId}
-                            onChange={(e) =>
-                              handleToggleChecklist(idx, e.target.checked)
-                            }
-                            aria-label={`Mark ${task.title} completed for ${sub.memberName}`}
-                            className="h-4 w-4 cursor-pointer rounded border-border accent-[#772583]"
-                          />
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        <span
-                          className={
-                            isDone
-                              ? "inline-flex rounded-full bg-[#eef8e0] px-2.5 py-0.5 text-xs font-semibold text-[#2f600b]"
-                              : "inline-flex rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold text-muted-foreground"
-                          }
-                        >
-                          {isDone ? "Completed" : "Pending"}
-                        </span>
-                      </TableCell>
-                      <TableCell className="text-right font-heading text-sm font-bold text-[#002855] tabular-nums">
-                        {isDone ? `${sub.totalPoints ?? task.maxPoints} pts` : `0 / ${task.maxPoints} pts`}
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-2 sm:contents">
+                      <span
+                        className={
+                          isDone
+                            ? "inline-flex rounded-full bg-[#eef8e0] px-2.5 py-0.5 text-xs font-semibold text-[#2f600b]"
+                            : "inline-flex rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold text-muted-foreground"
+                        }
+                      >
+                        {isDone ? "Completed" : "Pending"}
+                      </span>
+                      <span className="text-right font-heading text-sm font-bold text-[#002855] tabular-nums">
+                        {isDone
+                          ? `${sub.totalPoints ?? taskState.maxPoints} pts`
+                          : `0 / ${taskState.maxPoints} pts`}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </CardContent>
         </Card>
       </div>
@@ -882,76 +863,82 @@ export function BulkTaskGradingView({
         )}
       </div>
 
-      <Card className="border-border bg-white shadow-xs">
+      <Card className="overflow-hidden border-border bg-white shadow-xs">
         <CardContent className="p-0">
-          <Table>
-            <TableHeader className="bg-[#f8f9fb]">
-              <TableRow>
-                <TableHead className="font-heading text-xs font-bold text-[#002855]">
-                  Member
-                </TableHead>
-                <TableHead className="font-heading text-xs font-bold text-[#002855]">
-                  Submission
-                </TableHead>
-                <TableHead className="w-28 font-heading text-xs font-bold text-[#002855]">
-                  Effort (1-5)
-                </TableHead>
-                <TableHead className="w-28 font-heading text-xs font-bold text-[#002855]">
-                  Quality (1-5)
-                </TableHead>
-                <TableHead className="w-28 font-heading text-xs font-bold text-[#002855]">
-                  Timeliness (1-5)
-                </TableHead>
-                <TableHead className="w-32 font-heading text-xs font-bold text-[#002855]">
-                  Total Points
-                </TableHead>
-                <TableHead className="font-heading text-xs font-bold text-[#002855]">
-                  Feedback Notes
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {submissions.map((sub, idx) => {
-                const safeUrl = isSafeHttpUrl(sub.submissionUrl)
-                  ? sub.submissionUrl
-                  : null;
-                return (
-                  <TableRow key={sub.membershipId}>
-                    <TableCell
-                      className="align-top font-heading text-sm font-bold text-[#002855]"
+          {/* Desktop column header */}
+          <div className="hidden border-b border-border bg-[#f8f9fb] px-4 py-2.5 font-heading text-xs font-bold text-[#002855] lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_236px_74px_minmax(0,1.4fr)] lg:items-center lg:gap-3">
+            <span>Member</span>
+            <span>Submission</span>
+            <div className="grid grid-cols-3 gap-1.5 text-center">
+              <span>Effort</span>
+              <span>Quality</span>
+              <span>Time</span>
+            </div>
+            <span className="text-right">Total</span>
+            <span>Feedback Notes</span>
+          </div>
+
+          <div className="divide-y divide-border/80">
+            {submissions.map((sub, idx) => {
+              const safeUrl = isSafeHttpUrl(sub.submissionUrl)
+                ? sub.submissionUrl
+                : null;
+              return (
+                <div
+                  key={sub.membershipId}
+                  className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 gap-y-3 p-3.5 sm:p-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_236px_74px_minmax(0,1.4fr)] lg:items-start lg:gap-3"
+                >
+                  {/* Member name */}
+                  <div className="min-w-0 lg:order-1">
+                    <span
+                      className="font-heading text-sm font-bold text-[#002855]"
                       title={getFullNameTitle(sub.memberName)}
                     >
                       {formatDisplayName(sub.memberName)}
-                    </TableCell>
-                    <TableCell className="min-w-[220px] max-w-[360px] align-top text-xs">
-                      {safeUrl || sub.submissionText?.trim() ? (
-                        <div className="space-y-1.5">
-                          {safeUrl && (
-                            <a
-                              href={safeUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 font-semibold text-[#00629b] underline-offset-2 hover:underline"
-                            >
-                              <span>Open link</span>
-                              <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                            </a>
-                          )}
-                          {sub.submissionText?.trim() && (
-                            <p className="whitespace-pre-wrap break-words rounded-md border border-border/70 bg-[#f8f9fb] px-2.5 py-1.5 text-xs leading-relaxed text-foreground">
-                              {sub.submissionText}
-                            </p>
-                          )}
-                        </div>
-                      ) : (
-                        <span className="text-muted-foreground">
-                          Not submitted
-                        </span>
-                      )}
-                    </TableCell>
-                    <TableCell>
+                    </span>
+                  </div>
+
+                  {/* Total points (single DOM node: pill top-right on mobile, aligned col 4 on desktop) */}
+                  <div className="shrink-0 justify-self-end rounded-full bg-[#f5edf7] px-2 py-0.5 font-heading text-xs font-bold text-[#5a1b63] tabular-nums lg:order-4 lg:justify-self-stretch lg:rounded-none lg:bg-transparent lg:px-0 lg:pt-2 lg:text-right lg:text-sm lg:text-[#002855]">
+                    {sub.totalPoints ?? "—"} pts
+                  </div>
+
+                  {/* Submission link & full non-truncated multi-paragraph notes */}
+                  <div className="col-span-2 min-w-0 text-xs lg:order-2 lg:col-span-1">
+                    {safeUrl || sub.submissionText?.trim() ? (
+                      <div className="space-y-1.5">
+                        {safeUrl && (
+                          <a
+                            href={safeUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 font-semibold text-[#00629b] underline-offset-2 hover:underline"
+                          >
+                            <span>Open link</span>
+                            <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                          </a>
+                        )}
+                        {sub.submissionText?.trim() && (
+                          <p className="whitespace-pre-wrap break-words rounded-md border border-border/70 bg-[#f8f9fb] px-2.5 py-2 text-xs leading-relaxed text-foreground">
+                            {sub.submissionText}
+                          </p>
+                        )}
+                      </div>
+                    ) : (
+                      <span className="text-muted-foreground">
+                        Not submitted
+                      </span>
+                    )}
+                  </div>
+
+                  {/* 3-column Rubric Score Inputs (Effort / Quality / Timeliness) */}
+                  <div className="col-span-2 grid grid-cols-3 gap-2 lg:order-3 lg:col-span-1 lg:gap-1.5">
+                    <div>
+                      <span className="mb-1 block text-[11px] font-semibold text-muted-foreground lg:hidden">
+                        Effort (1-5)
+                      </span>
                       {readOnly ? (
-                        <span className="inline-block w-16 text-center font-heading text-sm font-bold tabular-nums text-[#002855]">
+                        <span className="block rounded-md bg-muted/50 py-1.5 text-center font-heading text-sm font-bold tabular-nums text-[#002855]">
                           {sub.effortScore ?? "—"}
                         </span>
                       ) : (
@@ -964,13 +951,16 @@ export function BulkTaskGradingView({
                           onChange={(e) =>
                             handleScoreChange(idx, "effortScore", e.target.value)
                           }
-                          className="h-9 w-20 text-center font-heading font-bold tabular-nums"
+                          className="h-9 w-full text-center font-heading font-bold tabular-nums"
                         />
                       )}
-                    </TableCell>
-                    <TableCell>
+                    </div>
+                    <div>
+                      <span className="mb-1 block text-[11px] font-semibold text-muted-foreground lg:hidden">
+                        Quality (1-5)
+                      </span>
                       {readOnly ? (
-                        <span className="inline-block w-16 text-center font-heading text-sm font-bold tabular-nums text-[#002855]">
+                        <span className="block rounded-md bg-muted/50 py-1.5 text-center font-heading text-sm font-bold tabular-nums text-[#002855]">
                           {sub.qualityScore ?? "—"}
                         </span>
                       ) : (
@@ -983,13 +973,16 @@ export function BulkTaskGradingView({
                           onChange={(e) =>
                             handleScoreChange(idx, "qualityScore", e.target.value)
                           }
-                          className="h-9 w-20 text-center font-heading font-bold tabular-nums"
+                          className="h-9 w-full text-center font-heading font-bold tabular-nums"
                         />
                       )}
-                    </TableCell>
-                    <TableCell>
+                    </div>
+                    <div>
+                      <span className="mb-1 block text-[11px] font-semibold text-muted-foreground lg:hidden">
+                        Timeliness
+                      </span>
                       {readOnly ? (
-                        <span className="inline-block w-16 text-center font-heading text-sm font-bold tabular-nums text-[#002855]">
+                        <span className="block rounded-md bg-muted/50 py-1.5 text-center font-heading text-sm font-bold tabular-nums text-[#002855]">
                           {sub.timelinessScore ?? "—"}
                         </span>
                       ) : (
@@ -1006,34 +999,36 @@ export function BulkTaskGradingView({
                               e.target.value
                             )
                           }
-                          className="h-9 w-20 text-center font-heading font-bold tabular-nums"
+                          className="h-9 w-full text-center font-heading font-bold tabular-nums"
                         />
                       )}
-                    </TableCell>
-                    <TableCell className="font-heading text-sm font-bold text-[#002855] tabular-nums">
-                      {sub.totalPoints ?? "—"} pts
-                    </TableCell>
-                    <TableCell className="min-w-[220px] align-top">
-                      {readOnly ? (
-                        <p className="whitespace-pre-wrap break-words text-xs leading-relaxed text-foreground">
-                          {sub.notes?.trim() ? sub.notes : "—"}
-                        </p>
-                      ) : (
-                        <textarea
-                          rows={2}
-                          aria-label={`Feedback notes for ${sub.memberName}`}
-                          placeholder="Write feedback notes (paragraphs welcome)..."
-                          value={sub.notes}
-                          onChange={(e) => handleNotesChange(idx, e.target.value)}
-                          className="w-full min-w-[200px] min-h-[60px] resize-y rounded-lg border border-input bg-white px-2.5 py-1.5 text-xs leading-relaxed text-foreground placeholder:text-muted-foreground focus:outline-2 focus:outline-[#772583]"
-                        />
-                      )}
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
+                    </div>
+                  </div>
+
+                  {/* Full multi-line Feedback Notes */}
+                  <div className="col-span-2 min-w-0 lg:order-5 lg:col-span-1">
+                    <span className="mb-1 block text-[11px] font-semibold text-muted-foreground lg:hidden">
+                      Feedback notes (paragraphs welcome)
+                    </span>
+                    {readOnly ? (
+                      <p className="whitespace-pre-wrap break-words text-xs leading-relaxed text-foreground">
+                        {sub.notes?.trim() ? sub.notes : "—"}
+                      </p>
+                    ) : (
+                      <textarea
+                        rows={2}
+                        aria-label={`Feedback notes for ${sub.memberName}`}
+                        placeholder="Write feedback notes (paragraphs welcome)..."
+                        value={sub.notes}
+                        onChange={(e) => handleNotesChange(idx, e.target.value)}
+                        className="w-full min-h-[64px] resize-y rounded-lg border border-input bg-white px-2.5 py-1.5 text-xs leading-relaxed text-foreground placeholder:text-muted-foreground focus:outline-2 focus:outline-[#772583]"
+                      />
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </CardContent>
       </Card>
     </div>

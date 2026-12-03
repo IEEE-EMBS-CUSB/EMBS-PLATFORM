@@ -14,14 +14,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import {
   classifyPublishingMonthState,
   formatPublishingMonthLabel,
 } from "@/lib/publishing-state";
@@ -420,59 +412,51 @@ export function LeaderboardPublisherView({
                 item.leader !== null
             );
           return (
-            <Card className="border-border">
-              <CardHeader className="border-b bg-[#fafafa] px-6 py-4">
+            <Card className="overflow-hidden border-border">
+              <CardHeader className="border-b bg-[#fafafa] px-4 py-3.5 sm:px-6 sm:py-4">
                 <CardTitle className="text-base font-semibold text-[#002855]">
                   Committee Leaders ({committeeLeaders.length} Committees)
                 </CardTitle>
               </CardHeader>
               <CardContent className="p-0">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Committee</TableHead>
-                      <TableHead className="w-[80px]">Trend</TableHead>
-                      <TableHead>Top Member</TableHead>
-                      <TableHead className="text-right">Monthly Score</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
+                <div className="hidden border-b border-border bg-[#f8f9fb] px-4 py-2.5 text-xs font-semibold text-muted-foreground sm:grid sm:grid-cols-[minmax(0,1fr)_72px_minmax(0,1.2fr)_104px] sm:items-center sm:gap-3">
+                  <span>Committee</span>
+                  <span>Trend</span>
+                  <span>Top Member</span>
+                  <span className="text-right">Monthly Score</span>
+                </div>
+                {committeeLeaders.length === 0 ? (
+                  <div className="py-8 text-center text-sm text-muted-foreground">
+                    No scored members recorded for {monthLabel} yet.
+                  </div>
+                ) : (
+                  <div className="divide-y divide-border/70">
                     {committeeLeaders.map(({ slug, leader }) => (
-                      <TableRow key={`${slug}-${leader.memberId}`}>
-                        <TableCell className="text-xs font-semibold text-[#002855]">
+                      <div
+                        key={`${slug}-${leader.memberId}`}
+                        className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-0.5 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_72px_minmax(0,1.2fr)_104px] sm:items-center sm:gap-y-0"
+                      >
+                        <div className="col-start-1 row-start-1 text-xs font-semibold text-[#00629b] sm:col-auto sm:row-auto sm:text-[#002855]">
                           {leader.committeeName || slug}
-                        </TableCell>
-                        <TableCell>
+                        </div>
+                        <div className="col-start-2 row-start-2 justify-self-end sm:col-auto sm:row-auto sm:justify-self-start">
                           {renderTrend(leader.rank, leader.previousRank)}
-                        </TableCell>
-                        <TableCell>
+                        </div>
+                        <div className="col-start-1 row-start-2 min-w-0 sm:col-auto sm:row-auto">
                           <div
-                            className="font-semibold text-foreground"
+                            className="truncate font-semibold text-foreground"
                             title={getFullNameTitle(leader.memberName)}
                           >
                             {formatDisplayName(leader.memberName)}
                           </div>
-                          <div className="text-xs capitalize text-muted-foreground">
-                            {leader.role.replace("_", " ")}
-                          </div>
-                        </TableCell>
-                        <TableCell className="text-right font-mono font-bold text-[#00629b]">
+                        </div>
+                        <div className="col-start-2 row-start-1 justify-self-end font-mono text-sm font-bold text-[#00629b] tabular-nums sm:col-auto sm:row-auto sm:justify-self-stretch sm:text-right">
                           {leader.monthlyScore} pts
-                        </TableCell>
-                      </TableRow>
+                        </div>
+                      </div>
                     ))}
-                    {committeeLeaders.length === 0 && (
-                      <TableRow>
-                        <TableCell
-                          colSpan={4}
-                          className="py-8 text-center text-sm text-muted-foreground"
-                        >
-                          No scored members recorded for {monthLabel} yet.
-                        </TableCell>
-                      </TableRow>
-                    )}
-                  </TableBody>
-                </Table>
+                  </div>
+                )}
               </CardContent>
             </Card>
           );
@@ -481,42 +465,37 @@ export function LeaderboardPublisherView({
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
           {Object.entries(snapshot.committeeEntries).map(
             ([slug, committeeList]) => (
-              <Card key={slug} className="border-border">
-                <CardHeader className="border-b bg-[#fafafa] px-6 py-3">
+              <Card key={slug} className="overflow-hidden border-border">
+                <CardHeader className="border-b bg-[#fafafa] px-4 py-3 sm:px-6">
                   <CardTitle className="text-sm font-bold text-[#002855]">
                     {committeeList[0]?.committeeName || slug}
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="p-0">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead className="w-[50px]">Rank</TableHead>
-                        <TableHead className="w-[70px]">Trend</TableHead>
-                        <TableHead>Member</TableHead>
-                        <TableHead className="text-right">Score</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {committeeList.map((m) => (
-                        <TableRow key={m.memberId}>
-                          <TableCell>{getRankBadge(m.rank)}</TableCell>
-                          <TableCell>
-                            {renderTrend(m.rank, m.previousRank)}
-                          </TableCell>
-                          <TableCell
-                            className="font-medium text-foreground"
+                  <div className="divide-y divide-border/70">
+                    {committeeList.map((m) => (
+                      <div
+                        key={m.memberId}
+                        className="flex items-center justify-between gap-2.5 px-4 py-2.5"
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <div className="shrink-0">{getRankBadge(m.rank)}</div>
+                          <span
+                            className="truncate text-sm font-medium text-foreground"
                             title={getFullNameTitle(m.memberName)}
                           >
                             {formatDisplayName(m.memberName)}
-                          </TableCell>
-                          <TableCell className="text-right font-mono font-semibold text-[#00629b]">
+                          </span>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2.5">
+                          {renderTrend(m.rank, m.previousRank)}
+                          <span className="font-mono text-xs font-semibold text-[#00629b] tabular-nums">
                             {m.monthlyScore} pts
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 </CardContent>
               </Card>
             )

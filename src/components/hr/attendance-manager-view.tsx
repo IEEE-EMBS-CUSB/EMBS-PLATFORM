@@ -412,7 +412,8 @@ export function AttendanceManagerView({
   const [savingMembershipId, setSavingMembershipId] = useState<string | null>(
     null
   );
-  const rowRefs = useRef<Array<HTMLTableRowElement | null>>([]);
+  const [showSheetDetails, setShowSheetDetails] = useState(false);
+  const rowRefs = useRef<Array<HTMLElement | null>>([]);
 
   // Form state
   const [newTitle, setNewTitle] = useState("");
@@ -1889,7 +1890,8 @@ export function AttendanceManagerView({
                       <div>
                         <span className="text-muted-foreground">Attended:</span>
                         <p className="font-heading font-bold text-[#002855]">
-                          {sess.attendanceCount} members
+                          {sess.attendanceCount}{" "}
+                          {sess.attendanceCount === 1 ? "member" : "members"}
                         </p>
                       </div>
                     </div>
@@ -2042,6 +2044,8 @@ export function AttendanceManagerView({
             ? sheetSession.locationAddress.trim() || null
             : null;
 
+        const showRoleTag = sheetSession.committeeId === null;
+
         return (
         <div
           role="dialog"
@@ -2050,16 +2054,16 @@ export function AttendanceManagerView({
           onClick={(e) => {
             if (e.target === e.currentTarget) setSheetSession(null);
           }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 backdrop-blur-xs sm:p-6"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 backdrop-blur-xs sm:items-center sm:p-4 lg:p-6"
         >
-          <div className="relative flex max-h-[90vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-border bg-white shadow-2xl">
-            {/* Sheet Header & Full Session Details */}
-            <div className="shrink-0 space-y-3 border-b border-border bg-[#f8f9fb] px-5 py-4 max-h-[42vh] overflow-y-auto sm:max-h-none">
-              <div className="flex items-start justify-between gap-3">
+          <div className="relative flex h-[94dvh] w-full max-w-6xl flex-col overflow-hidden rounded-t-2xl border border-border bg-white shadow-2xl sm:h-auto sm:max-h-[90vh] sm:rounded-2xl">
+            {/* Compact Sticky Header */}
+            <div className="shrink-0 border-b border-border bg-[#f8f9fb] px-4 py-3 sm:px-5 sm:py-4">
+              <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="font-heading text-lg font-extrabold text-[#002855]">
-                      Attendance Sheet — {sheetSession.title}
+                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                    <h2 className="font-heading text-base font-extrabold leading-snug text-[#002855] sm:text-lg">
+                      {sheetSession.title}
                     </h2>
                     <Badge className="bg-[#f5edf7] text-[11px] font-bold text-[#772583]">
                       {sheetSession.committeeName}
@@ -2073,7 +2077,7 @@ export function AttendanceManagerView({
                     >
                       {sheetSession.sessionMode === "online"
                         ? "Online"
-                        : "Offline (In-Person)"}
+                        : "Offline"}
                     </Badge>
                     <Badge
                       className={
@@ -2085,18 +2089,34 @@ export function AttendanceManagerView({
                       }
                     >
                       {sheetState === "live"
-                        ? "Check-in Open"
+                        ? "Open"
                         : sheetState === "scheduled"
                           ? "Scheduled"
                           : "Closed"}
                     </Badge>
+                  </div>
+                  <div className="mt-1 flex items-center gap-2 sm:hidden">
+                    <button
+                      type="button"
+                      onClick={() => setShowSheetDetails((v) => !v)}
+                      className="text-[11px] font-semibold text-[#00629b] underline-offset-2 hover:underline"
+                    >
+                      {showSheetDetails
+                        ? "Hide session details"
+                        : "Show session details"}
+                    </button>
+                    {sheetSession.checkinCode && (
+                      <span className="rounded bg-[#002855]/10 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#002855]">
+                        Code: {sheetSession.checkinCode}
+                      </span>
+                    )}
                   </div>
                 </div>
                 <button
                   type="button"
                   aria-label="Close attendance sheet"
                   onClick={() => setSheetSession(null)}
-                  className="shrink-0 rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+                  className="shrink-0 rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
                 >
                   <X className="h-5 w-5" aria-hidden="true" />
                 </button>
@@ -2104,7 +2124,9 @@ export function AttendanceManagerView({
 
               <section
                 aria-label="Session details"
-                className="grid gap-2.5 rounded-xl border border-border bg-white p-3 text-xs sm:grid-cols-2 lg:grid-cols-4"
+                className={`mt-2.5 gap-2.5 rounded-xl border border-border bg-white p-3 text-xs sm:grid sm:grid-cols-2 lg:grid-cols-4 ${
+                  showSheetDetails ? "grid" : "hidden"
+                }`}
               >
                 {/* 1. Date, Time & Check-In Window */}
                 <div className="min-w-0 space-y-1">
@@ -2241,17 +2263,17 @@ export function AttendanceManagerView({
               </section>
             </div>
 
-            {/* Summary & Filter Controls */}
-            <div className="space-y-3 border-b border-border bg-white px-5 py-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            {/* Compact Filter Bar */}
+            <div className="shrink-0 space-y-2 border-b border-border bg-white px-4 py-2.5 sm:px-5 sm:py-3">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5 text-xs">
                   <button
                     type="button"
                     onClick={() => {
                       setRosterStatusFilter("all");
                       setActiveRowIndex(0);
                     }}
-                    className={`rounded-full px-2.5 py-1 font-semibold transition-colors ${
+                    className={`shrink-0 rounded-full px-2.5 py-1 font-semibold transition-colors ${
                       rosterStatusFilter === "all"
                         ? "bg-[#002855] text-white"
                         : "bg-muted text-foreground hover:bg-muted/80"
@@ -2267,7 +2289,7 @@ export function AttendanceManagerView({
                         setRosterStatusFilter(st);
                         setActiveRowIndex(0);
                       }}
-                      className={`rounded-full px-2.5 py-1 font-semibold transition-colors ${
+                      className={`shrink-0 rounded-full px-2.5 py-1 font-semibold transition-colors ${
                         rosterStatusFilter === st
                           ? STATUS_META[st].activeClass
                           : STATUS_META[st].badgeClass
@@ -2285,7 +2307,7 @@ export function AttendanceManagerView({
                   />
                   <Input
                     type="search"
-                    placeholder="Filter member or committee..."
+                    placeholder="Filter member..."
                     value={rosterSearch}
                     onChange={(e) => {
                       setRosterSearch(e.target.value);
@@ -2296,7 +2318,7 @@ export function AttendanceManagerView({
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#f5edf7]/70 px-3 py-1.5 text-[11px] text-[#5a1b63]">
+              <div className="hidden flex-wrap items-center justify-between gap-2 rounded-lg bg-[#f5edf7]/70 px-3 py-1.5 text-[11px] text-[#5a1b63] md:flex">
                 <span>
                   <strong>Keyboard shortcuts:</strong>{" "}
                   <kbd className="rounded border border-[#772583]/30 bg-white px-1 py-0.5 font-mono text-[10px]">
@@ -2340,8 +2362,8 @@ export function AttendanceManagerView({
               )}
             </div>
 
-            {/* Roster Table */}
-            <div className="flex-1 overflow-auto">
+            {/* Single-Scroll Responsive Roster (Mobile Cards -> Desktop Grid Table) */}
+            <div className="flex-1 overflow-y-auto">
               {rosterLoading ? (
                 <div className="p-10 text-center text-sm text-muted-foreground">
                   Loading assigned roster…
@@ -2351,138 +2373,142 @@ export function AttendanceManagerView({
                   No members match the current filter.
                 </div>
               ) : (
-                <table className="w-full border-collapse text-left text-xs">
-                  <thead className="sticky top-0 z-10 border-b border-border bg-[#f8f9fb] text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                    <tr>
-                      <th className="px-4 py-2.5">Member</th>
-                      <th className="hidden whitespace-nowrap px-3 py-2.5 md:table-cell">
-                        Committee
-                      </th>
-                      <th className="whitespace-nowrap px-3 py-2.5 text-center">
-                        Status
-                      </th>
-                      <th className="px-3 py-2.5 whitespace-nowrap">
-                        Status Updated
-                      </th>
-                      <th className="whitespace-nowrap px-4 py-2.5 text-right">
-                        Points
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border/70">
+                <div role="table" aria-label="Attendance roster">
+                  <div
+                    role="row"
+                    className="sticky top-0 z-10 hidden border-b border-border bg-[#f8f9fb] px-4 py-2.5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground md:grid md:grid-cols-[minmax(0,1.4fr)_minmax(0,0.8fr)_auto_minmax(0,0.9fr)_72px] md:items-center md:gap-3"
+                  >
+                    <span role="columnheader">Member</span>
+                    <span role="columnheader">Committee</span>
+                    <span role="columnheader" className="text-center">
+                      Status
+                    </span>
+                    <span role="columnheader">Status Updated</span>
+                    <span role="columnheader" className="text-right">
+                      Points
+                    </span>
+                  </div>
+                  <div className="divide-y divide-border/70">
                     {filteredRoster.map((row, idx) => {
                       const isSelected = idx === activeRowIndex;
                       const editable = canManageSession(sheetSession);
                       const isRowSaving = savingMembershipId === row.membershipId;
+                      const timestampText = formatExactTimestamp(
+                        row.statusUpdatedAt ?? row.checkedInAt
+                      );
 
                       return (
-                        <tr
+                        <div
                           key={row.membershipId}
+                          role="row"
                           ref={(el) => {
                             rowRefs.current[idx] = el;
                           }}
                           onClick={() => setActiveRowIndex(idx)}
-                          className={`transition-colors ${
+                          className={`grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 gap-y-2.5 px-4 py-3 transition-colors md:grid-cols-[minmax(0,1.4fr)_minmax(0,0.8fr)_auto_minmax(0,0.9fr)_72px] md:items-center md:gap-3 md:py-2.5 ${
                             isSelected
                               ? "bg-[#f5edf7]/70"
                               : "bg-white hover:bg-muted/30"
                           }`}
                         >
-                          <td className="px-4 py-2.5">
-                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          {/* Member */}
+                          <div className="min-w-0 md:order-1">
+                            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                               <span
                                 className="font-heading text-sm font-bold leading-snug text-[#002855]"
                                 title={getFullNameTitle(row.fullName)}
                               >
                                 {formatDisplayName(row.fullName)}
                               </span>
-                              <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">
-                                {formatRoleTag(row.role)}
-                              </span>
+                              {showRoleTag && (
+                                <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">
+                                  {formatRoleTag(row.role)}
+                                </span>
+                              )}
                             </div>
-                            <p className="mt-0.5 text-[11px] text-muted-foreground">
+                            <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
                               {row.email}
                             </p>
-                          </td>
+                          </div>
 
-                          <td className="hidden whitespace-nowrap px-3 py-2.5 text-muted-foreground md:table-cell">
-                            {row.committeeName}
-                          </td>
-
-                          <td className="px-3 py-2.5 text-center whitespace-nowrap">
-                            <div
-                              role="group"
-                              aria-label={`Attendance status for ${row.fullName}`}
-                              className="inline-flex flex-wrap items-center justify-center gap-1 sm:flex-nowrap"
-                            >
-                              {ALL_STATUSES.map((st) => {
-                                const active = row.status === st;
-                                const meta = STATUS_META[st];
-                                const rowLockedForActor =
-                                  (currentUserRole === "hr_member" ||
-                                    currentUserRole === "committee_head") &&
-                                  row.role !== "member";
-                                return (
-                                  <button
-                                    key={st}
-                                    type="button"
-                                    disabled={
-                                      !editable ||
-                                      rowLockedForActor ||
-                                      isRowSaving
-                                    }
-                                    title={
-                                      rowLockedForActor
-                                        ? currentUserRole === "committee_head"
-                                          ? "Committee heads can only record attendance for regular committee members"
-                                          : "HR members cannot change attendance points for committee heads"
-                                        : undefined
-                                    }
-                                    aria-pressed={active}
-                                    aria-label={`Mark ${row.fullName} as ${meta.label}`}
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setActiveRowIndex(idx);
-                                      void handleSetRowAttendance(row, st);
-                                    }}
-                                    className={`inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2 text-[11px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-                                      active
-                                        ? meta.activeClass
-                                        : "border-border bg-white text-muted-foreground hover:border-[#772583]/40 hover:text-[#002855]"
-                                    }`}
-                                  >
-                                    <span>{meta.label}</span>
-                                    <span
-                                      className={`hidden font-mono text-[9px] lg:inline ${
-                                        active
-                                          ? "opacity-85"
-                                          : "text-muted-foreground/70"
-                                      }`}
-                                    >
-                                      ({meta.shortKey})
-                                    </span>
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </td>
-
-                          <td className="px-3 py-2.5 whitespace-nowrap font-mono text-[11px] tabular-nums text-muted-foreground">
-                            {formatExactTimestamp(
-                              row.statusUpdatedAt ?? row.checkedInAt
-                            )}
-                          </td>
-
-                          <td className="whitespace-nowrap px-4 py-2.5 text-right font-mono text-xs font-bold tabular-nums text-[#002855]">
+                          {/* Points (single DOM node) */}
+                          <div className="shrink-0 justify-self-end font-mono text-xs font-bold tabular-nums text-[#002855] md:order-5 md:justify-self-stretch md:text-right">
                             {row.pointsAwarded > 0
                               ? `+${row.pointsAwarded} pts`
                               : "0 pts"}
-                          </td>
-                        </tr>
+                          </div>
+
+                          {/* Col 2 on desktop: Committee */}
+                          <div className="hidden truncate text-xs text-muted-foreground md:order-2 md:block">
+                            {row.committeeName}
+                          </div>
+
+                          {/* Row 2 on mobile (4-column single row) / Col 3 on desktop */}
+                          <div
+                            role="group"
+                            aria-label={`Attendance status for ${row.fullName}`}
+                            className="col-span-2 grid grid-cols-4 gap-1 sm:inline-flex sm:flex-nowrap sm:items-center sm:justify-center md:order-3 md:col-span-1"
+                          >
+                            {ALL_STATUSES.map((st) => {
+                              const active = row.status === st;
+                              const meta = STATUS_META[st];
+                              const rowLockedForActor =
+                                (currentUserRole === "hr_member" ||
+                                  currentUserRole === "committee_head") &&
+                                row.role !== "member";
+                              return (
+                                <button
+                                  key={st}
+                                  type="button"
+                                  disabled={
+                                    !editable ||
+                                    rowLockedForActor ||
+                                    isRowSaving
+                                  }
+                                  title={
+                                    rowLockedForActor
+                                      ? currentUserRole === "committee_head"
+                                        ? "Committee heads can only record attendance for regular committee members"
+                                        : "HR members cannot change attendance points for committee heads"
+                                      : undefined
+                                  }
+                                  aria-pressed={active}
+                                  aria-label={`Mark ${row.fullName} as ${meta.label}`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setActiveRowIndex(idx);
+                                    void handleSetRowAttendance(row, st);
+                                  }}
+                                  className={`inline-flex h-9 items-center justify-center gap-1 whitespace-nowrap rounded-md border px-1.5 text-[11px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 sm:h-8 sm:shrink-0 sm:px-2 ${
+                                    active
+                                      ? meta.activeClass
+                                      : "border-border bg-white text-muted-foreground hover:border-[#772583]/40 hover:text-[#002855]"
+                                  }`}
+                                >
+                                  <span>{meta.label}</span>
+                                  <span
+                                    className={`hidden font-mono text-[9px] lg:inline ${
+                                      active
+                                        ? "opacity-85"
+                                        : "text-muted-foreground/70"
+                                    }`}
+                                  >
+                                    ({meta.shortKey})
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          {/* Timestamp: compact line on mobile, Col 4 on desktop */}
+                          <div className="col-span-2 font-mono text-[11px] tabular-nums text-muted-foreground md:order-4 md:col-span-1">
+                            {timestampText}
+                          </div>
+                        </div>
                       );
                     })}
-                  </tbody>
-                </table>
+                  </div>
+                </div>
               )}
             </div>
           </div>
