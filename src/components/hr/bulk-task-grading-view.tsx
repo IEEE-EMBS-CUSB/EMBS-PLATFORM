@@ -672,7 +672,7 @@ export function BulkTaskGradingView({
                     rows={4}
                     value={editDescription}
                     onChange={(e) => setEditDescription(e.target.value)}
-                    placeholder="Write detailed instructions or guidelines (paragraphs welcome)..."
+                    placeholder="Assignment instructions or guidelines..."
                     className="mt-1 w-full rounded-lg border border-input bg-white px-3 py-2 text-xs leading-relaxed text-foreground focus:outline-2 focus:outline-[#772583]"
                   />
                 </div>
@@ -1064,7 +1064,7 @@ export function BulkTaskGradingView({
                   {/* Full multi-line Feedback Notes */}
                   <div className="col-span-2 min-w-0 lg:order-5 lg:col-span-1">
                     <span className="mb-1 block text-[11px] font-semibold text-muted-foreground lg:hidden">
-                      Feedback notes (paragraphs welcome)
+                      Feedback notes
                     </span>
                     {readOnly ? (
                       <p className="whitespace-pre-wrap break-words text-xs leading-relaxed text-foreground">
@@ -1074,7 +1074,7 @@ export function BulkTaskGradingView({
                       <textarea
                         rows={2}
                         aria-label={`Feedback notes for ${sub.memberName}`}
-                        placeholder="Write feedback notes (paragraphs welcome)..."
+                        placeholder="Add feedback notes..."
                         value={sub.notes}
                         onChange={(e) => handleNotesChange(idx, e.target.value)}
                         className="w-full min-h-[64px] resize-y rounded-lg border border-input bg-white px-2.5 py-1.5 text-xs leading-relaxed text-foreground placeholder:text-muted-foreground focus:outline-2 focus:outline-[#772583]"

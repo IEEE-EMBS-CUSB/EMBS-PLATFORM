@@ -149,16 +149,13 @@ export function TaskSubmitForm({
           htmlFor={`sub-notes-${taskId}`}
           className="block text-[11px] font-semibold text-[#002855]"
         >
-          Submission notes{" "}
-          <span className="font-normal text-muted-foreground">
-            (multi-line paragraphs welcome)
-          </span>
+          Notes
         </label>
         <textarea
           id={`sub-notes-${taskId}`}
           aria-label="Submission notes"
           rows={3}
-          placeholder="Write as much context as needed — a paragraph explaining what you built, decisions made, or anything your reviewer should check..."
+          placeholder="Add notes for your reviewer..."
           value={text}
           onChange={(e) => setText(e.target.value)}
           className="w-full min-h-[76px] resize-y rounded-lg border border-input bg-white px-3 py-2 text-xs leading-relaxed text-foreground placeholder:text-muted-foreground focus:outline-2 focus:outline-[#772583]"
