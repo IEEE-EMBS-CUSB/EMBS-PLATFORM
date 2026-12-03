@@ -1132,3 +1132,154 @@ export async function updatePersonPhoneNumberAsActor(
     };
   }
 }
+
+export interface UpdatePersonInfoInput {
+  memberId: string;
+  fullName: string;
+  email: string;
+  phoneNumber?: string | null;
+}
+
+export async function updatePersonInfoAsActor(
+  input: UpdatePersonInfoInput,
+  actor: RosterActor
+): Promise<{
+  ok: boolean;
+  fullName?: string;
+  email?: string;
+  phoneNumber?: string | null;
+  error?: string;
+}> {
+  if (!canAssignHrCommittees(actor.profile.role)) {
+    return {
+      ok: false,
+      error:
+        "Unauthorized: only Master Admin and HR Admin can update person details.",
+    };
+  }
+
+  const trimmedName = input.fullName?.trim().replace(/\s+/g, " ") ?? "";
+  if (trimmedName.length < 2) {
+    return { ok: false, error: "Full name must be at least 2 characters." };
+  }
+
+  const normalizedEmail = normalizeEmail(input.email ?? "");
+  if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+    return { ok: false, error: "Please enter a valid email address." };
+  }
+
+  const trimmedPhone = input.phoneNumber?.trim() ?? "";
+  let normalizedPhone: string | null = null;
+  if (trimmedPhone.length > 0) {
+    normalizedPhone = normalizePhoneNumber(trimmedPhone);
+    if (!normalizedPhone) {
+      return {
+        ok: false,
+        error:
+          "Invalid phone number. Enter an Egyptian mobile (e.g. 01012345678) or international E.164 number (+20...).",
+      };
+    }
+  }
+
+  try {
+    const [target] = await db
+      .select({
+        id: schema.rosterMemberships.id,
+        personId: schema.rosterMemberships.personId,
+        seasonId: schema.rosterMemberships.seasonId,
+        role: schema.rosterMemberships.role,
+      })
+      .from(schema.rosterMemberships)
+      .where(eq(schema.rosterMemberships.id, input.memberId))
+      .limit(1);
+
+    if (!target) {
+      return { ok: false, error: "Member not found." };
+    }
+
+    const seasonRes = await resolveMutableSeason(target.seasonId);
+    if (!seasonRes.ok) return { ok: false, error: seasonRes.error };
+
+    // Prevent HR Admin from modifying executive leadership or other HR Admins
+    if (actor.profile.role === "hr_admin") {
+      const personMemberships = await db
+        .select({ role: schema.rosterMemberships.role })
+        .from(schema.rosterMemberships)
+        .where(
+          and(
+            eq(schema.rosterMemberships.personId, target.personId),
+            eq(schema.rosterMemberships.isActive, true)
+          )
+        );
+      const rolesToCheck: MembershipRole[] = [
+        target.role as MembershipRole,
+        ...personMemberships.map((m) => m.role as MembershipRole),
+      ];
+      if (isProtectedFromHrAdminPasswordReset(rolesToCheck)) {
+        return {
+          ok: false,
+          error:
+            "Unauthorized: HR Admin cannot edit executive leadership or other HR Admins.",
+        };
+      }
+    }
+
+    const [emailConflict] = await db
+      .select({ id: schema.persons.id })
+      .from(schema.persons)
+      .where(
+        and(
+          eq(schema.persons.email, normalizedEmail),
+          ne(schema.persons.id, target.personId)
+        )
+      )
+      .limit(1);
+    if (emailConflict) {
+      return {
+        ok: false,
+        error: "This email address is already assigned to another member.",
+      };
+    }
+
+    if (normalizedPhone) {
+      const [phoneConflict] = await db
+        .select({ id: schema.persons.id })
+        .from(schema.persons)
+        .where(
+          and(
+            eq(schema.persons.phoneNumber, normalizedPhone),
+            ne(schema.persons.id, target.personId)
+          )
+        )
+        .limit(1);
+      if (phoneConflict) {
+        return {
+          ok: false,
+          error: "This phone number is already assigned to another member.",
+        };
+      }
+    }
+
+    await db
+      .update(schema.persons)
+      .set({
+        fullName: trimmedName,
+        email: normalizedEmail,
+        phoneNumber: normalizedPhone,
+        updatedAt: new Date(),
+      })
+      .where(eq(schema.persons.id, target.personId));
+
+    return {
+      ok: true,
+      fullName: trimmedName,
+      email: normalizedEmail,
+      phoneNumber: normalizedPhone,
+    };
+  } catch (err: unknown) {
+    return {
+      ok: false,
+      error: sanitizeDbError(err, "Failed to update person details."),
+    };
+  }
+}

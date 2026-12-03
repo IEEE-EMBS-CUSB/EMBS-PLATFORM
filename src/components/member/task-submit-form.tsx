@@ -3,7 +3,10 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { submitTaskAction } from "@/app/hr/tasks/actions";
+import {
+  submitTaskAction,
+  withdrawTaskSubmissionAction,
+} from "@/app/hr/tasks/actions";
 
 export function TaskSubmitForm({
   taskId,
@@ -18,10 +21,14 @@ export function TaskSubmitForm({
 }) {
   const [text, setText] = useState(initialText ?? "");
   const [url, setUrl] = useState(initialUrl ?? "");
+  const [hasSubmitted, setHasSubmitted] = useState(
+    Boolean(initialUrl?.trim() || initialText?.trim())
+  );
   const [status, setStatus] = useState<{ type: "ok" | "error"; text: string } | null>(
     null
   );
   const [saving, setSaving] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -52,7 +59,11 @@ export function TaskSubmitForm({
         submissionUrl: url.trim() || undefined,
       });
       if (res.ok) {
-        setStatus({ type: "ok", text: "Submitted successfully." });
+        setHasSubmitted(true);
+        setStatus({
+          type: "ok",
+          text: hasSubmitted ? "Submission updated." : "Submitted successfully.",
+        });
         if (!requireUrl) {
           setText("");
           setUrl("");
@@ -74,6 +85,39 @@ export function TaskSubmitForm({
       });
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleWithdraw = async () => {
+    if (saving || withdrawing) return;
+    setWithdrawing(true);
+    setStatus(null);
+    try {
+      const res = await withdrawTaskSubmissionAction({ taskId });
+      if (res.ok) {
+        setHasSubmitted(false);
+        setText("");
+        setUrl("");
+        setStatus({
+          type: "ok",
+          text: "Submission withdrawn. You can edit and resubmit anytime.",
+        });
+      } else {
+        setStatus({
+          type: "error",
+          text: res.error ?? "Failed to withdraw submission.",
+        });
+      }
+    } catch (err: unknown) {
+      setStatus({
+        type: "error",
+        text:
+          err instanceof Error
+            ? err.message
+            : "Failed to withdraw submission.",
+      });
+    } finally {
+      setWithdrawing(false);
     }
   };
 
@@ -122,12 +166,23 @@ export function TaskSubmitForm({
       </div>
 
       <div className="flex flex-wrap items-center justify-end gap-2">
+        {hasSubmitted && (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={saving || withdrawing}
+            onClick={handleWithdraw}
+            className="h-9 shrink-0 border-[#ba0c2f]/30 text-xs font-semibold text-[#ba0c2f] hover:bg-[#ba0c2f]/10 hover:text-[#ba0c2f]"
+          >
+            {withdrawing ? "Withdrawing..." : "Take back submission"}
+          </Button>
+        )}
         <Button
           type="submit"
-          disabled={saving}
+          disabled={saving || withdrawing}
           className="h-9 shrink-0 bg-[#772583] px-4 text-xs font-semibold text-white hover:bg-[#5a1b63]"
         >
-          {saving ? "Saving..." : initialUrl || initialText ? "Update submission" : "Submit"}
+          {saving ? "Saving..." : hasSubmitted ? "Update submission" : "Submit"}
         </Button>
       </div>
       {status && (

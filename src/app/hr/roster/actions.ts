@@ -12,11 +12,13 @@ import {
   bulkImportRosterAsActor,
   removeRosterMemberAsActor,
   resetMemberPasswordAsActor,
+  updatePersonInfoAsActor,
   updatePersonPhoneNumberAsActor,
   type AddRosterMemberInput,
+  type UpdatePersonInfoInput,
 } from "@/services/hr-ops/roster.service";
 
-export type { AddRosterMemberInput };
+export type { AddRosterMemberInput, UpdatePersonInfoInput };
 
 function safeRevalidateRoster() {
   try {
@@ -108,6 +110,25 @@ export async function updatePersonPhoneAction(
     safeRevalidateRoster();
     try {
       revalidatePath("/hr/statistics");
+    } catch {
+      // Outside Next.js request context
+    }
+  }
+  return res;
+}
+
+export async function updatePersonInfoAction(input: UpdatePersonInfoInput) {
+  const actor = await getActorContext();
+  if (!actor) return unauthorizedResult();
+  const res = await updatePersonInfoAsActor(input, actor);
+  if (res.ok) {
+    safeRevalidateRoster();
+    try {
+      revalidatePath("/hr/statistics");
+      revalidatePath("/hr/feedback");
+      revalidatePath("/hr/ledger");
+      revalidatePath("/hr/attendance");
+      revalidatePath("/hr/tasks");
     } catch {
       // Outside Next.js request context
     }

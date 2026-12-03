@@ -804,6 +804,434 @@ export async function createSessionAsActor(
   }
 }
 
+export interface UpdateSessionInput {
+  sessionId: string;
+  title: string;
+  startsAt: string;
+  sessionMode?: SessionMode;
+  slideDeckUrl?: string | null;
+  webConferencingUrl?: string | null;
+  locationUrl?: string | null;
+  locationAddress?: string | null;
+  basePoints: number;
+  punctualityBonus: number;
+  punctualityCutoffMinutes: number;
+  instructorMembershipIds?: string[];
+}
+
+export async function updateSessionAsActor(
+  input: UpdateSessionInput,
+  actor: AttendanceActor
+): Promise<CreateSessionResult> {
+  const trimmedTitle = input.title?.trim() ?? "";
+  if (!trimmedTitle) {
+    return { ok: false, error: "Session title is required." };
+  }
+  if (!isValidDateString(input.startsAt)) {
+    return { ok: false, error: "Please provide a valid session start date and time." };
+  }
+  if (!Number.isInteger(input.basePoints) || input.basePoints < 0 || input.basePoints > 500) {
+    return { ok: false, error: "Base points must be an integer between 0 and 500." };
+  }
+  if (
+    !Number.isInteger(input.punctualityBonus) ||
+    input.punctualityBonus < 0 ||
+    input.punctualityBonus > 500
+  ) {
+    return { ok: false, error: "Punctuality bonus must be an integer between 0 and 500." };
+  }
+  if (
+    !Number.isInteger(input.punctualityCutoffMinutes) ||
+    input.punctualityCutoffMinutes < 1 ||
+    input.punctualityCutoffMinutes > 240
+  ) {
+    return {
+      ok: false,
+      error: "Punctuality cutoff must be between 1 and 240 minutes.",
+    };
+  }
+
+  try {
+    const [existing] = await db
+      .select()
+      .from(schema.branchSessions)
+      .where(eq(schema.branchSessions.id, input.sessionId))
+      .limit(1);
+    if (!existing) {
+      return { ok: false, error: "Session not found." };
+    }
+
+    const seasonRes = await resolveActiveSeason(existing.seasonId);
+    if (!seasonRes.ok) return { ok: false, error: seasonRes.error };
+
+    const permCtx = {
+      id: actor.profile.id,
+      email: actor.profile.email ?? "",
+      role: actor.profile.role,
+      committeeId: actor.profile.committeeId,
+      trackedCommitteeId: actor.profile.trackedCommitteeId,
+    };
+    if (!canManageCommitteeSessions(permCtx, existing.committeeId)) {
+      return {
+        ok: false,
+        error: "Unauthorized: you can only edit sessions for your assigned committee.",
+      };
+    }
+
+    const sessionMode: SessionMode =
+      input.sessionMode ?? (existing.sessionMode === "online" ? "online" : "offline");
+    const slideDeckUrl = input.slideDeckUrl?.trim() || null;
+    const webConferencingUrl =
+      sessionMode === "online" ? input.webConferencingUrl?.trim() || null : null;
+    const locationUrl =
+      sessionMode === "offline" ? input.locationUrl?.trim() || null : null;
+    const locationAddress =
+      sessionMode === "offline" ? input.locationAddress?.trim() || null : null;
+
+    if (isSlideDeckRequiredForRole(actor.profile.role) && !slideDeckUrl) {
+      return {
+        ok: false,
+        error: "A valid http:// or https:// slide deck URL is required.",
+      };
+    }
+    if (slideDeckUrl && !isValidHttpUrl(slideDeckUrl)) {
+      return {
+        ok: false,
+        error: "Slide deck link must be a valid http:// or https:// URL.",
+      };
+    }
+    if (
+      sessionMode === "online" &&
+      isWebConferencingRequiredForRole(actor.profile.role, sessionMode) &&
+      !webConferencingUrl
+    ) {
+      return {
+        ok: false,
+        error: "A valid http:// or https:// meeting link is required for online sessions.",
+      };
+    }
+    if (webConferencingUrl && !isValidHttpUrl(webConferencingUrl)) {
+      return {
+        ok: false,
+        error: "Meeting link must be a valid http:// or https:// URL.",
+      };
+    }
+    if (locationUrl && !isValidHttpUrl(locationUrl)) {
+      return {
+        ok: false,
+        error: "Location URL must be a valid http:// or https:// URL.",
+      };
+    }
+
+    const startsAtDate = new Date(input.startsAt);
+    const oldMonth = formatMonthInCairo(existing.startsAt);
+    const newMonth = formatMonthInCairo(startsAtDate);
+    const oldMonthGuard = await assertMonthNotPublished(existing.seasonId, oldMonth);
+    if (!oldMonthGuard.ok) return { ok: false, error: oldMonthGuard.error };
+    if (newMonth !== oldMonth) {
+      const newMonthGuard = await assertMonthNotPublished(existing.seasonId, newMonth);
+      if (!newMonthGuard.ok) return { ok: false, error: newMonthGuard.error };
+    }
+
+    let validatedInstructors: SessionInstructorSummary[] | null = null;
+    if (input.instructorMembershipIds !== undefined) {
+      const requestedInstructorIds = Array.from(
+        new Set(
+          input.instructorMembershipIds
+            .map((id) => (typeof id === "string" ? id.trim() : ""))
+            .filter(Boolean)
+        )
+      );
+
+      let sessionHrCommitteeId: string | null = null;
+      if (existing.committeeId) {
+        const [comm] = await db
+          .select({
+            id: schema.committees.id,
+            slug: schema.committees.slug,
+            name: schema.committees.name,
+          })
+          .from(schema.committees)
+          .where(eq(schema.committees.id, existing.committeeId))
+          .limit(1);
+        if (
+          comm &&
+          (comm.slug === "human-resources" ||
+            comm.name.toLowerCase() === "human resources")
+        ) {
+          sessionHrCommitteeId = comm.id;
+        }
+      }
+
+      const dbInstructorRows =
+        requestedInstructorIds.length > 0
+          ? await db
+              .select({
+                membershipId: schema.rosterMemberships.id,
+                personId: schema.rosterMemberships.personId,
+                fullName: schema.persons.fullName,
+                role: schema.rosterMemberships.role,
+                committeeId: schema.rosterMemberships.committeeId,
+                membershipActive: schema.rosterMemberships.isActive,
+                personActive: schema.persons.isActive,
+              })
+              .from(schema.rosterMemberships)
+              .innerJoin(
+                schema.persons,
+                eq(schema.rosterMemberships.personId, schema.persons.id)
+              )
+              .where(
+                and(
+                  eq(schema.rosterMemberships.seasonId, existing.seasonId),
+                  inArray(schema.rosterMemberships.id, requestedInstructorIds)
+                )
+              )
+          : [];
+
+      const instructorCheck = validateSessionInstructors({
+        requestedIds: requestedInstructorIds,
+        resolvedCandidates: dbInstructorRows.map((r) => ({
+          membershipId: r.membershipId,
+          personId: r.personId,
+          fullName: r.fullName,
+          role: r.role as MembershipRole,
+          committeeId: r.committeeId,
+          isActive: r.membershipActive && r.personActive,
+        })),
+        sessionCommitteeId: existing.committeeId,
+        hrCommitteeId: sessionHrCommitteeId,
+      });
+      if (!instructorCheck.ok) {
+        return { ok: false, error: instructorCheck.error };
+      }
+      validatedInstructors = instructorCheck.instructors;
+    }
+
+    const pointsOrMonthChanged =
+      existing.basePoints !== input.basePoints ||
+      existing.punctualityBonus !== input.punctualityBonus ||
+      oldMonth !== newMonth ||
+      existing.title !== trimmedTitle;
+
+    const updated = await withTransaction(async (tx) => {
+      const [row] = await tx
+        .update(schema.branchSessions)
+        .set({
+          title: trimmedTitle,
+          startsAt: startsAtDate,
+          sessionMode,
+          slideDeckUrl,
+          webConferencingUrl,
+          locationUrl,
+          locationAddress,
+          basePoints: input.basePoints,
+          punctualityBonus: input.punctualityBonus,
+          punctualityCutoffMinutes: input.punctualityCutoffMinutes,
+        })
+        .where(eq(schema.branchSessions.id, existing.id))
+        .returning();
+
+      if (validatedInstructors !== null) {
+        await tx
+          .delete(schema.branchSessionInstructors)
+          .where(eq(schema.branchSessionInstructors.sessionId, existing.id));
+        await tx.insert(schema.branchSessionInstructors).values(
+          validatedInstructors.map((inst) => ({
+            seasonId: existing.seasonId,
+            sessionId: existing.id,
+            membershipId: inst.membershipId,
+          }))
+        );
+      }
+
+      if (pointsOrMonthChanged) {
+        const existingAttendance = await tx
+          .select({
+            rec: schema.attendanceRecords,
+            role: schema.rosterMemberships.role,
+          })
+          .from(schema.attendanceRecords)
+          .innerJoin(
+            schema.rosterMemberships,
+            eq(schema.attendanceRecords.membershipId, schema.rosterMemberships.id)
+          )
+          .where(eq(schema.attendanceRecords.sessionId, existing.id));
+
+        for (const { rec, role } of existingAttendance) {
+          const isAttendee = role === "attendee";
+          const nextPoints =
+            isAttendee || rec.status !== "present"
+              ? 0
+              : input.basePoints + (rec.isPunctual ? input.punctualityBonus : 0);
+
+          if (nextPoints !== rec.pointsAwarded) {
+            await tx
+              .update(schema.attendanceRecords)
+              .set({ pointsAwarded: nextPoints })
+              .where(eq(schema.attendanceRecords.id, rec.id));
+          }
+
+          if (!isAttendee) {
+            if (nextPoints > 0) {
+              await upsertScoreLedgerEntry(tx, {
+                seasonId: existing.seasonId,
+                membershipId: rec.membershipId,
+                month: newMonth,
+                sourceType: "attendance",
+                sourceId: rec.id,
+                postingScope: existing.committeeId ? "committee" : "open",
+                committeeId: existing.committeeId,
+                points: nextPoints,
+                reason: `Attendance: ${trimmedTitle}${rec.isPunctual ? " (Punctual)" : ""}`,
+                createdBy: actor.profile.id,
+              });
+            } else {
+              await tx
+                .delete(schema.scoreLedger)
+                .where(
+                  and(
+                    eq(schema.scoreLedger.sourceType, "attendance"),
+                    eq(schema.scoreLedger.sourceId, rec.id)
+                  )
+                );
+            }
+          }
+        }
+      }
+
+      return row;
+    });
+
+    let committeeName = "Branch-wide";
+    if (updated.committeeId) {
+      const [comm] = await db
+        .select({ name: schema.committees.name })
+        .from(schema.committees)
+        .where(eq(schema.committees.id, updated.committeeId))
+        .limit(1);
+      if (comm) committeeName = comm.name;
+    }
+
+    const currentInstructors =
+      validatedInstructors ??
+      (
+        await db
+          .select({
+            membershipId: schema.rosterMemberships.id,
+            fullName: schema.persons.fullName,
+            role: schema.rosterMemberships.role,
+          })
+          .from(schema.branchSessionInstructors)
+          .innerJoin(
+            schema.rosterMemberships,
+            eq(schema.branchSessionInstructors.membershipId, schema.rosterMemberships.id)
+          )
+          .innerJoin(
+            schema.persons,
+            eq(schema.rosterMemberships.personId, schema.persons.id)
+          )
+          .where(eq(schema.branchSessionInstructors.sessionId, updated.id))
+      ).map((r) => ({
+        membershipId: r.membershipId,
+        fullName: r.fullName,
+        role: r.role as MembershipRole,
+      }));
+
+    return {
+      ok: true,
+      sessionId: updated.id,
+      session: {
+        id: updated.id,
+        title: updated.title,
+        committeeId: updated.committeeId,
+        committeeName,
+        startsAt: updated.startsAt,
+        checkinOpen: getSessionCheckinState(updated) !== "closed",
+        checkinCode: updated.checkinCode,
+        checkinStartsAt: updated.checkinStartsAt,
+        checkinEndsAt: updated.checkinEndsAt,
+        punctualityStartsAt: updated.punctualityStartsAt,
+        punctualityCutoffMinutes: updated.punctualityCutoffMinutes,
+        basePoints: updated.basePoints,
+        punctualityBonus: updated.punctualityBonus,
+        sessionMode: updated.sessionMode === "online" ? "online" : "offline",
+        slideDeckUrl: updated.slideDeckUrl,
+        webConferencingUrl: updated.webConferencingUrl,
+        locationUrl: updated.locationUrl,
+        locationAddress: updated.locationAddress,
+        instructors: currentInstructors,
+        attendanceCount: 0,
+      },
+    };
+  } catch (err: unknown) {
+    return { ok: false, error: sanitizeDbError(err, "Failed to update session.") };
+  }
+}
+
+export async function deleteSessionAsActor(
+  sessionId: string,
+  actor: AttendanceActor
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const [existing] = await db
+      .select()
+      .from(schema.branchSessions)
+      .where(eq(schema.branchSessions.id, sessionId))
+      .limit(1);
+    if (!existing) {
+      return { ok: false, error: "Session not found." };
+    }
+
+    const seasonRes = await resolveActiveSeason(existing.seasonId);
+    if (!seasonRes.ok) return { ok: false, error: seasonRes.error };
+
+    const permCtx = {
+      id: actor.profile.id,
+      email: actor.profile.email ?? "",
+      role: actor.profile.role,
+      committeeId: actor.profile.committeeId,
+      trackedCommitteeId: actor.profile.trackedCommitteeId,
+    };
+    if (!canManageCommitteeSessions(permCtx, existing.committeeId)) {
+      return {
+        ok: false,
+        error: "Unauthorized: you can only delete sessions for your assigned committee.",
+      };
+    }
+
+    const monthKey = formatMonthInCairo(existing.startsAt);
+    const monthGuard = await assertMonthNotPublished(existing.seasonId, monthKey);
+    if (!monthGuard.ok) return { ok: false, error: monthGuard.error };
+
+    await withTransaction(async (tx) => {
+      const attRows = await tx
+        .select({ id: schema.attendanceRecords.id })
+        .from(schema.attendanceRecords)
+        .where(eq(schema.attendanceRecords.sessionId, existing.id));
+
+      if (attRows.length > 0) {
+        const attIds = attRows.map((r) => r.id);
+        await tx
+          .delete(schema.scoreLedger)
+          .where(
+            and(
+              eq(schema.scoreLedger.sourceType, "attendance"),
+              inArray(schema.scoreLedger.sourceId, attIds)
+            )
+          );
+      }
+
+      await tx
+        .delete(schema.branchSessions)
+        .where(eq(schema.branchSessions.id, existing.id));
+    });
+
+    return { ok: true };
+  } catch (err: unknown) {
+    return { ok: false, error: sanitizeDbError(err, "Failed to delete session.") };
+  }
+}
+
 export async function toggleSessionCheckinAsActor(
   sessionId: string,
   open: boolean,

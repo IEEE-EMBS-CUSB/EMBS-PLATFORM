@@ -15,7 +15,11 @@ import {
   type SeasonFeedbackSettings,
 } from "@/lib/season-settings";
 import { inferFeedbackCategory } from "@/lib/feedback-categories";
-import { addHrFeedbackAction } from "./actions";
+import {
+  addHrFeedbackAction,
+  deleteHrFeedbackAction,
+  updateHrFeedbackAction,
+} from "./actions";
 import { db } from "@/db";
 import * as schema from "@/db/schema";
 import { and, desc, eq, inArray, notInArray } from "drizzle-orm";
@@ -241,6 +245,10 @@ export default async function HrFeedbackPage() {
         isWarning: f.isWarning,
         createdByName: authorMap.get(f.createdBy) ?? "HR Team",
         createdAt: f.createdAt.toISOString(),
+        canEdit:
+          profile.role === "master_admin" ||
+          profile.role === "hr_admin" ||
+          f.createdBy === profile.id,
       }));
     }
   } catch {
@@ -256,6 +264,8 @@ export default async function HrFeedbackPage() {
       feedbackCaps={feedbackCaps}
       currentUserName={profile.fullName}
       onAddFeedback={addHrFeedbackAction}
+      onUpdateFeedback={updateHrFeedbackAction}
+      onDeleteFeedback={deleteHrFeedbackAction}
     />
   );
 }

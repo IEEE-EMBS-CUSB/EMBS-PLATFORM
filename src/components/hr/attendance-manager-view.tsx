@@ -11,6 +11,7 @@ import {
   Download,
   ExternalLink,
   MapPin,
+  Pencil,
   Plus,
   Presentation,
   QrCode,
@@ -18,6 +19,7 @@ import {
   Search,
   StopCircle,
   Timer,
+  Trash2,
   Users,
   Video,
   X,
@@ -49,10 +51,12 @@ import {
 } from "@/lib/season-settings";
 import {
   createSessionAction,
+  deleteSessionAction,
   extendSessionCheckinWindowAction,
   getSessionAttendanceRosterAction,
   setSessionMemberAttendanceAction,
   toggleSessionCheckinAction,
+  updateSessionAction,
   type CheckinOpenOptions,
   type CreateSessionInput,
   type CreateSessionResult,
@@ -60,6 +64,7 @@ import {
   type SessionAttendanceStatus,
   type SessionInstructorSummary,
   type SessionRosterRow,
+  type UpdateSessionInput,
 } from "@/app/hr/attendance/actions";
 
 export interface SessionItem {
@@ -101,6 +106,12 @@ interface AttendanceManagerViewProps {
   onCreateSession?: (
     input: CreateSessionInput
   ) => Promise<CreateSessionResult | unknown>;
+  onUpdateSession?: (
+    input: UpdateSessionInput
+  ) => Promise<CreateSessionResult | unknown>;
+  onDeleteSession?: (
+    sessionId: string
+  ) => Promise<{ ok: boolean; error?: string } | unknown>;
   onToggleCheckin?: (
     sessionId: string,
     open: boolean,
@@ -351,6 +362,8 @@ export function AttendanceManagerView({
   instructorCandidates = [],
   attendanceDefaults = DEFAULT_SEASON_SETTINGS.attendance,
   onCreateSession,
+  onUpdateSession,
+  onDeleteSession,
   onToggleCheckin,
   onExtendCheckin,
   onLoadSessionRoster,
@@ -368,6 +381,8 @@ export function AttendanceManagerView({
   >(null);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [editingSession, setEditingSession] = useState<SessionItem | null>(null);
+  const [deletingSessionId, setDeletingSessionId] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -678,6 +693,66 @@ export function AttendanceManagerView({
     };
 
     try {
+      if (editingSession) {
+        const updateInput: UpdateSessionInput = {
+          sessionId: editingSession.id,
+          title: newTitle.trim(),
+          startsAt: new Date(newStartsAt).toISOString(),
+          sessionMode: newSessionMode,
+          slideDeckUrl: trimmedSlideDeck || null,
+          webConferencingUrl:
+            newSessionMode === "online" ? trimmedMeeting || null : null,
+          locationUrl:
+            newSessionMode === "offline" ? trimmedLocationUrl || null : null,
+          locationAddress:
+            newSessionMode === "offline" ? trimmedLocationAddress || null : null,
+          basePoints: newBasePoints,
+          punctualityBonus: newPunctualityBonus,
+          punctualityCutoffMinutes: newPunctualityCutoff,
+          instructorMembershipIds: newInstructorIds,
+        };
+        const rawRes = onUpdateSession
+          ? await onUpdateSession(updateInput)
+          : await updateSessionAction(updateInput);
+        const res =
+          rawRes && typeof rawRes === "object"
+            ? (rawRes as CreateSessionResult)
+            : null;
+
+        if (res && res.ok === false) {
+          setErrorMessage(res.error || "Failed to update session.");
+          return;
+        }
+
+        if (res?.session) {
+          const updatedItem: SessionItem = {
+            ...res.session,
+            startsAt: new Date(res.session.startsAt),
+            checkinStartsAt: res.session.checkinStartsAt
+              ? new Date(res.session.checkinStartsAt)
+              : null,
+            checkinEndsAt: res.session.checkinEndsAt
+              ? new Date(res.session.checkinEndsAt)
+              : null,
+            punctualityStartsAt: res.session.punctualityStartsAt
+              ? new Date(res.session.punctualityStartsAt)
+              : null,
+            attendanceCount: editingSession.attendanceCount,
+          };
+          setSessionList((prev) =>
+            prev
+              .map((item) => (item.id === updatedItem.id ? updatedItem : item))
+              .sort(
+                (a, b) =>
+                  new Date(b.startsAt).getTime() - new Date(a.startsAt).getTime()
+              )
+          );
+        }
+        setEditingSession(null);
+        setShowCreateModal(false);
+        return;
+      }
+
       const rawRes = onCreateSession
         ? await onCreateSession(input)
         : await createSessionAction(input);
@@ -736,6 +811,68 @@ export function AttendanceManagerView({
       );
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const openEditSessionModal = (sess: SessionItem) => {
+    setEditingSession(sess);
+    setErrorMessage(null);
+    setNewTitle(sess.title);
+    setNewStartsAt(getLocalDatetimeInputValue(new Date(sess.startsAt)));
+    setNewCommitteeId(sess.committeeId ?? "");
+    setNewSessionMode(sess.sessionMode === "online" ? "online" : "offline");
+    setNewSlideDeckUrl(sess.slideDeckUrl ?? "");
+    setNewWebConferencingUrl(sess.webConferencingUrl ?? "");
+    setNewLocationUrl(sess.locationUrl ?? "");
+    setNewLocationAddress(sess.locationAddress ?? "");
+    setNewInstructorIds(
+      (sess.instructors ?? []).map((inst) => inst.membershipId)
+    );
+    setNewPunctualityCutoff(
+      sess.punctualityCutoffMinutes ?? attendanceDefaults.punctualityCutoffMinutes
+    );
+    setNewBasePoints(sess.basePoints);
+    setNewPunctualityBonus(sess.punctualityBonus);
+    setShowCreateModal(true);
+  };
+
+  const handleDeleteSession = async (sess: SessionItem) => {
+    if (deletingSessionId) return;
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm(
+        `Delete session "${sess.title}"? All attendance records and attendance points linked to this session will also be removed.`
+      )
+    ) {
+      return;
+    }
+    setDeletingSessionId(sess.id);
+    setActionError(null);
+    try {
+      const rawRes = onDeleteSession
+        ? await onDeleteSession(sess.id)
+        : await deleteSessionAction(sess.id);
+      const res =
+        rawRes && typeof rawRes === "object"
+          ? (rawRes as { ok: boolean; error?: string })
+          : null;
+      if (res && res.ok === false) {
+        setActionError(res.error ?? "Failed to delete session.");
+        return;
+      }
+      setSessionList((prev) => prev.filter((item) => item.id !== sess.id));
+      if (sheetSession?.id === sess.id) {
+        setSheetSession(null);
+      }
+      if (liveCheckinSessionId === sess.id) {
+        setLiveCheckinSessionId(null);
+      }
+    } catch (err: unknown) {
+      setActionError(
+        err instanceof Error ? err.message : "Failed to delete session."
+      );
+    } finally {
+      setDeletingSessionId(null);
     }
   };
 
@@ -1202,7 +1339,9 @@ export function AttendanceManagerView({
             type="button"
             onClick={() => {
               const now = new Date();
+              setEditingSession(null);
               setErrorMessage(null);
+              setNewTitle("");
               setNowMs(now.getTime());
               setNewStartsAt(getLocalDatetimeInputValue(now));
               setNewCommitteeId(currentUserCommitteeId ?? "");
@@ -1247,11 +1386,12 @@ export function AttendanceManagerView({
 
             <div className="border-b border-border/70 pb-3">
               <h2 className="font-heading text-xl font-extrabold text-[#002855]">
-                Create New Session
+                {editingSession ? "Edit Session" : "Create New Session"}
               </h2>
               <p className="text-xs text-muted-foreground">
-                Set up a session with an auto-closing check-in window and
-                punctuality points.
+                {editingSession
+                  ? "Update session details, links, instructors, or points."
+                  : "Set up a session with an auto-closing check-in window and punctuality points."}
               </p>
             </div>
 
@@ -1308,11 +1448,15 @@ export function AttendanceManagerView({
                   >
                     Committee
                   </label>
-                  {isCommitteeScoped ? (
+                  {isCommitteeScoped || editingSession ? (
                     <Input
                       id="session-committee-select"
                       disabled
-                      value={currentUserCommitteeName ?? "My Committee"}
+                      value={
+                        editingSession
+                          ? editingSession.committeeName
+                          : (currentUserCommitteeName ?? "My Committee")
+                      }
                       className="mt-1 h-10 bg-muted text-xs font-semibold text-[#002855]"
                     />
                   ) : (
@@ -1802,46 +1946,68 @@ export function AttendanceManagerView({
                     </div>
 
                     {canManageThis && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        disabled={togglingId === sess.id}
-                        onClick={() => {
-                          if (isLive) {
-                            void handleToggleCheckin(sess.id, false);
-                          } else {
-                            requestOpenOrReopen(
-                              sess,
-                              "toggle",
-                              attendanceDefaults.defaultCheckinWindowMinutes
-                            );
-                          }
-                        }}
-                        className={`h-9 text-xs font-semibold ${
-                          isLive
-                            ? "text-[#ba0c2f] hover:bg-[#ba0c2f]/10"
-                            : "text-[#1e6b0a] hover:bg-[#78be20]/10"
-                        }`}
-                      >
-                        {isLive ? (
-                          <>
-                            <StopCircle className="mr-1.5 h-3.5 w-3.5" />
-                            Close Check-In
-                          </>
-                        ) : isScheduled ? (
-                          <>
-                            <Radio className="mr-1.5 h-3.5 w-3.5" />
-                            Open Now (
-                            {attendanceDefaults.defaultCheckinWindowMinutes}m)
-                          </>
-                        ) : (
-                          <>
-                            <Radio className="mr-1.5 h-3.5 w-3.5" />
-                            Re-open Check-In (
-                            {attendanceDefaults.defaultCheckinWindowMinutes}m)
-                          </>
-                        )}
-                      </Button>
+                      <div className="flex items-center gap-1.5">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          disabled={togglingId === sess.id}
+                          onClick={() => {
+                            if (isLive) {
+                              void handleToggleCheckin(sess.id, false);
+                            } else {
+                              requestOpenOrReopen(
+                                sess,
+                                "toggle",
+                                attendanceDefaults.defaultCheckinWindowMinutes
+                              );
+                            }
+                          }}
+                          className={`h-9 flex-1 text-xs font-semibold ${
+                            isLive
+                              ? "text-[#ba0c2f] hover:bg-[#ba0c2f]/10"
+                              : "text-[#1e6b0a] hover:bg-[#78be20]/10"
+                          }`}
+                        >
+                          {isLive ? (
+                            <>
+                              <StopCircle className="mr-1.5 h-3.5 w-3.5" />
+                              Close Check-In
+                            </>
+                          ) : isScheduled ? (
+                            <>
+                              <Radio className="mr-1.5 h-3.5 w-3.5" />
+                              Open Now (
+                              {attendanceDefaults.defaultCheckinWindowMinutes}m)
+                            </>
+                          ) : (
+                            <>
+                              <Radio className="mr-1.5 h-3.5 w-3.5" />
+                              Re-open Check-In ({attendanceDefaults.defaultCheckinWindowMinutes}m)
+                            </>
+                          )}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          aria-label={`Edit session ${sess.title}`}
+                          onClick={() => openEditSessionModal(sess)}
+                          className="h-9 shrink-0 px-2.5 text-xs"
+                        >
+                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          aria-label={`Delete session ${sess.title}`}
+                          disabled={deletingSessionId === sess.id}
+                          onClick={() => void handleDeleteSession(sess)}
+                          className="h-9 shrink-0 border-[#ba0c2f]/30 px-2.5 text-xs text-[#ba0c2f] hover:bg-[#ba0c2f]/10 hover:text-[#ba0c2f]"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        </Button>
+                      </div>
                     )}
                   </div>
                 </CardContent>

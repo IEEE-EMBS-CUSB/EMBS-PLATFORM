@@ -11,9 +11,11 @@ import {
   EyeOff,
   Lock,
   MessageSquare,
+  Pencil,
   Plus,
   Search,
   Sparkles,
+  Trash2,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -44,6 +46,7 @@ export interface FeedbackItem {
   isWarning: boolean;
   createdByName?: string;
   createdAt: string;
+  canEdit?: boolean;
 }
 
 export interface MemberOption {
@@ -69,6 +72,15 @@ interface HrFeedbackViewProps {
     content: string;
     pointsDelta?: number;
   }) => Promise<{ ok: boolean; id?: string; error?: string } | void>;
+  onUpdateFeedback?: (input: {
+    feedbackId: string;
+    category: FeedbackCategory;
+    content: string;
+    pointsDelta?: number;
+  }) => Promise<{ ok: boolean; error?: string } | void>;
+  onDeleteFeedback?: (
+    feedbackId: string
+  ) => Promise<{ ok: boolean; error?: string } | void>;
 }
 
 const CATEGORY_STYLES: Record<
@@ -131,6 +143,8 @@ export function HrFeedbackView({
   feedbackCaps = DEFAULT_SEASON_SETTINGS.feedback,
   currentUserName = "HR Team",
   onAddFeedback,
+  onUpdateFeedback,
+  onDeleteFeedback,
 }: HrFeedbackViewProps) {
   const [feedbackList, setFeedbackList] = useState(initialFeedback);
   const [prevInitialFeedback, setPrevInitialFeedback] =
@@ -144,6 +158,9 @@ export function HrFeedbackView({
   >("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingItem, setEditingItem] = useState<FeedbackItem | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [listError, setListError] = useState<string | null>(null);
 
   // Modal form state (pointsDelta ALWAYS starts at 0)
   const [selectedMemberId, setSelectedMemberId] = useState("");
@@ -205,12 +222,53 @@ export function HrFeedbackView({
   }, [normalizedFeedback, searchQuery, activeFilter]);
 
   const openNewModal = () => {
+    setEditingItem(null);
     setFormError(null);
     setSelectedMemberId("");
     setSelectedCategory("recognition");
     setPointsDeltaInput("0");
     setContent("");
     setIsModalOpen(true);
+  };
+
+  const openEditModal = (item: FeedbackItem) => {
+    setEditingItem(item);
+    setFormError(null);
+    setSelectedMemberId(item.membershipId);
+    setSelectedCategory(inferFeedbackCategory(item));
+    setPointsDeltaInput(String(item.pointsDelta ?? 0));
+    setContent(item.content);
+    setIsModalOpen(true);
+  };
+
+  const handleDeleteEntry = async (item: FeedbackItem) => {
+    if (deletingId) return;
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm(
+        `Delete this feedback for ${formatDisplayName(item.memberName)}? Any linked point adjustment will also be removed.`
+      )
+    ) {
+      return;
+    }
+    setDeletingId(item.id);
+    setListError(null);
+    try {
+      if (onDeleteFeedback) {
+        const res = await onDeleteFeedback(item.id);
+        if (res && !res.ok) {
+          setListError(res.error ?? "Failed to delete feedback.");
+          return;
+        }
+      }
+      setFeedbackList((prev) => prev.filter((f) => f.id !== item.id));
+    } catch (err: unknown) {
+      setListError(
+        err instanceof Error ? err.message : "Failed to delete feedback."
+      );
+    } finally {
+      setDeletingId(null);
+    }
   };
 
   const selectedMember = useMemo(
@@ -225,13 +283,13 @@ export function HrFeedbackView({
     if (!content.trim() || isSubmitting) return;
 
     const targetMember = members.find((m) => m.id === selectedMemberId);
-    if (!targetMember) {
+    if (!editingItem && !targetMember) {
       setFormError("Please search and select a target member.");
       return;
     }
 
     const allowPoints =
-      canAwardPoints && (targetMember.canAwardPoints ?? true);
+      canAwardPoints && (targetMember?.canAwardPoints ?? true);
 
     const parsedDelta = allowPoints
       ? parseInt(pointsDeltaInput.trim() === "" ? "0" : pointsDeltaInput, 10)
@@ -263,6 +321,46 @@ export function HrFeedbackView({
     setFormError(null);
 
     try {
+      const meta = FEEDBACK_CATEGORY_META[effectiveCategory];
+      if (editingItem) {
+        if (onUpdateFeedback) {
+          const res = await onUpdateFeedback({
+            feedbackId: editingItem.id,
+            category: effectiveCategory,
+            content: content.trim(),
+            pointsDelta: allowPoints ? parsedDelta : 0,
+          });
+          if (res && !res.ok) {
+            setFormError(res.error ?? "Failed to update feedback.");
+            return;
+          }
+        }
+        setFeedbackList((prev) =>
+          prev.map((f) =>
+            f.id === editingItem.id
+              ? {
+                  ...f,
+                  category: effectiveCategory,
+                  pointsDelta: allowPoints ? parsedDelta : 0,
+                  content: content.trim(),
+                  isPublished: meta.visibility === "member",
+                  isWarning:
+                    effectiveCategory === "warning" ||
+                    effectiveCategory === "internal_note",
+                }
+              : f
+          )
+        );
+        setEditingItem(null);
+        setIsModalOpen(false);
+        setContent("");
+        setSelectedCategory("recognition");
+        setPointsDeltaInput("0");
+        setSelectedMemberId("");
+        return;
+      }
+
+      if (!targetMember) return;
       let createdId = `fb-${Date.now()}`;
       if (onAddFeedback) {
         const res = await onAddFeedback({
@@ -278,7 +376,6 @@ export function HrFeedbackView({
         if (res && res.id) createdId = res.id;
       }
 
-      const meta = FEEDBACK_CATEGORY_META[effectiveCategory];
       const newItem: FeedbackItem = {
         id: createdId,
         membershipId: targetMember.id,
@@ -294,6 +391,7 @@ export function HrFeedbackView({
           effectiveCategory === "internal_note",
         createdByName: currentUserName,
         createdAt: new Date().toISOString(),
+        canEdit: true,
       };
 
       setFeedbackList((prev) => [newItem, ...prev]);
@@ -334,6 +432,15 @@ export function HrFeedbackView({
           <span>Add Feedback</span>
         </Button>
       </div>
+
+      {listError && (
+        <div
+          role="alert"
+          className="rounded-md border border-[#ba0c2f]/30 bg-[#ba0c2f]/10 px-3 py-2 text-xs font-semibold text-[#ba0c2f]"
+        >
+          {listError}
+        </div>
+      )}
 
       {/* Explicit Visibility & Privacy Matrix Banner */}
       <div className="flex items-start gap-3 rounded-lg border border-[#00629b]/25 bg-[#f0f6fa] p-4 text-xs text-[#002855]">
@@ -513,13 +620,44 @@ export function HrFeedbackView({
                     </div>
                   </div>
 
-                  <p className="mt-3 text-sm leading-relaxed text-foreground">
+                  <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground">
                     {item.content}
                   </p>
 
-                  <div className="mt-4 flex items-center justify-between border-t pt-3 text-xs text-muted-foreground">
-                    <span>Logged by {item.createdByName || "HR Team"}</span>
-                    <span>{item.createdAt.slice(0, 10)}</span>
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-xs text-muted-foreground">
+                    <span>
+                      Logged by {formatDisplayName(item.createdByName || "HR Team")} ·{" "}
+                      {item.createdAt.slice(0, 10)}
+                    </span>
+                    {item.canEdit && (onUpdateFeedback || onDeleteFeedback) && (
+                      <div className="flex items-center gap-1.5">
+                        {onUpdateFeedback && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => openEditModal(item)}
+                            className="h-7 gap-1 px-2 text-xs"
+                          >
+                            <Pencil className="h-3 w-3" aria-hidden="true" />
+                            Edit
+                          </Button>
+                        )}
+                        {onDeleteFeedback && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={deletingId === item.id}
+                            onClick={() => void handleDeleteEntry(item)}
+                            className="h-7 gap-1 border-[#ba0c2f]/30 px-2 text-xs text-[#ba0c2f] hover:bg-[#ba0c2f]/10 hover:text-[#ba0c2f]"
+                          >
+                            <Trash2 className="h-3 w-3" aria-hidden="true" />
+                            {deletingId === item.id ? "Deleting..." : "Delete"}
+                          </Button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </CardContent>
               </Card>
@@ -542,7 +680,9 @@ export function HrFeedbackView({
           <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-xl border border-border bg-white p-6 shadow-xl">
             <div className="flex items-center justify-between border-b pb-4">
               <h2 className="text-lg font-bold text-[#002855]">
-                Log Feedback or Official Warning
+                {editingItem
+                  ? `Edit Feedback · ${formatDisplayName(editingItem.memberName)}`
+                  : "Log Feedback or Official Warning"}
               </h2>
               <Button
                 type="button"
@@ -566,25 +706,27 @@ export function HrFeedbackView({
                 </div>
               )}
 
-              <div>
-                <label
-                  htmlFor="fbMemberCombobox"
-                  className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground"
-                >
-                  Member
-                </label>
-                <div className="mt-1">
-                  <MemberCombobox
-                    id="fbMemberCombobox"
-                    ariaLabel="Select member"
-                    options={members}
-                    value={selectedMemberId}
-                    onChange={setSelectedMemberId}
-                    placeholder="Type a member's name, email, phone, or committee..."
-                    required
-                  />
+              {!editingItem && (
+                <div>
+                  <label
+                    htmlFor="fbMemberCombobox"
+                    className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+                  >
+                    Member
+                  </label>
+                  <div className="mt-1">
+                    <MemberCombobox
+                      id="fbMemberCombobox"
+                      ariaLabel="Select member"
+                      options={members}
+                      value={selectedMemberId}
+                      onChange={setSelectedMemberId}
+                      placeholder="Type a member's name, email, phone, or committee..."
+                      required
+                    />
+                  </div>
                 </div>
-              </div>
+              )}
 
               <div>
                 <span className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground">

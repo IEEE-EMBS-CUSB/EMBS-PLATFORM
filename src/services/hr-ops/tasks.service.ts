@@ -1273,6 +1273,313 @@ export async function submitMemberTask(
   }
 }
 
+export async function withdrawMemberTaskSubmission(
+  taskId: string,
+  membershipId: string
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const [task] = await db
+      .select()
+      .from(schema.tasks)
+      .where(eq(schema.tasks.id, taskId))
+      .limit(1);
+    if (!task) return { ok: false, error: "Task not found." };
+
+    const seasonRes = await resolveActiveSeason(task.seasonId);
+    if (!seasonRes.ok) {
+      return {
+        ok: false,
+        error: "Submissions cannot be changed for archived or draft seasons.",
+      };
+    }
+
+    const [activeMembership] = await db
+      .select()
+      .from(schema.rosterMemberships)
+      .where(
+        and(
+          eq(schema.rosterMemberships.id, membershipId),
+          eq(schema.rosterMemberships.seasonId, task.seasonId),
+          eq(schema.rosterMemberships.isActive, true)
+        )
+      )
+      .limit(1);
+    if (!activeMembership) {
+      return {
+        ok: false,
+        error: "You are not an active member of this task's season.",
+      };
+    }
+
+    const personSeasonMemberships = await db
+      .select({ id: schema.rosterMemberships.id })
+      .from(schema.rosterMemberships)
+      .where(
+        and(
+          eq(schema.rosterMemberships.personId, activeMembership.personId),
+          eq(schema.rosterMemberships.seasonId, task.seasonId),
+          eq(schema.rosterMemberships.isActive, true)
+        )
+      );
+
+    const personMembershipIds = personSeasonMemberships.map((m) => m.id);
+    const [existing] = await db
+      .select()
+      .from(schema.taskSubmissions)
+      .where(
+        and(
+          eq(schema.taskSubmissions.taskId, taskId),
+          inArray(schema.taskSubmissions.membershipId, personMembershipIds)
+        )
+      )
+      .limit(1);
+
+    if (
+      !existing ||
+      (!existing.submittedAt && !existing.submissionUrl && !existing.submissionText)
+    ) {
+      return { ok: false, error: "No submission found to withdraw." };
+    }
+
+    if (existing.gradedAt) {
+      return {
+        ok: false,
+        error:
+          "This deliverable has already been graded and can no longer be withdrawn.",
+      };
+    }
+
+    await db
+      .update(schema.taskSubmissions)
+      .set({
+        submissionUrl: null,
+        submissionText: null,
+        submittedAt: null,
+      })
+      .where(eq(schema.taskSubmissions.id, existing.id));
+
+    return { ok: true };
+  } catch (err: unknown) {
+    return {
+      ok: false,
+      error: sanitizeDbError(err, "Failed to withdraw submission."),
+    };
+  }
+}
+
+export interface UpdateTaskInput {
+  taskId: string;
+  title: string;
+  description?: string | null;
+  dueAt: string;
+  maxPoints: number;
+}
+
+export async function updateTaskAsActor(
+  input: UpdateTaskInput,
+  actor: TaskActor
+): Promise<{ ok: boolean; error?: string }> {
+  const trimmedTitle = input.title?.trim() ?? "";
+  if (!trimmedTitle) {
+    return { ok: false, error: "Title is required." };
+  }
+  if (!isValidDateString(input.dueAt)) {
+    return { ok: false, error: "Please provide a valid deadline date." };
+  }
+  if (
+    !Number.isInteger(input.maxPoints) ||
+    input.maxPoints < 1 ||
+    input.maxPoints > 500
+  ) {
+    return { ok: false, error: "Max points must be an integer between 1 and 500." };
+  }
+
+  try {
+    const [task] = await db
+      .select()
+      .from(schema.tasks)
+      .where(eq(schema.tasks.id, input.taskId))
+      .limit(1);
+    if (!task) return { ok: false, error: "Task or assignment not found." };
+
+    const seasonRes = await resolveActiveSeason(task.seasonId);
+    if (!seasonRes.ok) return { ok: false, error: seasonRes.error };
+
+    const workType: WorkItemType =
+      task.workType === "task" ? "task" : "assignment";
+
+    let hrCommitteeId: string | null = null;
+    if (actor.profile.role === "hr_admin") {
+      hrCommitteeId = (await ensureHrCommitteeForSeason(seasonRes.season.id)).id;
+    }
+    const effectiveActor = {
+      id: actor.profile.id,
+      email: actor.profile.email ?? "",
+      role: actor.profile.role,
+      committeeId:
+        actor.profile.role === "hr_admin" && !actor.profile.committeeId
+          ? hrCommitteeId
+          : actor.profile.committeeId,
+      trackedCommitteeId: actor.profile.trackedCommitteeId,
+    };
+
+    const isCreator = Boolean(task.createdBy) && task.createdBy === actor.profile.id;
+    const canManage =
+      actor.profile.role === "master_admin" ||
+      (canManageWorkItem(effectiveActor, workType, task.committeeId) &&
+        (task.committeeId !== null || isCreator || actor.profile.role === "hr_admin" || actor.profile.role === "director"));
+
+    if (!canManage) {
+      return {
+        ok: false,
+        error: "Unauthorized: you cannot edit this task or assignment.",
+      };
+    }
+
+    const directorTrackCommitteeIds = await getDirectorTrackCommitteeIds(
+      seasonRes.season.id,
+      actor.profile.role,
+      actor.profile.managedTrackId
+    );
+    if (
+      directorTrackCommitteeIds &&
+      task.committeeId &&
+      !directorTrackCommitteeIds.has(task.committeeId)
+    ) {
+      return {
+        ok: false,
+        error: "Unauthorized: Track Directors can only edit items in their track.",
+      };
+    }
+
+    const trimmedDesc = input.description?.trim() || null;
+    const dueAtDate = new Date(input.dueAt);
+
+    await db
+      .update(schema.tasks)
+      .set({
+        title: trimmedTitle,
+        description: trimmedDesc,
+        dueAt: dueAtDate,
+        maxPoints: input.maxPoints,
+      })
+      .where(eq(schema.tasks.id, task.id));
+
+    return { ok: true };
+  } catch (err: unknown) {
+    return {
+      ok: false,
+      error: sanitizeDbError(err, "Failed to update task."),
+    };
+  }
+}
+
+export async function deleteTaskAsActor(
+  taskId: string,
+  actor: TaskActor
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const [task] = await db
+      .select()
+      .from(schema.tasks)
+      .where(eq(schema.tasks.id, taskId))
+      .limit(1);
+    if (!task) return { ok: false, error: "Task or assignment not found." };
+
+    const seasonRes = await resolveActiveSeason(task.seasonId);
+    if (!seasonRes.ok) return { ok: false, error: seasonRes.error };
+
+    const workType: WorkItemType =
+      task.workType === "task" ? "task" : "assignment";
+
+    let hrCommitteeId: string | null = null;
+    if (actor.profile.role === "hr_admin") {
+      hrCommitteeId = (await ensureHrCommitteeForSeason(seasonRes.season.id)).id;
+    }
+    const effectiveActor = {
+      id: actor.profile.id,
+      email: actor.profile.email ?? "",
+      role: actor.profile.role,
+      committeeId:
+        actor.profile.role === "hr_admin" && !actor.profile.committeeId
+          ? hrCommitteeId
+          : actor.profile.committeeId,
+      trackedCommitteeId: actor.profile.trackedCommitteeId,
+    };
+
+    const isCreator = Boolean(task.createdBy) && task.createdBy === actor.profile.id;
+    const canManage =
+      actor.profile.role === "master_admin" ||
+      (canManageWorkItem(effectiveActor, workType, task.committeeId) &&
+        (task.committeeId !== null || isCreator || actor.profile.role === "hr_admin" || actor.profile.role === "director"));
+
+    if (!canManage) {
+      return {
+        ok: false,
+        error: "Unauthorized: you cannot delete this task or assignment.",
+      };
+    }
+
+    const directorTrackCommitteeIds = await getDirectorTrackCommitteeIds(
+      seasonRes.season.id,
+      actor.profile.role,
+      actor.profile.managedTrackId
+    );
+    if (
+      directorTrackCommitteeIds &&
+      task.committeeId &&
+      !directorTrackCommitteeIds.has(task.committeeId)
+    ) {
+      return {
+        ok: false,
+        error: "Unauthorized: Track Directors can only delete items in their track.",
+      };
+    }
+
+    const subs = await db
+      .select({
+        id: schema.taskSubmissions.id,
+        gradedAt: schema.taskSubmissions.gradedAt,
+      })
+      .from(schema.taskSubmissions)
+      .where(eq(schema.taskSubmissions.taskId, task.id));
+
+    const gradedMonths = new Set<string>();
+    for (const s of subs) {
+      if (s.gradedAt) {
+        gradedMonths.add(formatMonthInCairo(s.gradedAt));
+      }
+    }
+    for (const month of gradedMonths) {
+      const monthGuard = await assertMonthNotPublished(seasonRes.season.id, month);
+      if (!monthGuard.ok) return { ok: false, error: monthGuard.error };
+    }
+
+    await withTransaction(async (tx) => {
+      if (subs.length > 0) {
+        const subIds = subs.map((s) => s.id);
+        await tx
+          .delete(schema.scoreLedger)
+          .where(
+            and(
+              inArray(schema.scoreLedger.sourceType, ["task", "assignment"]),
+              inArray(schema.scoreLedger.sourceId, subIds)
+            )
+          );
+      }
+
+      await tx.delete(schema.tasks).where(eq(schema.tasks.id, task.id));
+    });
+
+    return { ok: true };
+  } catch (err: unknown) {
+    return {
+      ok: false,
+      error: sanitizeDbError(err, "Failed to delete task."),
+    };
+  }
+}
+
 export async function toggleMemberTaskCompletion(
   input: { taskId: string; completed: boolean },
   membershipId: string

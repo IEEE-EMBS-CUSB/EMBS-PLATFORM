@@ -7,7 +7,11 @@ import { getOperationalCommitteeScope } from "@/lib/permissions";
 import { db } from "@/db";
 import * as schema from "@/db/schema";
 import { and, desc, eq, inArray } from "drizzle-orm";
-import { addManualLedgerEntryAction } from "./actions";
+import {
+  addManualLedgerEntryAction,
+  deleteManualLedgerEntryAction,
+  updateManualLedgerEntryAction,
+} from "./actions";
 
 export default async function HrLedgerPage() {
   const { profile } = await requireHrModule("ledger");
@@ -153,6 +157,14 @@ export default async function HrLedgerPage() {
           ? authorMap.get(l.createdBy) ?? "System"
           : "System",
         createdAt: l.createdAt.toISOString(),
+        canEdit:
+          profile.role !== "director" &&
+          l.sourceType === "manual_override" &&
+          !l.sourceId?.startsWith("feedback:") &&
+          l.membershipId !== profile.id &&
+          (profile.role === "master_admin" ||
+            profile.role === "hr_admin" ||
+            l.createdBy === profile.id),
       }));
     }
   } catch {
@@ -170,6 +182,8 @@ export default async function HrLedgerPage() {
       readOnly={isReadOnly}
       scopedTrackName={profile.managedTrackName ?? undefined}
       onAddEntry={isReadOnly ? undefined : addManualLedgerEntryAction}
+      onUpdateEntry={isReadOnly ? undefined : updateManualLedgerEntryAction}
+      onDeleteEntry={isReadOnly ? undefined : deleteManualLedgerEntryAction}
     />
   );
 }

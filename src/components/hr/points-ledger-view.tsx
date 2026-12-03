@@ -6,8 +6,10 @@ import {
   ArrowDownRight,
   ArrowUpRight,
   Eye,
+  Pencil,
   Plus,
   Search,
+  Trash2,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -35,6 +37,7 @@ export interface LedgerEntryItem {
   reason: string;
   createdByName?: string;
   createdAt: string;
+  canEdit?: boolean;
 }
 
 export interface MemberOption {
@@ -59,6 +62,15 @@ interface PointsLedgerViewProps {
     month: string;
     reason: string;
   }) => Promise<{ ok: boolean; id?: string; error?: string } | void>;
+  onUpdateEntry?: (input: {
+    entryId: string;
+    points: number;
+    month: string;
+    reason: string;
+  }) => Promise<{ ok: boolean; error?: string } | void>;
+  onDeleteEntry?: (
+    entryId: string
+  ) => Promise<{ ok: boolean; error?: string } | void>;
 }
 
 export function PointsLedgerView({
@@ -69,6 +81,8 @@ export function PointsLedgerView({
   readOnly = false,
   scopedTrackName,
   onAddEntry,
+  onUpdateEntry,
+  onDeleteEntry,
 }: PointsLedgerViewProps) {
   const resolvedDefaultMonth =
     defaultMonth ?? new Date().toISOString().slice(0, 7);
@@ -82,6 +96,9 @@ export function PointsLedgerView({
   const [searchQuery, setSearchQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingEntry, setEditingEntry] = useState<LedgerEntryItem | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [listError, setListError] = useState<string | null>(null);
 
   // New adjustment form state
   const [selectedMemberId, setSelectedMemberId] = useState("");
@@ -111,12 +128,52 @@ export function PointsLedgerView({
     return matchesSearch && matchesType;
   });
 
+  const openEditModal = (entry: LedgerEntryItem) => {
+    setEditingEntry(entry);
+    setSelectedMemberId(entry.membershipId);
+    setPointsDelta(String(entry.points));
+    setMonth(entry.month);
+    setReason(entry.reason);
+    setFormError(null);
+    setIsModalOpen(true);
+  };
+
+  const handleDeleteEntry = async (entry: LedgerEntryItem) => {
+    if (deletingId) return;
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm(
+        `Delete ${entry.points >= 0 ? "+" : ""}${entry.points} pts adjustment for ${formatDisplayName(entry.memberName)}?`
+      )
+    ) {
+      return;
+    }
+    setDeletingId(entry.id);
+    setListError(null);
+    try {
+      if (onDeleteEntry) {
+        const res = await onDeleteEntry(entry.id);
+        if (res && !res.ok) {
+          setListError(res.error ?? "Failed to delete adjustment.");
+          return;
+        }
+      }
+      setEntries((prev) => prev.filter((item) => item.id !== entry.id));
+    } catch (err: unknown) {
+      setListError(
+        err instanceof Error ? err.message : "Failed to delete adjustment."
+      );
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
   const handleSaveAdjustment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!reason.trim() || isSubmitting) return;
 
     const targetMember = members.find((m) => m.id === selectedMemberId);
-    if (!targetMember) {
+    if (!editingEntry && !targetMember) {
       setFormError("Please select a target member.");
       return;
     }
@@ -132,6 +189,39 @@ export function PointsLedgerView({
     setFormError(null);
 
     try {
+      if (editingEntry) {
+        if (onUpdateEntry) {
+          const res = await onUpdateEntry({
+            entryId: editingEntry.id,
+            points: pts,
+            month: targetMonth,
+            reason: reason.trim(),
+          });
+          if (res && !res.ok) {
+            setFormError(res.error ?? "Failed to update adjustment.");
+            return;
+          }
+        }
+        setEntries((prev) =>
+          prev.map((item) =>
+            item.id === editingEntry.id
+              ? {
+                  ...item,
+                  points: pts,
+                  month: targetMonth,
+                  reason: reason.trim(),
+                }
+              : item
+          )
+        );
+        setEditingEntry(null);
+        setIsModalOpen(false);
+        setReason("");
+        setPointsDelta("10");
+        return;
+      }
+
+      if (!targetMember) return;
       let createdId = `led-${Date.now()}`;
       if (onAddEntry) {
         const res = await onAddEntry({
@@ -159,6 +249,7 @@ export function PointsLedgerView({
         reason: reason.trim(),
         createdByName: currentUserName,
         createdAt: new Date().toISOString(),
+        canEdit: true,
       };
 
       setEntries((prev) => [newEntry, ...prev]);
@@ -234,8 +325,12 @@ export function PointsLedgerView({
             type="button"
             disabled={members.length === 0}
             onClick={() => {
+              setEditingEntry(null);
               setFormError(null);
               setSelectedMemberId("");
+              setPointsDelta("10");
+              setMonth(resolvedDefaultMonth);
+              setReason("");
               setIsModalOpen(true);
             }}
             className="inline-flex h-10 shrink-0 items-center gap-2 bg-[#772583] px-4 text-xs font-semibold text-white hover:bg-[#5a1b63]"
@@ -295,6 +390,14 @@ export function PointsLedgerView({
       </Card>
 
       {/* Transactions Table */}
+      {listError && (
+        <div
+          role="alert"
+          className="rounded-md border border-[#ba0c2f]/30 bg-[#ba0c2f]/10 px-3 py-2 text-xs font-semibold text-[#ba0c2f]"
+        >
+          {listError}
+        </div>
+      )}
       <Card className="border-border">
         <CardHeader className="border-b bg-[#fafafa] px-6 py-4">
           <CardTitle className="text-base font-semibold text-[#002855]">
@@ -312,13 +415,14 @@ export function PointsLedgerView({
                 <TableHead className="min-w-[200px]">Reason</TableHead>
                 <TableHead className="text-right">Points</TableHead>
                 <TableHead>Author</TableHead>
+                {!readOnly && <TableHead className="text-right">Actions</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
               {filteredEntries.length === 0 ? (
                 <TableRow>
                   <TableCell
-                    colSpan={7}
+                    colSpan={readOnly ? 7 : 8}
                     className="py-8 text-center text-sm text-muted-foreground"
                   >
                     No ledger entries matching your search.
@@ -362,8 +466,43 @@ export function PointsLedgerView({
                       )}
                     </TableCell>
                     <TableCell className="text-xs text-muted-foreground">
-                      {entry.createdByName || "System"}
+                      {formatDisplayName(entry.createdByName || "System")}
                     </TableCell>
+                    {!readOnly && (
+                      <TableCell className="text-right whitespace-nowrap">
+                        {entry.canEdit && (onUpdateEntry || onDeleteEntry) ? (
+                          <div className="inline-flex items-center gap-1">
+                            {onUpdateEntry && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                aria-label={`Edit adjustment for ${entry.memberName}`}
+                                onClick={() => openEditModal(entry)}
+                                className="h-7 px-2 text-xs"
+                              >
+                                <Pencil className="h-3 w-3" aria-hidden="true" />
+                              </Button>
+                            )}
+                            {onDeleteEntry && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                aria-label={`Delete adjustment for ${entry.memberName}`}
+                                disabled={deletingId === entry.id}
+                                onClick={() => void handleDeleteEntry(entry)}
+                                className="h-7 border-[#ba0c2f]/30 px-2 text-xs text-[#ba0c2f] hover:bg-[#ba0c2f]/10 hover:text-[#ba0c2f]"
+                              >
+                                <Trash2 className="h-3 w-3" aria-hidden="true" />
+                              </Button>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">—</span>
+                        )}
+                      </TableCell>
+                    )}
                   </TableRow>
                 ))
               )}
@@ -386,7 +525,9 @@ export function PointsLedgerView({
           <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border border-border bg-white p-6 shadow-xl">
             <div className="flex items-center justify-between border-b pb-4">
               <h2 className="text-lg font-bold text-[#002855]">
-                Log Point Adjustment
+                {editingEntry
+                  ? `Edit Point Adjustment · ${formatDisplayName(editingEntry.memberName)}`
+                  : "Log Point Adjustment"}
               </h2>
               <Button
                 type="button"
@@ -410,27 +551,29 @@ export function PointsLedgerView({
                 </div>
               )}
 
-              <div>
-                <label
-                  htmlFor="memberSelect"
-                  className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground"
-                >
-                  Select Member
-                </label>
-                <div className="mt-1">
-                  <MemberCombobox
-                    id="memberSelect"
-                    ariaLabel="Select member"
-                    options={members}
-                    value={selectedMemberId}
-                    onChange={setSelectedMemberId}
-                    placeholder="Type a member's name, email, phone, or committee..."
-                    required
-                  />
+              {!editingEntry && (
+                <div>
+                  <label
+                    htmlFor="memberSelect"
+                    className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+                  >
+                    Select Member
+                  </label>
+                  <div className="mt-1">
+                    <MemberCombobox
+                      id="memberSelect"
+                      ariaLabel="Select member"
+                      options={members}
+                      value={selectedMemberId}
+                      onChange={setSelectedMemberId}
+                      placeholder="Type a member's name, email, phone, or committee..."
+                      required
+                    />
+                  </div>
                 </div>
-              </div>
+              )}
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                   <label
                     htmlFor="monthInput"
@@ -454,7 +597,7 @@ export function PointsLedgerView({
                     htmlFor="pointsInput"
                     className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground"
                   >
-                    Points Adjustment
+                    Points (+/-)
                   </label>
                   <Input
                     id="pointsInput"

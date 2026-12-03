@@ -1,6 +1,6 @@
 import { db, withTransaction } from "@/db";
 import * as schema from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { and, eq, gte, isNull, lte } from "drizzle-orm";
 import { upsertScoreLedgerEntry } from "@/db/ledger";
 import type { MembershipRole } from "@/lib/auth-helpers";
 import {
@@ -303,7 +303,7 @@ export async function addHrFeedbackAsActor(
           membershipId: member.id,
           month: monthKey,
           sourceType: "manual_override",
-          sourceId: null,
+          sourceId: `feedback:${inserted.id}`,
           postingScope: member.committeeId ? "committee" : "open",
           committeeId: member.committeeId,
           points: pointsDelta,
@@ -327,6 +327,341 @@ export async function addHrFeedbackAsActor(
     return {
       ok: false,
       error: sanitizeDbError(err, "Failed to save feedback."),
+    };
+  }
+}
+
+export interface UpdateHrFeedbackInput {
+  feedbackId: string;
+  content: string;
+  category?: FeedbackCategory;
+  pointsDelta?: number;
+}
+
+export async function updateHrFeedbackAsActor(
+  input: UpdateHrFeedbackInput,
+  actor: HrActor
+) {
+  const trimmedContent = input.content?.trim() ?? "";
+  if (!trimmedContent) {
+    return { ok: false, error: "Feedback content is required." };
+  }
+
+  const nextPointsDelta = input.pointsDelta ?? 0;
+
+  try {
+    const [existing] = await db
+      .select()
+      .from(schema.hrFeedback)
+      .where(eq(schema.hrFeedback.id, input.feedbackId))
+      .limit(1);
+
+    if (!existing) {
+      return { ok: false, error: "Feedback record not found." };
+    }
+
+    const [member] = await db
+      .select({
+        id: schema.rosterMemberships.id,
+        seasonId: schema.rosterMemberships.seasonId,
+        personId: schema.rosterMemberships.personId,
+        committeeId: schema.rosterMemberships.committeeId,
+        role: schema.rosterMemberships.role,
+        isActive: schema.rosterMemberships.isActive,
+        personIsActive: schema.persons.isActive,
+      })
+      .from(schema.rosterMemberships)
+      .innerJoin(
+        schema.persons,
+        eq(schema.rosterMemberships.personId, schema.persons.id)
+      )
+      .where(eq(schema.rosterMemberships.id, existing.membershipId))
+      .limit(1);
+
+    if (!member) {
+      return { ok: false, error: "Feedback target member not found." };
+    }
+
+    if (isSamePersonOrMembership(actor.profile, member)) {
+      return {
+        ok: false,
+        error: "You cannot modify feedback or warnings about yourself.",
+      };
+    }
+
+    const isAdminEditor =
+      actor.profile.role === "master_admin" ||
+      actor.profile.role === "hr_admin";
+    const isAuthor =
+      Boolean(existing.createdBy) && existing.createdBy === actor.profile.id;
+    if (!isAdminEditor && !isAuthor) {
+      return {
+        ok: false,
+        error:
+          "Unauthorized: only the author, HR Admin, or Master Admin can edit this feedback.",
+      };
+    }
+
+    const permCtx: UserPermissionContext = {
+      id: actor.profile.id,
+      email: actor.profile.email ?? "",
+      role: actor.profile.role,
+      committeeId: actor.profile.committeeId,
+      trackedCommitteeId: actor.profile.trackedCommitteeId,
+    };
+    if (!canGiveFeedback(permCtx, member.committeeId, member.role as MembershipRole)) {
+      return {
+        ok: false,
+        error: "Unauthorized: cannot modify feedback for this member.",
+      };
+    }
+
+    const policy = resolveFeedbackSubmissionPolicy({
+      actorRole: actor.profile.role,
+      category:
+        input.category ?? (existing.category as FeedbackCategory | undefined),
+      isWarning: existing.isWarning,
+      isPublished: existing.isPublished,
+    });
+    if (!policy.ok) {
+      return { ok: false, error: policy.error };
+    }
+
+    const seasonRes = await resolveActiveSeason(existing.seasonId);
+    if (!seasonRes.ok) return { ok: false, error: seasonRes.error };
+
+    const seasonSettings = normalizeSeasonSettings(
+      seasonRes.season.settingsJson
+    );
+    const pointsCheck = validateFeedbackPointsDelta({
+      pointsDelta: nextPointsDelta,
+      actor: permCtx,
+      targetCommitteeId: member.committeeId,
+      targetRole: member.role as MembershipRole,
+      caps: seasonSettings.feedback,
+    });
+    if (!pointsCheck.ok) {
+      return { ok: false, error: pointsCheck.error };
+    }
+
+    const monthKey = formatMonthInCairo(existing.createdAt);
+    if (existing.pointsDelta !== 0 || nextPointsDelta !== 0) {
+      const monthGuard = await assertMonthNotPublished(
+        seasonRes.season.id,
+        monthKey
+      );
+      if (!monthGuard.ok) return { ok: false, error: monthGuard.error };
+    }
+
+    const sourceId = `feedback:${existing.id}`;
+
+    await withTransaction(async (tx) => {
+      await tx
+        .update(schema.hrFeedback)
+        .set({
+          content: trimmedContent,
+          category: policy.category,
+          isPublished: policy.isPublished,
+          isWarning: policy.isWarning,
+          pointsDelta: nextPointsDelta,
+        })
+        .where(eq(schema.hrFeedback.id, existing.id));
+
+      // Remove any legacy null-sourceId feedback ledger row if points were attached before sourceId linking
+      if (existing.pointsDelta !== 0) {
+        const [linked] = await tx
+          .select({ id: schema.scoreLedger.id })
+          .from(schema.scoreLedger)
+          .where(
+            and(
+              eq(schema.scoreLedger.membershipId, member.id),
+              eq(schema.scoreLedger.sourceType, "manual_override"),
+              eq(schema.scoreLedger.sourceId, sourceId)
+            )
+          )
+          .limit(1);
+
+        if (!linked) {
+          const minWindow = new Date(existing.createdAt.getTime() - 5_000);
+          const maxWindow = new Date(existing.createdAt.getTime() + 5_000);
+          const [legacyRow] = await tx
+            .select({ id: schema.scoreLedger.id })
+            .from(schema.scoreLedger)
+            .where(
+              and(
+                eq(schema.scoreLedger.seasonId, existing.seasonId),
+                eq(schema.scoreLedger.membershipId, member.id),
+                eq(schema.scoreLedger.sourceType, "manual_override"),
+                isNull(schema.scoreLedger.sourceId),
+                eq(schema.scoreLedger.points, existing.pointsDelta),
+                gte(schema.scoreLedger.createdAt, minWindow),
+                lte(schema.scoreLedger.createdAt, maxWindow)
+              )
+            )
+            .limit(1);
+          if (legacyRow) {
+            await tx
+              .delete(schema.scoreLedger)
+              .where(eq(schema.scoreLedger.id, legacyRow.id));
+          }
+        }
+      }
+
+      if (nextPointsDelta === 0) {
+        await tx
+          .delete(schema.scoreLedger)
+          .where(
+            and(
+              eq(schema.scoreLedger.membershipId, member.id),
+              eq(schema.scoreLedger.sourceType, "manual_override"),
+              eq(schema.scoreLedger.sourceId, sourceId)
+            )
+          );
+      } else {
+        const metaLabel = FEEDBACK_CATEGORY_META[policy.category].label;
+        const excerpt =
+          trimmedContent.length > 80
+            ? `${trimmedContent.slice(0, 77)}...`
+            : trimmedContent;
+        await upsertScoreLedgerEntry(tx, {
+          seasonId: seasonRes.season.id,
+          membershipId: member.id,
+          month: monthKey,
+          sourceType: "manual_override",
+          sourceId,
+          postingScope: member.committeeId ? "committee" : "open",
+          committeeId: member.committeeId,
+          points: nextPointsDelta,
+          reason: `${metaLabel}: ${excerpt}`,
+          createdBy: existing.createdBy ?? actor.profile.id,
+        });
+      }
+    });
+
+    return {
+      ok: true,
+      id: existing.id,
+      category: policy.category,
+      isPublished: policy.isPublished,
+      isWarning: policy.isWarning,
+      pointsDelta: nextPointsDelta,
+      content: trimmedContent,
+    };
+  } catch (err: unknown) {
+    return {
+      ok: false,
+      error: sanitizeDbError(err, "Failed to update feedback."),
+    };
+  }
+}
+
+export async function deleteHrFeedbackAsActor(
+  feedbackId: string,
+  actor: HrActor
+) {
+  try {
+    const [existing] = await db
+      .select()
+      .from(schema.hrFeedback)
+      .where(eq(schema.hrFeedback.id, feedbackId))
+      .limit(1);
+
+    if (!existing) {
+      return { ok: false, error: "Feedback record not found." };
+    }
+
+    const [member] = await db
+      .select({
+        id: schema.rosterMemberships.id,
+        personId: schema.rosterMemberships.personId,
+        committeeId: schema.rosterMemberships.committeeId,
+        role: schema.rosterMemberships.role,
+      })
+      .from(schema.rosterMemberships)
+      .where(eq(schema.rosterMemberships.id, existing.membershipId))
+      .limit(1);
+
+    if (member && isSamePersonOrMembership(actor.profile, member)) {
+      return {
+        ok: false,
+        error: "You cannot delete feedback or warnings about yourself.",
+      };
+    }
+
+    const isAdminEditor =
+      actor.profile.role === "master_admin" ||
+      actor.profile.role === "hr_admin";
+    const isAuthor =
+      Boolean(existing.createdBy) && existing.createdBy === actor.profile.id;
+    if (!isAdminEditor && !isAuthor) {
+      return {
+        ok: false,
+        error:
+          "Unauthorized: only the author, HR Admin, or Master Admin can delete this feedback.",
+      };
+    }
+
+    const seasonRes = await resolveActiveSeason(existing.seasonId);
+    if (!seasonRes.ok) return { ok: false, error: seasonRes.error };
+
+    const monthKey = formatMonthInCairo(existing.createdAt);
+    if (existing.pointsDelta !== 0) {
+      const monthGuard = await assertMonthNotPublished(
+        seasonRes.season.id,
+        monthKey
+      );
+      if (!monthGuard.ok) return { ok: false, error: monthGuard.error };
+    }
+
+    const sourceId = `feedback:${existing.id}`;
+
+    await withTransaction(async (tx) => {
+      const deletedLinked = await tx
+        .delete(schema.scoreLedger)
+        .where(
+          and(
+            eq(schema.scoreLedger.membershipId, existing.membershipId),
+            eq(schema.scoreLedger.sourceType, "manual_override"),
+            eq(schema.scoreLedger.sourceId, sourceId)
+          )
+        )
+        .returning({ id: schema.scoreLedger.id });
+
+      if (deletedLinked.length === 0 && existing.pointsDelta !== 0) {
+        const minWindow = new Date(existing.createdAt.getTime() - 5_000);
+        const maxWindow = new Date(existing.createdAt.getTime() + 5_000);
+        const [legacyRow] = await tx
+          .select({ id: schema.scoreLedger.id })
+          .from(schema.scoreLedger)
+          .where(
+            and(
+              eq(schema.scoreLedger.seasonId, existing.seasonId),
+              eq(schema.scoreLedger.membershipId, existing.membershipId),
+              eq(schema.scoreLedger.sourceType, "manual_override"),
+              isNull(schema.scoreLedger.sourceId),
+              eq(schema.scoreLedger.points, existing.pointsDelta),
+              gte(schema.scoreLedger.createdAt, minWindow),
+              lte(schema.scoreLedger.createdAt, maxWindow)
+            )
+          )
+          .limit(1);
+        if (legacyRow) {
+          await tx
+            .delete(schema.scoreLedger)
+            .where(eq(schema.scoreLedger.id, legacyRow.id));
+        }
+      }
+
+      await tx
+        .delete(schema.hrFeedback)
+        .where(eq(schema.hrFeedback.id, existing.id));
+    });
+
+    return { ok: true };
+  } catch (err: unknown) {
+    return {
+      ok: false,
+      error: sanitizeDbError(err, "Failed to delete feedback."),
     };
   }
 }

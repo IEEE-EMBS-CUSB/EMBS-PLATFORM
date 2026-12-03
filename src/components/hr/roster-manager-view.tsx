@@ -8,7 +8,6 @@ import {
   FileSpreadsheet,
   KeyRound,
   Pencil,
-  Phone,
   Plus,
   Search,
   Trash2,
@@ -146,6 +145,18 @@ interface RosterManagerViewProps {
     memberId: string,
     phoneNumber: string | null
   ) => Promise<{ ok: boolean; phoneNumber?: string | null; error?: string } | void>;
+  onUpdatePersonInfo?: (input: {
+    memberId: string;
+    fullName: string;
+    email: string;
+    phoneNumber?: string | null;
+  }) => Promise<{
+    ok: boolean;
+    fullName?: string;
+    email?: string;
+    phoneNumber?: string | null;
+    error?: string;
+  } | void>;
 }
 
 const PROTECTED_RESET_ROLES = new Set<MembershipRole>([
@@ -213,6 +224,7 @@ export function RosterManagerView({
   onBulkImport,
   onRemoveMember,
   onUpdatePhone,
+  onUpdatePersonInfo,
 }: RosterManagerViewProps) {
   const [members, setMembers] = useState(initialMembers);
   const [prevInitialMembers, setPrevInitialMembers] = useState(initialMembers);
@@ -249,12 +261,20 @@ export function RosterManagerView({
     null
   );
 
-  // Inline Phone Number Editing
+  // Inline Phone Number Editing + Full Person Info Modal
   const [editingPhoneMemberId, setEditingPhoneMemberId] = useState<string | null>(
     null
   );
   const [editingPhoneValue, setEditingPhoneValue] = useState("");
   const [savingPhoneId, setSavingPhoneId] = useState<string | null>(null);
+  const [editPersonModal, setEditPersonModal] = useState<{
+    member: RosterMemberItem;
+    fullName: string;
+    email: string;
+    phoneNumber: string;
+    saving: boolean;
+    error: string | null;
+  } | null>(null);
 
   // Bulk CSV Modal
   const [importModalOpen, setImportModalOpen] = useState(false);
@@ -284,6 +304,7 @@ export function RosterManagerView({
         setAddModalOpen(false);
         setImportModalOpen(false);
         setResetModal(null);
+        setEditPersonModal(null);
         setSearchDropdownOpen(false);
         setActiveSuggestionIndex(-1);
       }
@@ -1789,34 +1810,32 @@ export function RosterManagerView({
                               personName={m.fullName}
                             />
                           ) : null}
-                          {(isMaster || canAssignHr) && (
+                          {(isMaster || (canAssignHr && !hasProtectedHat)) && (
                             <button
                               type="button"
-                              aria-label={
-                                m.phoneNumber
-                                  ? `Edit phone number for ${m.fullName}`
-                                  : `Add phone number for ${m.fullName}`
-                              }
+                              aria-label={`Edit info for ${m.fullName}`}
                               onClick={() => {
-                                setEditingPhoneMemberId(m.id);
-                                setEditingPhoneValue(m.phoneNumber ?? "");
+                                if (onUpdatePersonInfo) {
+                                  setEditPersonModal({
+                                    member: m,
+                                    fullName: m.fullName,
+                                    email: m.email,
+                                    phoneNumber: m.phoneNumber ?? "",
+                                    saving: false,
+                                    error: null,
+                                  });
+                                } else {
+                                  setEditingPhoneMemberId(m.id);
+                                  setEditingPhoneValue(m.phoneNumber ?? "");
+                                }
                               }}
-                              className="inline-flex items-center gap-1 rounded px-1 py-0.5 text-[10px] font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-[#002855]"
+                              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-[#002855]"
                             >
-                              {m.phoneNumber ? (
-                                <Pencil
-                                  className="h-2.5 w-2.5"
-                                  aria-hidden="true"
-                                />
-                              ) : (
-                                <>
-                                  <Phone
-                                    className="h-2.5 w-2.5"
-                                    aria-hidden="true"
-                                  />
-                                  <span>Add phone</span>
-                                </>
-                              )}
+                              <Pencil
+                                className="h-2.5 w-2.5"
+                                aria-hidden="true"
+                              />
+                              <span>Edit info</span>
                             </button>
                           )}
                         </div>
@@ -2559,6 +2578,197 @@ export function RosterManagerView({
                 Done
               </Button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Person Info Modal */}
+      {editPersonModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Edit Person Details"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !editPersonModal.saving) {
+              setEditPersonModal(null);
+            }
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+        >
+          <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl border border-border bg-white p-6 shadow-xl">
+            <div className="flex items-center justify-between border-b pb-3">
+              <h2 className="font-heading text-base font-bold text-[#002855]">
+                Edit Person Details
+              </h2>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-label="Close modal"
+                onClick={() => setEditPersonModal(null)}
+                className="h-8 w-8 p-0"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </Button>
+            </div>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!onUpdatePersonInfo || editPersonModal.saving) return;
+                setEditPersonModal((prev) =>
+                  prev ? { ...prev, saving: true, error: null } : prev
+                );
+                try {
+                  const res = await onUpdatePersonInfo({
+                    memberId: editPersonModal.member.id,
+                    fullName: editPersonModal.fullName,
+                    email: editPersonModal.email,
+                    phoneNumber: editPersonModal.phoneNumber.trim() || null,
+                  });
+                  if (res && !res.ok) {
+                    setEditPersonModal((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            saving: false,
+                            error: res.error ?? "Failed to update person.",
+                          }
+                        : prev
+                    );
+                    return;
+                  }
+                  const nextName =
+                    res?.fullName ?? editPersonModal.fullName.trim();
+                  const nextEmail =
+                    res?.email ?? editPersonModal.email.trim().toLowerCase();
+                  const nextPhone =
+                    res?.phoneNumber !== undefined
+                      ? res.phoneNumber
+                      : editPersonModal.phoneNumber.trim() || null;
+                  const targetPersonId = editPersonModal.member.personId;
+                  setMembers((prev) =>
+                    prev.map((row) =>
+                      (targetPersonId && row.personId === targetPersonId) ||
+                      row.id === editPersonModal.member.id
+                        ? {
+                            ...row,
+                            fullName: nextName,
+                            email: nextEmail,
+                            phoneNumber: nextPhone,
+                          }
+                        : row
+                    )
+                  );
+                  setEditPersonModal(null);
+                  setActionError(null);
+                } catch (err: unknown) {
+                  setEditPersonModal((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          saving: false,
+                          error:
+                            err instanceof Error
+                              ? err.message
+                              : "Failed to update person.",
+                        }
+                      : prev
+                  );
+                }
+              }}
+              className="mt-4 space-y-3.5"
+            >
+              {editPersonModal.error && (
+                <div
+                  role="alert"
+                  className="rounded-md bg-[#ba0c2f]/10 p-2.5 text-xs font-semibold text-[#ba0c2f]"
+                >
+                  {editPersonModal.error}
+                </div>
+              )}
+
+              <div>
+                <label
+                  htmlFor="editPersonFullName"
+                  className="block text-xs font-semibold text-[#002855]"
+                >
+                  Full name
+                </label>
+                <Input
+                  id="editPersonFullName"
+                  required
+                  value={editPersonModal.fullName}
+                  onChange={(e) =>
+                    setEditPersonModal((prev) =>
+                      prev ? { ...prev, fullName: e.target.value } : prev
+                    )
+                  }
+                  className="mt-1 h-9 text-sm"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="editPersonEmail"
+                  className="block text-xs font-semibold text-[#002855]"
+                >
+                  Email address
+                </label>
+                <Input
+                  id="editPersonEmail"
+                  type="email"
+                  required
+                  value={editPersonModal.email}
+                  onChange={(e) =>
+                    setEditPersonModal((prev) =>
+                      prev ? { ...prev, email: e.target.value } : prev
+                    )
+                  }
+                  className="mt-1 h-9 font-mono text-xs"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="editPersonPhone"
+                  className="block text-xs font-semibold text-[#002855]"
+                >
+                  Phone number (optional)
+                </label>
+                <Input
+                  id="editPersonPhone"
+                  type="tel"
+                  placeholder="01012345678 or +20..."
+                  value={editPersonModal.phoneNumber}
+                  onChange={(e) =>
+                    setEditPersonModal((prev) =>
+                      prev ? { ...prev, phoneNumber: e.target.value } : prev
+                    )
+                  }
+                  className="mt-1 h-9 font-mono text-xs"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setEditPersonModal(null)}
+                  disabled={editPersonModal.saving}
+                  className="h-9 text-xs"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={editPersonModal.saving}
+                  className="h-9 bg-[#772583] px-4 text-xs font-semibold text-white hover:bg-[#5a1b63]"
+                >
+                  {editPersonModal.saving ? "Saving..." : "Save changes"}
+                </Button>
+              </div>
+            </form>
           </div>
         </div>
       )}

@@ -6,6 +6,9 @@ import {
   ChevronDown,
   ChevronRight,
   ExternalLink,
+  Pencil,
+  Trash2,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -73,6 +76,16 @@ interface BulkTaskGradingViewProps {
     | { ok: boolean; completed?: boolean; totalPoints?: number; error?: string }
     | void
   >;
+  onUpdateTask?: (input: {
+    taskId: string;
+    title: string;
+    description?: string | null;
+    dueAt: string;
+    maxPoints: number;
+  }) => Promise<{ ok: boolean; error?: string } | void>;
+  onDeleteTask?: (
+    taskId: string
+  ) => Promise<{ ok: boolean; error?: string } | void>;
 }
 
 function isSafeHttpUrl(url: string | null | undefined): url is string {
@@ -103,7 +116,26 @@ export function BulkTaskGradingView({
   readOnly = false,
   onGrade,
   onToggleTask,
+  onUpdateTask,
+  onDeleteTask,
 }: BulkTaskGradingViewProps) {
+  const [taskState, setTaskState] = useState(task);
+  const [prevTaskProp, setPrevTaskProp] = useState(task);
+  if (task !== prevTaskProp) {
+    setPrevTaskProp(task);
+    setTaskState(task);
+  }
+  const [deleted, setDeleted] = useState(false);
+  const [editModalOpen, setEditModalOpen] = useState(false);
+  const [editTitle, setEditTitle] = useState(task.title);
+  const [editDescription, setEditDescription] = useState(task.description ?? "");
+  const [editDueAt, setEditDueAt] = useState(
+    task.dueAt ? task.dueAt.slice(0, 16) : new Date().toISOString().slice(0, 16)
+  );
+  const [editMaxPoints, setEditMaxPoints] = useState(String(task.maxPoints));
+  const [editSaving, setEditSaving] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [deletingTask, setDeletingTask] = useState(false);
   const [submissions, setSubmissions] = useState(initialSubmissions);
   const [prevInitialSubmissions, setPrevInitialSubmissions] =
     useState(initialSubmissions);
@@ -305,6 +337,82 @@ export function BulkTaskGradingView({
     }
   };
 
+  const handleSaveTaskEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onUpdateTask || editSaving) return;
+    const pts = parseInt(editMaxPoints, 10);
+    if (!editTitle.trim()) {
+      setEditError("Title is required.");
+      return;
+    }
+    if (Number.isNaN(pts) || pts < 1 || pts > 500) {
+      setEditError("Max points must be between 1 and 500.");
+      return;
+    }
+    setEditSaving(true);
+    setEditError(null);
+    try {
+      const isoDue = new Date(editDueAt).toISOString();
+      const res = await onUpdateTask({
+        taskId: taskState.id,
+        title: editTitle.trim(),
+        description: editDescription.trim() || null,
+        dueAt: isoDue,
+        maxPoints: pts,
+      });
+      if (res && !res.ok) {
+        setEditError(res.error ?? "Failed to update item.");
+        return;
+      }
+      setTaskState((prev) => ({
+        ...prev,
+        title: editTitle.trim(),
+        description: editDescription.trim() || null,
+        dueAt: isoDue,
+        maxPoints: pts,
+      }));
+      setEditModalOpen(false);
+    } catch (err: unknown) {
+      setEditError(
+        err instanceof Error ? err.message : "Failed to update item."
+      );
+    } finally {
+      setEditSaving(false);
+    }
+  };
+
+  const handleDeleteTask = async () => {
+    if (!onDeleteTask || deletingTask) return;
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm(
+        `Delete "${taskState.title}"? All submissions and linked points for this item will be removed.`
+      )
+    ) {
+      return;
+    }
+    setDeletingTask(true);
+    setSaveError(null);
+    try {
+      const res = await onDeleteTask(taskState.id);
+      if (res && !res.ok) {
+        setSaveError(res.error ?? "Failed to delete item.");
+        return;
+      }
+      setDeleted(true);
+    } catch (err: unknown) {
+      setSaveError(
+        err instanceof Error ? err.message : "Failed to delete item."
+      );
+    } finally {
+      setDeletingTask(false);
+    }
+  };
+
+  if (deleted) {
+    return null;
+  }
+
   const wrapCollapsible = (body: React.ReactNode) => {
     if (!collapsible) return body;
 
@@ -365,11 +473,11 @@ export function BulkTaskGradingView({
                   </span>
                 )}
                 <span className="break-words font-heading text-sm font-bold text-[#002855]">
-                  {task.title}
+                  {taskState.title}
                 </span>
               </div>
               <p className="mt-0.5 break-words text-xs text-muted-foreground">
-                {task.committeeName}
+                {taskState.committeeName}
               </p>
             </div>
           </div>
@@ -409,14 +517,181 @@ export function BulkTaskGradingView({
               </>
             )}
             <span className="hidden font-mono text-xs font-bold tabular-nums text-muted-foreground sm:inline">
-              {task.maxPoints} pts
+              {taskState.maxPoints} pts
             </span>
           </div>
         </button>
 
         {isExpanded && (
           <div className="border-t border-border/80 bg-[#fcfcfd] p-4 sm:p-5">
+            {!readOnly && (onUpdateTask || onDeleteTask) && (
+              <div className="mb-3 flex flex-wrap items-center justify-end gap-2">
+                {onUpdateTask && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setEditTitle(taskState.title);
+                      setEditDescription(taskState.description ?? "");
+                      setEditDueAt(
+                        taskState.dueAt
+                          ? taskState.dueAt.slice(0, 16)
+                          : new Date().toISOString().slice(0, 16)
+                      );
+                      setEditMaxPoints(String(taskState.maxPoints));
+                      setEditError(null);
+                      setEditModalOpen(true);
+                    }}
+                    className="h-8 gap-1.5 text-xs"
+                  >
+                    <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                    Edit {isCheckableTask ? "Task" : "Assignment"}
+                  </Button>
+                )}
+                {onDeleteTask && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={deletingTask}
+                    onClick={() => void handleDeleteTask()}
+                    className="h-8 gap-1.5 border-[#ba0c2f]/30 text-xs text-[#ba0c2f] hover:bg-[#ba0c2f]/10 hover:text-[#ba0c2f]"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    {deletingTask ? "Deleting..." : "Delete"}
+                  </Button>
+                )}
+              </div>
+            )}
             {body}
+          </div>
+        )}
+
+        {editModalOpen && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Edit ${isCheckableTask ? "Task" : "Assignment"}`}
+            onClick={(e) => {
+              if (e.target === e.currentTarget && !editSaving) {
+                setEditModalOpen(false);
+              }
+            }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          >
+            <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border border-border bg-white p-6 shadow-xl">
+              <div className="flex items-center justify-between border-b pb-3">
+                <h3 className="font-heading text-base font-bold text-[#002855]">
+                  Edit {isCheckableTask ? "Task" : "Assignment"}
+                </h3>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  aria-label="Close modal"
+                  onClick={() => setEditModalOpen(false)}
+                  className="h-8 w-8 p-0"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </Button>
+              </div>
+              <form onSubmit={handleSaveTaskEdit} className="mt-4 space-y-3.5">
+                {editError && (
+                  <div
+                    role="alert"
+                    className="rounded-md bg-[#ba0c2f]/10 p-2.5 text-xs font-semibold text-[#ba0c2f]"
+                  >
+                    {editError}
+                  </div>
+                )}
+                <div>
+                  <label
+                    htmlFor={`edit-task-title-${taskState.id}`}
+                    className="block text-xs font-semibold text-[#002855]"
+                  >
+                    Title
+                  </label>
+                  <Input
+                    id={`edit-task-title-${taskState.id}`}
+                    required
+                    value={editTitle}
+                    onChange={(e) => setEditTitle(e.target.value)}
+                    className="mt-1 h-9 text-sm"
+                  />
+                </div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor={`edit-task-due-${taskState.id}`}
+                      className="block text-xs font-semibold text-[#002855]"
+                    >
+                      Deadline
+                    </label>
+                    <Input
+                      id={`edit-task-due-${taskState.id}`}
+                      type="datetime-local"
+                      required
+                      value={editDueAt}
+                      onChange={(e) => setEditDueAt(e.target.value)}
+                      className="mt-1 h-9 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor={`edit-task-pts-${taskState.id}`}
+                      className="block text-xs font-semibold text-[#002855]"
+                    >
+                      Max Points
+                    </label>
+                    <Input
+                      id={`edit-task-pts-${taskState.id}`}
+                      type="number"
+                      min={1}
+                      max={500}
+                      required
+                      value={editMaxPoints}
+                      onChange={(e) => setEditMaxPoints(e.target.value)}
+                      className="mt-1 h-9 text-sm"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label
+                    htmlFor={`edit-task-desc-${taskState.id}`}
+                    className="block text-xs font-semibold text-[#002855]"
+                  >
+                    Instructions / Description
+                  </label>
+                  <textarea
+                    id={`edit-task-desc-${taskState.id}`}
+                    rows={4}
+                    value={editDescription}
+                    onChange={(e) => setEditDescription(e.target.value)}
+                    placeholder="Write detailed instructions or guidelines (paragraphs welcome)..."
+                    className="mt-1 w-full rounded-lg border border-input bg-white px-3 py-2 text-xs leading-relaxed text-foreground focus:outline-2 focus:outline-[#772583]"
+                  />
+                </div>
+                <div className="flex justify-end gap-2 pt-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setEditModalOpen(false)}
+                    disabled={editSaving}
+                    className="h-9 text-xs"
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    disabled={editSaving}
+                    className="h-9 bg-[#772583] px-4 text-xs font-semibold text-white hover:bg-[#5a1b63]"
+                  >
+                    {editSaving ? "Saving..." : "Save changes"}
+                  </Button>
+                </div>
+              </form>
+            </div>
           </div>
         )}
       </div>

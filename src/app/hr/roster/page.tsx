@@ -19,6 +19,7 @@ import {
   addRosterMemberAction,
   bulkImportRosterAction,
   removeRosterMemberAction,
+  updatePersonInfoAction,
   updatePersonPhoneAction,
 } from "./actions";
 
@@ -243,6 +244,7 @@ export default async function HrRosterPage() {
       onBulkImport={bulkImportRosterAction}
       onRemoveMember={removeRosterMemberAction}
       onUpdatePhone={updatePersonPhoneAction}
+      onUpdatePersonInfo={updatePersonInfoAction}
     />
   );
 }

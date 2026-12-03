@@ -100,7 +100,7 @@ export async function upsertScoreLedgerEntry(db: any, input: ScoreLedgerUpsertIn
   const committeeId =
     postingScope === "open" ? null : (input.committeeId ?? null);
 
-  if (input.sourceType === "manual_override" || !input.sourceId) {
+  if (!input.sourceId) {
     const [inserted] = await db
       .insert(scoreLedger)
       .values({

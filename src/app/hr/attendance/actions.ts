@@ -14,11 +14,13 @@ import {
 } from "@/lib/rate-limit";
 import {
   createSessionAsActor,
+  deleteSessionAsActor,
   extendSessionCheckinWindowAsActor,
   getSessionAttendanceRosterAsActor,
   recordMemberCheckin,
   setSessionMemberAttendanceAsActor,
   toggleSessionCheckinAsActor,
+  updateSessionAsActor,
   type CheckinOpenOptions,
   type CreatedSessionSummary,
   type CreateSessionInput,
@@ -27,6 +29,7 @@ import {
   type SessionAttendanceStatus,
   type SessionInstructorSummary,
   type SessionRosterRow,
+  type UpdateSessionInput,
 } from "@/services/hr-ops/attendance.service";
 
 export type {
@@ -38,6 +41,7 @@ export type {
   SessionAttendanceStatus,
   SessionInstructorSummary,
   SessionRosterRow,
+  UpdateSessionInput,
 };
 
 function safeRevalidateAttendance() {
@@ -65,6 +69,26 @@ export async function createSessionAction(
   const actor = await getActorContext();
   if (!actor) return unauthorizedResult() as CreateSessionResult;
   const res = await createSessionAsActor(input, actor);
+  if (res.ok) safeRevalidateAttendance();
+  return res;
+}
+
+export async function updateSessionAction(
+  input: UpdateSessionInput
+): Promise<CreateSessionResult> {
+  const actor = await getActorContext();
+  if (!actor) return unauthorizedResult() as CreateSessionResult;
+  const res = await updateSessionAsActor(input, actor);
+  if (res.ok) safeRevalidateAttendance();
+  return res;
+}
+
+export async function deleteSessionAction(
+  sessionId: string
+): Promise<{ ok: boolean; error?: string }> {
+  const actor = await getActorContext();
+  if (!actor) return unauthorizedResult();
+  const res = await deleteSessionAsActor(sessionId, actor);
   if (res.ok) safeRevalidateAttendance();
   return res;
 }

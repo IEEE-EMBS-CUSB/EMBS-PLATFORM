@@ -744,7 +744,13 @@ describe("AttendanceManagerView Component", () => {
     const sheetDialog = screen.getByRole("dialog", {
       name: /attendance sheet: web dev architecture workshop/i,
     });
-    await within(sheetDialog).findByText("Belal Ahmed Mohamed Abd Elmohsen");
+    const memberNameEl = await within(sheetDialog).findByText(
+      "Belal Ahmed Abd Elmohsen"
+    );
+    expect(memberNameEl).toHaveAttribute(
+      "title",
+      "Belal Ahmed Mohamed Abd Elmohsen"
+    );
 
     // Full session details summary panel at top of sheet
     const detailsRegion = within(sheetDialog).getByRole("region", {

@@ -4,7 +4,10 @@ import { revalidatePath } from "next/cache";
 import { getActorContext, unauthorizedResult } from "@/lib/action-auth";
 import {
   addHrFeedbackAsActor,
+  deleteHrFeedbackAsActor,
+  updateHrFeedbackAsActor,
   type AddHrFeedbackInput,
+  type UpdateHrFeedbackInput,
 } from "@/services/hr-ops/feedback.service";
 
 function safeRevalidateFeedback() {
@@ -26,6 +29,22 @@ export async function addHrFeedbackAction(input: AddHrFeedbackInput) {
   const actor = await getActorContext();
   if (!actor) return unauthorizedResult();
   const res = await addHrFeedbackAsActor(input, actor);
+  if (res.ok) safeRevalidateFeedback();
+  return res;
+}
+
+export async function updateHrFeedbackAction(input: UpdateHrFeedbackInput) {
+  const actor = await getActorContext();
+  if (!actor) return unauthorizedResult();
+  const res = await updateHrFeedbackAsActor(input, actor);
+  if (res.ok) safeRevalidateFeedback();
+  return res;
+}
+
+export async function deleteHrFeedbackAction(feedbackId: string) {
+  const actor = await getActorContext();
+  if (!actor) return unauthorizedResult();
+  const res = await deleteHrFeedbackAsActor(feedbackId, actor);
   if (res.ok) safeRevalidateFeedback();
   return res;
 }

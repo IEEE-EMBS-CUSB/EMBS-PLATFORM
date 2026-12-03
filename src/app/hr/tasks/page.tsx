@@ -24,8 +24,10 @@ import { db } from "@/db";
 import * as schema from "@/db/schema";
 import { and, desc, eq, inArray, isNull, ne, or } from "drizzle-orm";
 import {
+  deleteTaskAction,
   gradeTaskSubmissionAction,
   hrToggleTaskCompletionAction,
+  updateTaskAction,
 } from "./actions";
 
 export default async function HrTasksPage() {
@@ -452,6 +454,8 @@ export default async function HrTasksPage() {
                 readOnly={readOnly}
                 onGrade={readOnly ? undefined : gradeTaskSubmissionAction}
                 onToggleTask={readOnly ? undefined : hrToggleTaskCompletionAction}
+                onUpdateTask={readOnly ? undefined : updateTaskAction}
+                onDeleteTask={readOnly ? undefined : deleteTaskAction}
               />
             ))}
           </div>
