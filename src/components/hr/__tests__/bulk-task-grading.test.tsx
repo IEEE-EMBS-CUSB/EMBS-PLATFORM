@@ -20,6 +20,7 @@ describe("BulkTaskGradingView Component", () => {
       timelinessScore: 5,
       totalPoints: 95,
       notes: "Exceptional design assets delivered early",
+      submittedAt: "2026-11-18T10:00:00.000Z",
     },
     {
       membershipId: "m-2",
@@ -29,6 +30,7 @@ describe("BulkTaskGradingView Component", () => {
       timelinessScore: 2,
       totalPoints: 65,
       notes: "Submitted 2 days late",
+      submittedAt: "2026-11-22T14:00:00.000Z",
     },
   ];
 
@@ -638,6 +640,46 @@ describe("BulkTaskGradingView Component", () => {
     expect(screen.getByText(/Due Dec 15, 2026, 8:00 PM/i)).toBeInTheDocument();
     expect(
       screen.getByText(/Marked Dec 14, 2026, 4:05 PM/i)
+    ).toBeInTheDocument();
+  });
+
+  it("does not count graded rows with no portal submission as Submitted and labels them clearly", () => {
+    render(
+      <BulkTaskGradingView
+        task={{
+          id: "t-direct-grade",
+          title: "Task 1",
+          committeeName: "R&D",
+          dueAt: "2026-11-26T20:00:00.000Z",
+          maxPoints: 100,
+          workType: "assignment",
+        }}
+        submissions={[
+          {
+            submissionId: "sub-direct",
+            membershipId: "m-1",
+            memberName: "Nour Ahmed",
+            effortScore: 5,
+            qualityScore: 5,
+            timelinessScore: 5,
+            totalPoints: 100,
+            notes: "Graded from external review",
+            submittedAt: null,
+            gradedAt: "2026-12-03T19:24:00.000Z",
+            submissionUrl: null,
+            submissionText: null,
+          },
+        ]}
+        collapsible
+        defaultExpanded
+      />
+    );
+
+    expect(screen.getByText(/Submitted 0\/1/i)).toBeInTheDocument();
+    expect(screen.getByText(/Graded 1\/1/i)).toBeInTheDocument();
+    expect(screen.getByText(/Not submitted on portal/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Graded Dec 3, 2026, 9:24 PM/i)
     ).toBeInTheDocument();
   });
 });

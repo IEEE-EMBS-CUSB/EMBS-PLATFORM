@@ -96,8 +96,7 @@ function isSubmissionSubmitted(sub: SubmissionGradingItem): boolean {
   return Boolean(
     sub.submittedAt ||
       sub.submissionUrl?.trim() ||
-      sub.submissionText?.trim() ||
-      sub.totalPoints !== null
+      sub.submissionText?.trim()
   );
 }
 
@@ -419,8 +418,11 @@ export function BulkTaskGradingView({
 
     const totalCount = submissions.length;
     const allTasksDone = isCheckableTask && totalCount > 0 && completedCount === totalCount;
+    const gradedDenominator = Math.max(submittedCount, gradedCount);
     const allSubmittedGraded =
-      !isCheckableTask && submittedCount > 0 && gradedCount === submittedCount;
+      !isCheckableTask &&
+      gradedDenominator > 0 &&
+      gradedCount >= gradedDenominator;
 
     return (
       <div
@@ -516,7 +518,7 @@ export function BulkTaskGradingView({
                       : "inline-flex rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold tabular-nums text-[#002855]"
                   }
                 >
-                  Graded {gradedCount}/{submittedCount}
+                  Graded {gradedCount}/{gradedDenominator}
                 </span>
               </>
             )}
@@ -930,13 +932,12 @@ export function BulkTaskGradingView({
                           new Date(sub.submittedAt).getTime() >
                             new Date(taskState.dueAt).getTime()
                       );
-                      const hasContent = Boolean(
+                      const hasPortalSubmission = Boolean(
                         safeUrl ||
                           sub.submissionText?.trim() ||
-                          sub.submittedAt ||
-                          sub.gradedAt
+                          sub.submittedAt
                       );
-                      if (!hasContent) {
+                      if (!hasPortalSubmission && !sub.gradedAt) {
                         return (
                           <span className="text-muted-foreground">
                             Not submitted
@@ -945,6 +946,11 @@ export function BulkTaskGradingView({
                       }
                       return (
                         <div className="space-y-1.5">
+                          {!hasPortalSubmission && (
+                            <p className="text-[11px] font-medium text-muted-foreground">
+                              Not submitted on portal
+                            </p>
+                          )}
                           {safeUrl && (
                             <a
                               href={safeUrl}
