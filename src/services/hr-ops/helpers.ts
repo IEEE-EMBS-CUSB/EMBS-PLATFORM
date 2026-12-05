@@ -161,34 +161,6 @@ export async function resolveMutableSeason(
   return { ok: true, season };
 }
 
-/**
- * Ensures a month's score ledger is not modified after its leaderboard snapshot has been published.
- */
-export async function assertMonthNotPublished(
-  seasonId: string,
-  month: string
-): Promise<{ ok: true } | { ok: false; error: string }> {
-  const [published] = await db
-    .select({ id: schema.monthlySnapshots.id })
-    .from(schema.monthlySnapshots)
-    .where(
-      and(
-        eq(schema.monthlySnapshots.seasonId, seasonId),
-        eq(schema.monthlySnapshots.month, month),
-        eq(schema.monthlySnapshots.status, "published")
-      )
-    )
-    .limit(1);
-
-  if (published) {
-    return {
-      ok: false,
-      error: `Month ${month} has already been published and frozen. Ledger points cannot be altered.`,
-    };
-  }
-  return { ok: true };
-}
-
 export function getPostgresErrorCode(err: unknown): string | undefined {
   if (!err || typeof err !== "object") return undefined;
   const e = err as { code?: unknown; cause?: { code?: unknown } };

@@ -9,7 +9,6 @@ import type { MembershipRole } from "@/lib/auth-helpers";
 import { canAwardBonus } from "@/lib/permissions";
 import type { HrActor } from "./helpers";
 import {
-  assertMonthNotPublished,
   getDirectorTrackCommitteeIds,
   isSamePersonOrMembership,
   isValidMonthKey,
@@ -133,12 +132,6 @@ export async function addManualLedgerEntryAsActor(
           "Unauthorized: Track Directors can only award points to members in their assigned committee track.",
       };
     }
-
-    const monthGuard = await assertMonthNotPublished(
-      seasonRes.season.id,
-      input.month.trim()
-    );
-    if (!monthGuard.ok) return { ok: false, error: monthGuard.error };
 
     const resolvedScope = resolveManualLedgerPostingScope({
       actorRole: actor.profile.role,
@@ -269,20 +262,7 @@ export async function updateManualLedgerEntryAsActor(
     const seasonRes = await resolveActiveSeason(entry.seasonId);
     if (!seasonRes.ok) return { ok: false, error: seasonRes.error };
 
-    const oldMonthGuard = await assertMonthNotPublished(
-      seasonRes.season.id,
-      entry.month
-    );
-    if (!oldMonthGuard.ok) return { ok: false, error: oldMonthGuard.error };
-
     const nextMonth = input.month.trim();
-    if (nextMonth !== entry.month) {
-      const newMonthGuard = await assertMonthNotPublished(
-        seasonRes.season.id,
-        nextMonth
-      );
-      if (!newMonthGuard.ok) return { ok: false, error: newMonthGuard.error };
-    }
 
     await db
       .update(schema.scoreLedger)
@@ -378,12 +358,6 @@ export async function deleteManualLedgerEntryAsActor(
 
     const seasonRes = await resolveActiveSeason(entry.seasonId);
     if (!seasonRes.ok) return { ok: false, error: seasonRes.error };
-
-    const monthGuard = await assertMonthNotPublished(
-      seasonRes.season.id,
-      entry.month
-    );
-    if (!monthGuard.ok) return { ok: false, error: monthGuard.error };
 
     await db
       .delete(schema.scoreLedger)

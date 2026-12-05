@@ -23,7 +23,6 @@ import {
 } from "@/lib/season-settings";
 import { ensureHrCommitteeForSeason } from "./committees.service";
 import {
-  assertMonthNotPublished,
   formatMonthInCairo,
   getDirectorTrackCommitteeIds,
   isSamePersonOrMembership,
@@ -836,12 +835,8 @@ export async function gradeTaskSubmissionAsActor(
     }
 
     const monthKey = formatMonthInCairo(
-      submission.gradedAt ?? task.dueAt ?? new Date()
+      task.dueAt ?? submission.gradedAt ?? new Date()
     );
-    if (member.role !== "attendee") {
-      const monthGuard = await assertMonthNotPublished(task.seasonId, monthKey);
-      if (!monthGuard.ok) return { ok: false, error: monthGuard.error };
-    }
 
     const seasonSettings = normalizeSeasonSettings(seasonRes.season.settingsJson);
     const totalPoints = calculateRubricPoints({
@@ -996,12 +991,8 @@ export async function toggleTaskCompletionAsActor(
     }
 
     const monthKey = formatMonthInCairo(
-      submission.gradedAt ?? task.dueAt ?? new Date()
+      task.dueAt ?? submission.gradedAt ?? new Date()
     );
-    if (member.role !== "attendee") {
-      const monthGuard = await assertMonthNotPublished(task.seasonId, monthKey);
-      if (!monthGuard.ok) return { ok: false, error: monthGuard.error };
-    }
 
     const now = new Date();
     const totalPoints = input.completed ? task.maxPoints : 0;
@@ -1539,21 +1530,9 @@ export async function deleteTaskAsActor(
     const subs = await db
       .select({
         id: schema.taskSubmissions.id,
-        gradedAt: schema.taskSubmissions.gradedAt,
       })
       .from(schema.taskSubmissions)
       .where(eq(schema.taskSubmissions.taskId, task.id));
-
-    const gradedMonths = new Set<string>();
-    for (const s of subs) {
-      if (s.gradedAt) {
-        gradedMonths.add(formatMonthInCairo(s.gradedAt));
-      }
-    }
-    for (const month of gradedMonths) {
-      const monthGuard = await assertMonthNotPublished(seasonRes.season.id, month);
-      if (!monthGuard.ok) return { ok: false, error: monthGuard.error };
-    }
 
     await withTransaction(async (tx) => {
       if (subs.length > 0) {
@@ -1696,13 +1675,8 @@ export async function toggleMemberTaskCompletion(
       (s) => s.membershipId === targetMembershipId
     );
     const monthKey = formatMonthInCairo(
-      existing?.gradedAt ?? task.dueAt ?? new Date()
+      task.dueAt ?? existing?.gradedAt ?? new Date()
     );
-
-    if (!isAttendee) {
-      const monthGuard = await assertMonthNotPublished(task.seasonId, monthKey);
-      if (!monthGuard.ok) return { ok: false, error: monthGuard.error };
-    }
 
     const now = new Date();
     const totalPoints = input.completed ? task.maxPoints : 0;

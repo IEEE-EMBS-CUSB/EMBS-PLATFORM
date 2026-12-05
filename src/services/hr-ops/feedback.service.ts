@@ -15,7 +15,6 @@ import {
 } from "@/lib/season-settings";
 import type { HrActor } from "./helpers";
 import {
-  assertMonthNotPublished,
   formatMonthInCairo,
   getDirectorTrackCommitteeIds,
   isSamePersonOrMembership,
@@ -269,13 +268,6 @@ export async function addHrFeedbackAsActor(
     }
 
     const monthKey = formatMonthInCairo(new Date());
-    if (pointsDelta !== 0) {
-      const monthGuard = await assertMonthNotPublished(
-        seasonRes.season.id,
-        monthKey
-      );
-      if (!monthGuard.ok) return { ok: false, error: monthGuard.error };
-    }
 
     const row = await withTransaction(async (tx) => {
       const [inserted] = await tx
@@ -445,13 +437,6 @@ export async function updateHrFeedbackAsActor(
     }
 
     const monthKey = formatMonthInCairo(existing.createdAt);
-    if (existing.pointsDelta !== 0 || nextPointsDelta !== 0) {
-      const monthGuard = await assertMonthNotPublished(
-        seasonRes.season.id,
-        monthKey
-      );
-      if (!monthGuard.ok) return { ok: false, error: monthGuard.error };
-    }
 
     const sourceId = `feedback:${existing.id}`;
 
@@ -603,15 +588,6 @@ export async function deleteHrFeedbackAsActor(
 
     const seasonRes = await resolveActiveSeason(existing.seasonId);
     if (!seasonRes.ok) return { ok: false, error: seasonRes.error };
-
-    const monthKey = formatMonthInCairo(existing.createdAt);
-    if (existing.pointsDelta !== 0) {
-      const monthGuard = await assertMonthNotPublished(
-        seasonRes.season.id,
-        monthKey
-      );
-      if (!monthGuard.ok) return { ok: false, error: monthGuard.error };
-    }
 
     const sourceId = `feedback:${existing.id}`;
 

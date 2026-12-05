@@ -18,7 +18,6 @@ import {
 import { upsertScoreLedgerEntry } from "@/db/ledger";
 import { deduplicateRecipientsByPerson } from "./tasks.service";
 import {
-  assertMonthNotPublished,
   formatMonthInCairo,
   getPostgresErrorCode,
   isValidDateString,
@@ -926,12 +925,6 @@ export async function updateSessionAsActor(
     const startsAtDate = new Date(input.startsAt);
     const oldMonth = formatMonthInCairo(existing.startsAt);
     const newMonth = formatMonthInCairo(startsAtDate);
-    const oldMonthGuard = await assertMonthNotPublished(existing.seasonId, oldMonth);
-    if (!oldMonthGuard.ok) return { ok: false, error: oldMonthGuard.error };
-    if (newMonth !== oldMonth) {
-      const newMonthGuard = await assertMonthNotPublished(existing.seasonId, newMonth);
-      if (!newMonthGuard.ok) return { ok: false, error: newMonthGuard.error };
-    }
 
     let validatedInstructors: SessionInstructorSummary[] | null = null;
     if (input.instructorMembershipIds !== undefined) {
@@ -1198,10 +1191,6 @@ export async function deleteSessionAsActor(
         error: "Unauthorized: you can only delete sessions for your assigned committee.",
       };
     }
-
-    const monthKey = formatMonthInCairo(existing.startsAt);
-    const monthGuard = await assertMonthNotPublished(existing.seasonId, monthKey);
-    if (!monthGuard.ok) return { ok: false, error: monthGuard.error };
 
     await withTransaction(async (tx) => {
       const attRows = await tx
@@ -1627,13 +1616,6 @@ export async function setSessionMemberAttendanceAsActor(
 
     const isAttendee = member.role === "attendee";
     const monthKey = formatMonthInCairo(session.startsAt);
-    if (!isAttendee) {
-      const monthGuard = await assertMonthNotPublished(
-        session.seasonId,
-        monthKey
-      );
-      if (!monthGuard.ok) return { ok: false, error: monthGuard.error };
-    }
 
     const { dbStatus, isPunctual, pointsAwarded } =
       computePointsForAttendanceStatus({
@@ -1885,12 +1867,6 @@ export async function recordMemberCheckin(
       : sessionRow.basePoints + (isPunctual ? sessionRow.punctualityBonus : 0);
 
     const monthKey = formatMonthInCairo(sessionRow.startsAt);
-    if (!isAttendee) {
-      const monthGuard = await assertMonthNotPublished(sessionRow.seasonId, monthKey);
-      if (!monthGuard.ok) {
-        return { ok: false, error: monthGuard.error };
-      }
-    }
 
     await withTransaction(async (tx) => {
       const [record] = await tx
