@@ -1305,11 +1305,16 @@ export function SeasonManagerView({
                     </div>
                   </div>
                   <div className="rounded-lg border border-[#00629b]/20 bg-[#ebf3f8] px-3.5 py-2.5 text-xs text-[#002855]">
-                    <strong>Live Formula:</strong>{" "}
+                    <strong>Live Formula (0–5 scale):</strong>{" "}
                     <span className="font-mono">
-                      min(maxPoints, Effort × {draftSettings.grading.effortWeight}{" "}
-                      + Quality × {draftSettings.grading.qualityWeight} +
-                      Timeliness × {draftSettings.grading.timelinessWeight})
+                      round(((Effort × {draftSettings.grading.effortWeight} +
+                      Quality × {draftSettings.grading.qualityWeight} +
+                      Timeliness × {draftSettings.grading.timelinessWeight}) /{" "}
+                      {5 *
+                        (draftSettings.grading.effortWeight +
+                          draftSettings.grading.qualityWeight +
+                          draftSettings.grading.timelinessWeight)}
+                      ) × maxPoints)
                     </span>{" "}
                     · Perfect 5/5/5 score ={" "}
                     <strong className="tabular-nums">

@@ -401,4 +401,92 @@ describe("published-month scoring and immutable leaderboard snapshots", () => {
     );
     expect(afterLeaderboard).toEqual(beforeLeaderboard);
   });
+
+  it("accepts 0/0/0 grades and scales 1/1/1 proportionally to 4 pts on a 20-point assignment through the real grading service", async () => {
+    const { season, aiCommittee, hrAdminActor, aiMember } =
+      await loadTestActors();
+
+    const createRes = await createTaskAsActor(
+      {
+        title: "20pt Proportional Rubric Test",
+        description: "Verify 0-5 bounds and proportional scaling",
+        workType: "assignment",
+        targetCommitteeId: aiCommittee.id,
+        targetType: "group",
+        targetGroup: "committee_members",
+        dueAt: "2026-11-20T18:00:00.000Z",
+        maxPoints: 20,
+      },
+      hrAdminActor
+    );
+    expect(createRes.ok, createRes.error).toBe(true);
+    const taskId = createRes.taskId!;
+    createdTaskIds.push(taskId);
+
+    const [submission] = await db
+      .select()
+      .from(schema.taskSubmissions)
+      .where(
+        and(
+          eq(schema.taskSubmissions.taskId, taskId),
+          eq(schema.taskSubmissions.membershipId, aiMember.id)
+        )
+      )
+      .limit(1);
+    expect(submission).toBeDefined();
+
+    // Negative score must still be rejected
+    const negRes = await gradeTaskSubmissionAsActor(
+      {
+        submissionId: submission.id,
+        effortScore: -1,
+        qualityScore: 2,
+        timelinessScore: 2,
+      },
+      hrAdminActor
+    );
+    expect(negRes.ok).toBe(false);
+
+    // 1, 1, 1 on a 20pt assignment must award 4 pts (not 20 pts)
+    const lowRes = await gradeTaskSubmissionAsActor(
+      {
+        submissionId: submission.id,
+        effortScore: 1,
+        qualityScore: 1,
+        timelinessScore: 1,
+      },
+      hrAdminActor
+    );
+    expect(lowRes.ok, lowRes.error).toBe(true);
+    expect(lowRes.totalPoints).toBe(4);
+
+    // 0, 0, 0 must be accepted and award 0 pts
+    const zeroRes = await gradeTaskSubmissionAsActor(
+      {
+        submissionId: submission.id,
+        effortScore: 0,
+        qualityScore: 0,
+        timelinessScore: 0,
+      },
+      hrAdminActor
+    );
+    expect(zeroRes.ok, zeroRes.error).toBe(true);
+    expect(zeroRes.totalPoints).toBe(0);
+
+    const [ledgerRow] = await db
+      .select()
+      .from(schema.scoreLedger)
+      .where(
+        and(
+          eq(schema.scoreLedger.seasonId, season.id),
+          eq(schema.scoreLedger.sourceId, submission.id)
+        )
+      )
+      .limit(1);
+    expect(ledgerRow?.points).toBe(0);
+
+    const delRes = await deleteTaskAsActor(taskId, hrAdminActor);
+    expect(delRes.ok).toBe(true);
+    createdTaskIds.pop();
+  });
 });

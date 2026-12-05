@@ -74,8 +74,8 @@ describe("BulkTaskGradingView Component", () => {
     await user.clear(effortInputs[0]);
     await user.type(effortInputs[0], "3");
 
-    // Custom weights: 3*12 + 5*4 + 5*2 = 66 pts (default weights would produce 80 pts)
-    expect(screen.getByText("66 pts")).toBeInTheDocument();
+    // Custom weights (12 / 4 / 2 -> maxWeighted = 90): (3*12 + 5*4 + 5*2) / 90 * 100 = 73 pts
+    expect(screen.getByText("73 pts")).toBeInTheDocument();
   });
 
   it("shows clickable safe submission links for assignments and blocks unsafe javascript: URLs", () => {
@@ -681,5 +681,70 @@ describe("BulkTaskGradingView Component", () => {
     expect(
       screen.getByText(/Graded Dec 3, 2026, 9:24 PM/i)
     ).toBeInTheDocument();
+  });
+
+  it("allows 0 as the lowest rubric grade and scales scores proportionally on a 20-point assignment", async () => {
+    const user = userEvent.setup();
+    const onGrade = vi.fn().mockResolvedValue({ ok: true });
+
+    render(
+      <BulkTaskGradingView
+        task={{
+          id: "t-20pt",
+          title: "Short 20pt Assignment",
+          committeeName: "AI and Machine Learning",
+          maxPoints: 20,
+          workType: "assignment",
+        }}
+        submissions={[
+          {
+            submissionId: "sub-20-1",
+            membershipId: "m-1",
+            memberName: "Nourhan Khaled",
+            effortScore: null,
+            qualityScore: null,
+            timelinessScore: null,
+            totalPoints: null,
+            notes: "",
+            submittedAt: "2026-11-20T12:00:00.000Z",
+          },
+        ]}
+        onGrade={onGrade}
+      />
+    );
+
+    const effortInput = screen.getByLabelText(/effort score for nourhan khaled/i);
+    const qualityInput = screen.getByLabelText(/quality score for nourhan khaled/i);
+    const timeInput = screen.getByLabelText(/timeliness score for nourhan khaled/i);
+
+    // 1, 1, 1 on a 20-point assignment must calculate as 4 pts (20%), not 20 pts
+    await user.type(effortInput, "1");
+    await user.type(qualityInput, "1");
+    await user.type(timeInput, "1");
+    expect(screen.getByText("4 pts")).toBeInTheDocument();
+
+    // 0, 0, 0 must be accepted and produce 0 pts
+    await user.clear(effortInput);
+    await user.type(effortInput, "0");
+    await user.clear(qualityInput);
+    await user.type(qualityInput, "0");
+    await user.clear(timeInput);
+    await user.type(timeInput, "0");
+
+    expect(effortInput).toHaveValue(0);
+    expect(qualityInput).toHaveValue(0);
+    expect(timeInput).toHaveValue(0);
+    expect(screen.getByText("0 pts")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /save grades/i }));
+    await waitFor(() => {
+      expect(onGrade).toHaveBeenCalledWith({
+        submissionId: "sub-20-1",
+        effortScore: 0,
+        qualityScore: 0,
+        timelinessScore: 0,
+        notes: "",
+      });
+    });
   });
 });

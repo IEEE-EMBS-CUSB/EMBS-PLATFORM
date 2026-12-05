@@ -174,7 +174,7 @@ export function BulkTaskGradingView({
     const num =
       val === "" || Number.isNaN(parsed)
         ? null
-        : Math.min(5, Math.max(1, parsed));
+        : Math.min(5, Math.max(0, parsed));
 
     setSubmissions((prev) => {
       const copy = [...prev];
@@ -188,7 +188,7 @@ export function BulkTaskGradingView({
           effortScore: item.effortScore,
           qualityScore: item.qualityScore,
           timelinessScore: item.timelinessScore,
-          maxPoints: task.maxPoints,
+          maxPoints: taskState.maxPoints,
           grading: gradingWeights,
         });
       } else {
@@ -280,7 +280,7 @@ export function BulkTaskGradingView({
     });
     if (partialRow) {
       setSaveError(
-        `Please fill all three scores (1-5) for ${partialRow.memberName} or leave all blank.`
+        `Please fill all three scores (0-5) for ${partialRow.memberName} or leave all blank.`
       );
       setIsSaving(false);
       return;
@@ -294,7 +294,7 @@ export function BulkTaskGradingView({
         sub.timelinessScore !== null
     );
     if (gradableRows.length === 0) {
-      setSaveError("Enter scores (1-5) for at least one member before saving.");
+      setSaveError("Enter scores (0-5) for at least one member before saving.");
       setIsSaving(false);
       return;
     }
@@ -839,9 +839,9 @@ export function BulkTaskGradingView({
           )}
           <p className="mt-0.5 text-xs text-muted-foreground">
             {!collapsible && `${taskState.title} · ${taskState.committeeName} · `}
-            Max {taskState.maxPoints} pts · Effort ×{gradingWeights.effortWeight}
-            , Quality ×{gradingWeights.qualityWeight}, Timeliness ×
-            {gradingWeights.timelinessWeight}
+            Max {taskState.maxPoints} pts · 0–5 scale (Effort ×
+            {gradingWeights.effortWeight}, Quality ×{gradingWeights.qualityWeight}
+            , Timeliness ×{gradingWeights.timelinessWeight})
             {readOnly ? " · Read-only" : ""}
           </p>
           {task.description?.trim() && (
@@ -997,7 +997,7 @@ export function BulkTaskGradingView({
                   <div className="col-span-2 grid grid-cols-3 gap-2 lg:order-3 lg:col-span-1 lg:gap-1.5">
                     <div>
                       <span className="mb-1 block text-[11px] font-semibold text-muted-foreground lg:hidden">
-                        Effort (1-5)
+                        Effort (0-5)
                       </span>
                       {readOnly ? (
                         <span className="block rounded-md bg-muted/50 py-1.5 text-center font-heading text-sm font-bold tabular-nums text-[#002855]">
@@ -1006,7 +1006,7 @@ export function BulkTaskGradingView({
                       ) : (
                         <Input
                           type="number"
-                          min={1}
+                          min={0}
                           max={5}
                           aria-label={`Effort score for ${sub.memberName}`}
                           value={sub.effortScore ?? ""}
@@ -1019,7 +1019,7 @@ export function BulkTaskGradingView({
                     </div>
                     <div>
                       <span className="mb-1 block text-[11px] font-semibold text-muted-foreground lg:hidden">
-                        Quality (1-5)
+                        Quality (0-5)
                       </span>
                       {readOnly ? (
                         <span className="block rounded-md bg-muted/50 py-1.5 text-center font-heading text-sm font-bold tabular-nums text-[#002855]">
@@ -1028,7 +1028,7 @@ export function BulkTaskGradingView({
                       ) : (
                         <Input
                           type="number"
-                          min={1}
+                          min={0}
                           max={5}
                           aria-label={`Quality score for ${sub.memberName}`}
                           value={sub.qualityScore ?? ""}
@@ -1041,7 +1041,7 @@ export function BulkTaskGradingView({
                     </div>
                     <div>
                       <span className="mb-1 block text-[11px] font-semibold text-muted-foreground lg:hidden">
-                        Timeliness
+                        Timeliness (0-5)
                       </span>
                       {readOnly ? (
                         <span className="block rounded-md bg-muted/50 py-1.5 text-center font-heading text-sm font-bold tabular-nums text-[#002855]">
@@ -1050,7 +1050,7 @@ export function BulkTaskGradingView({
                       ) : (
                         <Input
                           type="number"
-                          min={1}
+                          min={0}
                           max={5}
                           aria-label={`Timeliness score for ${sub.memberName}`}
                           value={sub.timelinessScore ?? ""}

@@ -184,7 +184,7 @@ export async function getAttendeeAssignments(
         maxMark: task.maxPoints,
         instructorNote: submission.notes
           ? submission.notes
-          : submission.qualityScore
+          : submission.qualityScore !== null
           ? `Quality: ${submission.qualityScore}/5`
           : undefined,
       }));

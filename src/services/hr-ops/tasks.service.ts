@@ -727,10 +727,10 @@ export async function gradeTaskSubmissionAsActor(
   actor: TaskActor
 ) {
   const scores = [input.effortScore, input.qualityScore, input.timelinessScore];
-  if (scores.some((s) => !Number.isInteger(s) || s < 1 || s > 5)) {
+  if (scores.some((s) => !Number.isInteger(s) || s < 0 || s > 5)) {
     return {
       ok: false,
-      error: "Effort, quality, and timeliness scores must be integers between 1 and 5.",
+      error: "Effort, quality, and timeliness scores must be integers between 0 and 5.",
     };
   }
 

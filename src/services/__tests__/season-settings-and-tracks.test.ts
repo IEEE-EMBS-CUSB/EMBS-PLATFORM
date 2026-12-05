@@ -75,7 +75,7 @@ describe("Season Settings, Editable Committee Tracks, and Director Track Scoping
           defaultMaxPoints: 100,
         },
       })
-    ).toBe(90);
+    ).toBe(82);
 
     expect(
       deriveActivityTier(250, {

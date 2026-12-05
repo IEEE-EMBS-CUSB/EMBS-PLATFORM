@@ -480,9 +480,9 @@ export const taskSubmissions = pgTable(
       .notNull()
       .references(() => rosterMemberships.id, { onDelete: "cascade" }),
     // Discrete 1-5 HR rubric ratings
-    effortScore: integer("effort_score"), // 1 (small) to 5 (huge)
-    qualityScore: integer("quality_score"), // 1 (poor) to 5 (excellent)
-    timelinessScore: integer("timeliness_score"), // 1 (very late) to 5 (early)
+    effortScore: integer("effort_score"), // 0 (none) to 5 (excellent)
+    qualityScore: integer("quality_score"), // 0 (none) to 5 (excellent)
+    timelinessScore: integer("timeliness_score"), // 0 (missed/very late) to 5 (early)
     totalPoints: integer("total_points"), // Derived or explicitly graded
     submissionText: text("submission_text"),
     submissionUrl: text("submission_url"),

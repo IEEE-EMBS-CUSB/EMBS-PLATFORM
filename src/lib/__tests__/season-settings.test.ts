@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  calculateRubricPoints,
   DEFAULT_SEASON_SETTINGS,
   getAttendanceScoringForMode,
   normalizeSeasonSettings,
@@ -124,5 +125,75 @@ describe("Season Settings — Attendance, Tasks, Assignments, Feedback Caps, and
         },
       }).ok
     ).toBe(false);
+  });
+
+  it("scales 0-5 rubric scores proportionally to any assignment maxPoints", () => {
+    // 20-point assignment with default 10 / 8 / 2 weights (maxWeighted = 100)
+    expect(
+      calculateRubricPoints({
+        effortScore: 0,
+        qualityScore: 0,
+        timelinessScore: 0,
+        maxPoints: 20,
+      })
+    ).toBe(0);
+    expect(
+      calculateRubricPoints({
+        effortScore: 1,
+        qualityScore: 1,
+        timelinessScore: 1,
+        maxPoints: 20,
+      })
+    ).toBe(4);
+    expect(
+      calculateRubricPoints({
+        effortScore: 5,
+        qualityScore: 0,
+        timelinessScore: 0,
+        maxPoints: 20,
+      })
+    ).toBe(10);
+    expect(
+      calculateRubricPoints({
+        effortScore: 5,
+        qualityScore: 5,
+        timelinessScore: 5,
+        maxPoints: 20,
+      })
+    ).toBe(20);
+
+    // 100-point assignment preserves exact percentages
+    expect(
+      calculateRubricPoints({
+        effortScore: 5,
+        qualityScore: 3,
+        timelinessScore: 3,
+        maxPoints: 100,
+      })
+    ).toBe(80);
+    expect(
+      calculateRubricPoints({
+        effortScore: 0,
+        qualityScore: 0,
+        timelinessScore: 0,
+        maxPoints: 100,
+      })
+    ).toBe(0);
+
+    // Custom weights scale proportionally against 5 * sum(weights)
+    expect(
+      calculateRubricPoints({
+        effortScore: 4,
+        qualityScore: 5,
+        timelinessScore: 3,
+        maxPoints: 100,
+        grading: {
+          effortWeight: 12,
+          qualityWeight: 6,
+          timelinessWeight: 4,
+          defaultMaxPoints: 100,
+        },
+      })
+    ).toBe(82);
   });
 });

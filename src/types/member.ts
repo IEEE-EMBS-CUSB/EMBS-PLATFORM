@@ -110,7 +110,7 @@ export interface MemberTask {
   status: MemberTaskStatus;
   /** 1 (small) to 5 (huge), null while ungraded. */
   effort: number | null;
-  /** 1 to 5 quality rating once completed. */
+  /** 0 to 5 quality rating once completed. */
   quality: number | null;
   onTime: boolean | null;
   /** Backend-provided task points. */

@@ -392,11 +392,18 @@ export function calculateRubricPoints(params: {
   grading?: SeasonGradingSettings;
 }): number {
   const weights = params.grading ?? DEFAULT_SEASON_SETTINGS.grading;
+  const maxWeighted =
+    5 *
+    (weights.effortWeight + weights.qualityWeight + weights.timelinessWeight);
+  if (maxWeighted <= 0 || params.maxPoints <= 0) {
+    return 0;
+  }
   const raw =
     params.effortScore * weights.effortWeight +
     params.qualityScore * weights.qualityWeight +
     params.timelinessScore * weights.timelinessWeight;
-  return Math.min(params.maxPoints, Math.max(0, Math.round(raw)));
+  const scaled = (raw / maxWeighted) * params.maxPoints;
+  return Math.min(params.maxPoints, Math.max(0, Math.round(scaled)));
 }
 
 export function deriveActivityTier(

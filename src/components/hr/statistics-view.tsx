@@ -1207,7 +1207,7 @@ export function StatisticsView({ dataset }: StatisticsViewProps) {
                   </div>
                 </div>
 
-                {/* Visual Rubric Meters (1-5) */}
+                {/* Visual Rubric Meters (0-5) */}
                 <div className="space-y-2 border-t border-border pt-3">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-semibold text-[#002855]">
