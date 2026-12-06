@@ -59,6 +59,16 @@ export function AttendeeAssignmentTable({
                 Due {formatDisplayDate(assignment.dueDate)}
               </span>
             </div>
+            {assignment.description?.trim() && (
+              <div className="pt-0.5 text-xs">
+                <p className="text-[11px] font-semibold text-[#002855]">
+                  Details &amp; guidelines
+                </p>
+                <p className="mt-0.5 whitespace-pre-wrap break-words leading-relaxed text-muted-foreground">
+                  {assignment.description}
+                </p>
+              </div>
+            )}
             {assignment.instructorNote && (
               <p className="pt-1 text-xs leading-relaxed text-[#002855]/85">
                 {assignment.instructorNote}
@@ -100,6 +110,16 @@ export function AttendeeAssignmentTable({
                       ? ` · Submitted ${formatDisplayDate(assignment.submittedAt)}`
                       : ""}
                   </p>
+                  {assignment.description?.trim() && (
+                    <div className="mt-1.5 max-w-xl text-xs">
+                      <p className="text-[11px] font-semibold text-[#002855]">
+                        Details &amp; guidelines
+                      </p>
+                      <p className="mt-0.5 whitespace-pre-wrap break-words leading-relaxed text-muted-foreground">
+                        {assignment.description}
+                      </p>
+                    </div>
+                  )}
                   {assignment.instructorNote && (
                     <p className="mt-1.5 max-w-xl text-xs leading-relaxed text-[#002855]/85">
                       {assignment.instructorNote}

@@ -167,6 +167,18 @@ export function MemberDeliverablesView({
                       )}
                   </div>
 
+                  {item.description?.trim() &&
+                    (isTask || item.status !== "completed") && (
+                      <div className="pt-0.5 text-xs">
+                        <p className="text-[11px] font-semibold text-[#002855]">
+                          Details &amp; guidelines
+                        </p>
+                        <p className="mt-0.5 whitespace-pre-wrap break-words leading-relaxed text-muted-foreground">
+                          {item.description}
+                        </p>
+                      </div>
+                    )}
+
                   {item.submissionText && (
                     <div className="rounded-md border border-border/70 bg-[#f8f9fb] px-3 py-2 text-xs">
                       <p className="text-[11px] font-semibold text-[#002855]">
@@ -299,6 +311,11 @@ export function MemberDeliverablesView({
                             )}
                           </div>
                         )}
+                        {isTask && item.description?.trim() && (
+                          <p className="mt-1 max-w-xl whitespace-pre-wrap break-words text-xs leading-relaxed text-muted-foreground">
+                            {item.description}
+                          </p>
+                        )}
                         {item.submissionText && (
                           <div className="mt-2 rounded-md border border-border/70 bg-[#f8f9fb] px-2.5 py-2 text-xs">
                             <p className="text-[11px] font-semibold text-[#002855]">
@@ -397,6 +414,16 @@ export function MemberDeliverablesView({
               <p className="text-sm font-semibold text-foreground">
                 {item.title}
               </p>
+              {item.description?.trim() && (
+                <div className="mt-2">
+                  <p className="text-[11px] font-semibold text-[#002855]">
+                    Details &amp; guidelines
+                  </p>
+                  <p className="mt-0.5 whitespace-pre-wrap break-words text-xs leading-relaxed text-muted-foreground">
+                    {item.description}
+                  </p>
+                </div>
+              )}
               <TaskSubmitForm
                 taskId={item.id}
                 requireUrl

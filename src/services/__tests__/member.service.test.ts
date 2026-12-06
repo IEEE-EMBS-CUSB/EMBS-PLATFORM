@@ -48,6 +48,13 @@ describe("member.service (Database-Backed & Privacy Guarded)", () => {
     const tasks = await getMemberTasks(salmaId);
     expect(tasks.length).toBeGreaterThan(0);
     expect(tasks[0]?.effort).toBeGreaterThanOrEqual(1);
+    expect("description" in (tasks[0] ?? {})).toBe(true);
+    const [dbTask] = await db
+      .select({ description: schema.tasks.description })
+      .from(schema.tasks)
+      .where(eq(schema.tasks.id, tasks[0]!.id))
+      .limit(1);
+    expect(tasks[0]?.description).toBe(dbTask?.description ?? null);
 
     const scores = await getMemberMonthlyScores(salmaId);
     expect(scores.map((s) => s.month)).toEqual(["2026-10"]);

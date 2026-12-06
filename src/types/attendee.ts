@@ -31,6 +31,7 @@ export interface AttendeeSessionRecord {
 export interface AttendeeAssignment {
   id: string;
   title: string;
+  description?: string | null;
   sessionTitle: string;
   dueDate: string;
   submittedAt?: string;

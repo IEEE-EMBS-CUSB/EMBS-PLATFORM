@@ -178,4 +178,41 @@ describe("MemberDeliverablesView", () => {
     expect(noteFields[0].tagName).toBe("TEXTAREA");
     expect(screen.getAllByText(/Verified DRC rules/i).length).toBeGreaterThan(0);
   });
+
+  it("displays assignment details/guidelines with a subtitle in the submission view while keeping desktop assignment table rows compact", () => {
+    const guidelines =
+      "Step 1: Preprocess ECG with a 0.5-40 Hz bandpass filter.\n\nStep 2: Push notebook and plots to GitHub.";
+    const { container } = render(
+      <MemberDeliverablesView
+        {...baseProps}
+        items={[
+          makeItem({
+            id: "asg-guidelines",
+            title: "ECG Filter Lab",
+            description: guidelines,
+            workType: "assignment",
+            status: "not_started",
+          }),
+          makeItem({
+            id: "asg-no-desc",
+            title: "Quick Check",
+            description: null,
+            workType: "assignment",
+            status: "not_started",
+          }),
+        ]}
+      />
+    );
+
+    // Desktop summary table stays compact (does not duplicate assignment guidelines inside table rows)
+    const desktopTable = container.querySelector("table");
+    expect(desktopTable?.textContent).not.toContain("Preprocess ECG");
+
+    // Details & guidelines subtitle and full text appear in the submit view (and mobile card)
+    expect(screen.getAllByText(/details & guidelines/i).length).toBeGreaterThan(0);
+    const matches = screen.getAllByText(/Preprocess ECG with a 0\.5-40 Hz/i);
+    expect(matches.length).toBeGreaterThan(0);
+    expect(matches[0].textContent).toContain("Push notebook and plots to GitHub.");
+    expect(matches[0].className).not.toContain("truncate");
+  });
 });

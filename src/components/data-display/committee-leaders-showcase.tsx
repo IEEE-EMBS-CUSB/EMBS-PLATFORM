@@ -74,9 +74,21 @@ export function CommitteeLeadersShowcase({
         embedded ? "w-full" : "mx-auto max-w-6xl px-4 py-12 sm:px-6"
       )}
     >
-      <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h2 className="font-heading text-xl font-bold text-[#002855] sm:text-2xl">
+      <div
+        className={cn(
+          "mb-6 flex flex-col gap-3",
+          embedded
+            ? "xl:flex-row xl:items-end xl:justify-between"
+            : "lg:flex-row lg:items-end lg:justify-between"
+        )}
+      >
+        <div className="min-w-0">
+          <h2
+            className={cn(
+              "font-heading text-xl font-bold text-[#002855]",
+              !embedded && "sm:text-2xl"
+            )}
+          >
             {monthLabel} Committee Leaders
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -84,11 +96,11 @@ export function CommitteeLeadersShowcase({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-end">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 sm:justify-end">
           <div
             role="group"
             aria-label="Filter committees by track"
-            className="inline-flex flex-wrap gap-1 rounded-lg border border-border bg-white p-1"
+            className="inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-lg border border-border bg-white p-1 sm:flex-nowrap"
           >
             {filterOptions.map((option) => {
               const isActive = trackFilter === option.id;
@@ -99,7 +111,7 @@ export function CommitteeLeadersShowcase({
                   aria-pressed={isActive}
                   onClick={() => setTrackFilter(option.id)}
                   className={cn(
-                    "inline-flex min-h-10 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00629b] sm:px-3",
+                    "inline-flex min-h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00629b]",
                     isActive
                       ? "bg-[#002855] text-white"
                       : "text-foreground/80 hover:bg-[#f5edf7]/70 hover:text-[#002855]"
@@ -108,7 +120,7 @@ export function CommitteeLeadersShowcase({
                   <span>{option.label}</span>
                   <span
                     className={cn(
-                      "rounded-full px-1.5 py-0.5 text-[11px] tabular-nums",
+                      "rounded-full px-1.5 py-0.5 text-[11px] leading-none tabular-nums",
                       isActive
                         ? "bg-white/18 text-white"
                         : "bg-muted text-muted-foreground"

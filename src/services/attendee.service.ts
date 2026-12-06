@@ -170,6 +170,7 @@ export async function getAttendeeAssignments(
       return tasks.map(({ submission, task, committee }) => ({
         id: task.id,
         title: task.title,
+        description: task.description ?? null,
         sessionTitle: committee?.name ?? "Workshop Track Deliverable",
         dueDate: task.dueAt ? task.dueAt.toISOString().slice(0, 10) : "",
         submittedAt: submission.submittedAt

@@ -98,6 +98,7 @@ export interface MemberTask {
   submissionId?: string;
   month: MonthKey;
   title: string;
+  description?: string | null;
   workType?: "assignment" | "task";
   completionMode?: "self_report" | "hr_only";
   assignedDate: string;

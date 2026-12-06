@@ -807,6 +807,7 @@ export async function getMemberTasks(memberId: string): Promise<MemberTask[]> {
           ? task.dueAt.toISOString().slice(0, 7)
           : new Date().toISOString().slice(0, 7)) as MonthKey,
         title: task.title,
+        description: task.description ?? null,
         workType: task.workType === "task" ? ("task" as const) : ("assignment" as const),
         completionMode:
           task.completionMode === "hr_only"
