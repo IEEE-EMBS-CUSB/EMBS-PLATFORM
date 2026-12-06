@@ -11,7 +11,15 @@ import type {
 
 const MONTH_KEY_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 
+// TODO: Restrict Access-Control-Allow-Origin from "*" to the dedicated public site origin(s) once deployed.
+export const PUBLIC_API_CORS_HEADERS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type",
+} as const;
+
 export const PUBLIC_API_HEADERS = {
+  ...PUBLIC_API_CORS_HEADERS,
   "Cache-Control": "public, max-age=60, s-maxage=60, stale-while-revalidate=300",
 } as const;
 

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   isValidMonthKey,
+  PUBLIC_API_CORS_HEADERS,
   PUBLIC_API_HEADERS,
   toPublicCommittee,
   toPublicLeaderboardEntry,
@@ -17,6 +18,13 @@ interface CommitteeStandingsRouteContext {
   params: Promise<{ slug: string }>;
 }
 
+export function OPTIONS() {
+  return new NextResponse(null, {
+    status: 204,
+    headers: PUBLIC_API_CORS_HEADERS,
+  });
+}
+
 export async function GET(
   request: NextRequest,
   { params }: CommitteeStandingsRouteContext
@@ -25,7 +33,7 @@ export async function GET(
   if (!slug || slug.length > 100) {
     return NextResponse.json(
       { error: "Published committee leaderboard not found." },
-      { status: 404 }
+      { status: 404, headers: PUBLIC_API_CORS_HEADERS }
     );
   }
 
@@ -36,7 +44,7 @@ export async function GET(
     if (!isValidMonthKey(monthParam)) {
       return NextResponse.json(
         { error: "Invalid month format. Expected YYYY-MM." },
-        { status: 400 }
+        { status: 400, headers: PUBLIC_API_CORS_HEADERS }
       );
     }
     requestedMonth = monthParam;
@@ -51,7 +59,7 @@ export async function GET(
   if (!leaderboard) {
     return NextResponse.json(
       { error: "Published committee leaderboard not found." },
-      { status: 404 }
+      { status: 404, headers: PUBLIC_API_CORS_HEADERS }
     );
   }
 

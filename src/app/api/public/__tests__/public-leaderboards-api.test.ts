@@ -7,9 +7,18 @@ import {
   toPublicLeaderSpotlight,
   toPublicHistoryItem,
 } from "@/lib/public-leaderboard-api";
-import { GET as getLeaderboards } from "@/app/api/public/leaderboards/route";
-import { GET as getCommitteeStandings } from "@/app/api/public/leaderboards/committees/[slug]/route";
-import { GET as getHistory } from "@/app/api/public/leaderboards/history/route";
+import {
+  GET as getLeaderboards,
+  OPTIONS as optionsLeaderboards,
+} from "@/app/api/public/leaderboards/route";
+import {
+  GET as getCommitteeStandings,
+  OPTIONS as optionsCommitteeStandings,
+} from "@/app/api/public/leaderboards/committees/[slug]/route";
+import {
+  GET as getHistory,
+  OPTIONS as optionsHistory,
+} from "@/app/api/public/leaderboards/history/route";
 
 const FORBIDDEN_INTERNAL_KEYS = new Set([
   "id",
@@ -382,5 +391,46 @@ describe("GET /api/public/leaderboards/history", () => {
       ]);
     }
     assertStrictlyScrubbed(body);
+  });
+});
+
+describe("CORS headers and OPTIONS preflight on /api/public/*", () => {
+  it("includes wildcard CORS headers on 200, 400, and 404 responses without credentials", async () => {
+    const okRes = await getLeaderboards(
+      new NextRequest("http://localhost:3000/api/public/leaderboards")
+    );
+    const badReqRes = await getLeaderboards(
+      new NextRequest("http://localhost:3000/api/public/leaderboards?month=bad")
+    );
+    const notFoundRes = await getCommitteeStandings(
+      new NextRequest(
+        "http://localhost:3000/api/public/leaderboards/committees/does-not-exist"
+      ),
+      { params: Promise.resolve({ slug: "does-not-exist" }) }
+    );
+    const historyRes = await getHistory();
+
+    for (const res of [okRes, badReqRes, notFoundRes, historyRes]) {
+      expect(res.headers.get("access-control-allow-origin")).toBe("*");
+      expect(res.headers.get("access-control-allow-methods")).toBe(
+        "GET, OPTIONS"
+      );
+      expect(res.headers.get("access-control-allow-credentials")).toBeNull();
+    }
+  });
+
+  it("responds 204 with CORS headers to OPTIONS preflight on all public routes", () => {
+    for (const res of [
+      optionsLeaderboards(),
+      optionsCommitteeStandings(),
+      optionsHistory(),
+    ]) {
+      expect(res.status).toBe(204);
+      expect(res.headers.get("access-control-allow-origin")).toBe("*");
+      expect(res.headers.get("access-control-allow-methods")).toBe(
+        "GET, OPTIONS"
+      );
+      expect(res.headers.get("access-control-allow-credentials")).toBeNull();
+    }
   });
 });

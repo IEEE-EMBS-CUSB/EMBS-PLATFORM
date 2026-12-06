@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   isValidMonthKey,
+  PUBLIC_API_CORS_HEADERS,
   PUBLIC_API_HEADERS,
   toPublicCommittee,
   toPublicLeaderSpotlight,
@@ -14,6 +15,13 @@ import {
 } from "@/services/leaderboard.service";
 import type { MonthKey } from "@/types";
 
+export function OPTIONS() {
+  return new NextResponse(null, {
+    status: 204,
+    headers: PUBLIC_API_CORS_HEADERS,
+  });
+}
+
 export async function GET(request: NextRequest) {
   const monthParam = request.nextUrl.searchParams.get("month");
   let requestedMonth: MonthKey | undefined;
@@ -22,7 +30,7 @@ export async function GET(request: NextRequest) {
     if (!isValidMonthKey(monthParam)) {
       return NextResponse.json(
         { error: "Invalid month format. Expected YYYY-MM." },
-        { status: 400 }
+        { status: 400, headers: PUBLIC_API_CORS_HEADERS }
       );
     }
     requestedMonth = monthParam;
