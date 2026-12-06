@@ -92,10 +92,15 @@ export function extractCommitteeEntriesFromSnapshot(
 
 async function resolvePublicSeason(): Promise<{
   id: string;
+  name: string;
   publicTopN: number;
 } | null> {
   const [activeSeason] = await db
-    .select({ id: schema.seasons.id, settingsJson: schema.seasons.settingsJson })
+    .select({
+      id: schema.seasons.id,
+      name: schema.seasons.name,
+      settingsJson: schema.seasons.settingsJson,
+    })
     .from(schema.seasons)
     .where(eq(schema.seasons.status, "active"))
     .limit(1);
@@ -103,6 +108,7 @@ async function resolvePublicSeason(): Promise<{
   if (activeSeason) {
     return {
       id: activeSeason.id,
+      name: activeSeason.name,
       publicTopN: normalizeSeasonSettings(activeSeason.settingsJson).leaderboard
         .publicTopN,
     };
@@ -110,7 +116,11 @@ async function resolvePublicSeason(): Promise<{
 
   // Fallback only to most recent archived season if no season is active
   const [archivedSeason] = await db
-    .select({ id: schema.seasons.id, settingsJson: schema.seasons.settingsJson })
+    .select({
+      id: schema.seasons.id,
+      name: schema.seasons.name,
+      settingsJson: schema.seasons.settingsJson,
+    })
     .from(schema.seasons)
     .where(eq(schema.seasons.status, "archived"))
     .orderBy(desc(schema.seasons.startDate))
@@ -119,6 +129,7 @@ async function resolvePublicSeason(): Promise<{
   if (!archivedSeason) return null;
   return {
     id: archivedSeason.id,
+    name: archivedSeason.name,
     publicTopN: normalizeSeasonSettings(archivedSeason.settingsJson).leaderboard
       .publicTopN,
   };
@@ -127,6 +138,15 @@ async function resolvePublicSeason(): Promise<{
 async function resolvePublicSeasonId(): Promise<string | null> {
   const s = await resolvePublicSeason();
   return s?.id ?? null;
+}
+
+export async function getPublicSeasonLabel(): Promise<string | null> {
+  try {
+    const season = await resolvePublicSeason();
+    return season?.name ?? null;
+  } catch {
+    return null;
+  }
 }
 
 export async function getCommittees(): Promise<Committee[]> {
