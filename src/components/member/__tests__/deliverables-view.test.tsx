@@ -215,4 +215,38 @@ describe("MemberDeliverablesView", () => {
     expect(matches[0].textContent).toContain("Push notebook and plots to GitHub.");
     expect(matches[0].className).not.toContain("truncate");
   });
+
+  it("displays Timeliness score alongside Effort and Quality and emits unique TaskSubmitForm IDs", () => {
+    const { container } = render(
+      <MemberDeliverablesView
+        {...baseProps}
+        items={[
+          makeItem({
+            id: "asg-timely",
+            title: "Lab Report",
+            workType: "assignment",
+            status: "completed",
+            effort: 5,
+            quality: 4,
+            timeliness: 2,
+            onTime: true,
+            taskPoints: 18,
+          }),
+          makeItem({
+            id: "asg-unique-ids",
+            title: "Submit Unique IDs",
+            workType: "assignment",
+            status: "not_started",
+          }),
+        ]}
+      />
+    );
+
+    expect(screen.getAllByText(/Timeliness 2\/5/i).length).toBeGreaterThan(0);
+    // Mobile + Desktop forms should have unique input IDs in the DOM
+    const inputsWithSubUrl = container.querySelectorAll('input[id$="sub-url-asg-unique-ids"]');
+    const ids = Array.from(inputsWithSubUrl).map((el) => el.id);
+    expect(ids.length).toBe(2);
+    expect(new Set(ids).size).toBe(2);
+  });
 });

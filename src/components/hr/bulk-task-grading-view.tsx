@@ -51,6 +51,7 @@ export interface SubmissionGradingItem {
   submittedAt?: string | null;
   gradedAt?: string | null;
   completed?: boolean;
+  canGrade?: boolean;
 }
 
 interface BulkTaskGradingViewProps {
@@ -60,6 +61,7 @@ interface BulkTaskGradingViewProps {
   collapsible?: boolean;
   defaultExpanded?: boolean;
   readOnly?: boolean;
+  canManageTask?: boolean;
   onGrade?: (input: {
     submissionId: string;
     effortScore: number;
@@ -111,6 +113,7 @@ export function BulkTaskGradingView({
   collapsible = false,
   defaultExpanded = true,
   readOnly = false,
+  canManageTask,
   onGrade,
   onToggleTask,
   onUpdateTask,
@@ -138,6 +141,7 @@ export function BulkTaskGradingView({
     useState(initialSubmissions);
   const [isExpanded, setIsExpanded] = useState(defaultExpanded);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const [dirtyIds, setDirtyIds] = useState<Set<string>>(() => new Set());
   const [savedNotification, setSavedNotification] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
@@ -146,11 +150,13 @@ export function BulkTaskGradingView({
   if (initialSubmissions !== prevInitialSubmissions) {
     setPrevInitialSubmissions(initialSubmissions);
     setSubmissions(initialSubmissions);
+    setDirtyIds(new Set());
     setHasUnsavedChanges(false);
   }
 
-  const isCheckableTask = task.workType === "task";
-  const isHrOnlyTask = task.completionMode === "hr_only";
+  const effectiveCanManageTask = canManageTask ?? !readOnly;
+  const isCheckableTask = taskState.workType === "task";
+  const isHrOnlyTask = taskState.completionMode === "hr_only";
   const completedCount = submissions.filter((sub) =>
     Boolean(sub.completed ?? (sub.totalPoints !== null && sub.totalPoints > 0))
   ).length;
@@ -159,10 +165,20 @@ export function BulkTaskGradingView({
   const pendingGradingCount = isCheckableTask
     ? 0
     : submissions.filter(
-        (sub) => isSubmissionSubmitted(sub) && sub.totalPoints === null
+        (sub) =>
+          sub.canGrade !== false &&
+          isSubmissionSubmitted(sub) &&
+          sub.totalPoints === null
       ).length;
   const pendingVerifyCount =
-    isCheckableTask && isHrOnlyTask ? submissions.length - completedCount : 0;
+    isCheckableTask && isHrOnlyTask
+      ? submissions.filter((sub) => {
+          const isDone = Boolean(
+            sub.completed ?? (sub.totalPoints !== null && sub.totalPoints > 0)
+          );
+          return sub.canGrade !== false && !isDone;
+        }).length
+      : 0;
   const attentionCount = readOnly
     ? 0
     : isCheckableTask
@@ -201,6 +217,14 @@ export function BulkTaskGradingView({
       copy[idx] = item;
       return copy;
     });
+    const rowKey = submissions[idx]?.submissionId ?? submissions[idx]?.membershipId;
+    if (rowKey) {
+      setDirtyIds((prev) => {
+        const next = new Set(prev);
+        next.add(rowKey);
+        return next;
+      });
+    }
     setHasUnsavedChanges(true);
     setSavedNotification(false);
     setSaveError(null);
@@ -212,6 +236,14 @@ export function BulkTaskGradingView({
       copy[idx] = { ...copy[idx], notes: value };
       return copy;
     });
+    const rowKey = submissions[idx]?.submissionId ?? submissions[idx]?.membershipId;
+    if (rowKey) {
+      setDirtyIds((prev) => {
+        const next = new Set(prev);
+        next.add(rowKey);
+        return next;
+      });
+    }
     setHasUnsavedChanges(true);
     setSavedNotification(false);
   };
@@ -275,6 +307,7 @@ export function BulkTaskGradingView({
     setSavedNotification(false);
 
     const partialRow = submissions.find((sub) => {
+      if (readOnly || sub.canGrade === false) return false;
       const filledCount = [
         sub.effortScore,
         sub.qualityScore,
@@ -290,15 +323,20 @@ export function BulkTaskGradingView({
       return;
     }
 
-    const gradableRows = submissions.filter(
-      (sub) =>
+    const gradableRows = submissions.filter((sub) => {
+      const rowKey = sub.submissionId ?? sub.membershipId;
+      return (
         Boolean(sub.submissionId) &&
+        !readOnly &&
+        sub.canGrade !== false &&
+        dirtyIds.has(rowKey) &&
         sub.effortScore !== null &&
         sub.qualityScore !== null &&
         sub.timelinessScore !== null
-    );
+      );
+    });
     if (gradableRows.length === 0) {
-      setSaveError("Enter scores (0-5) for at least one member before saving.");
+      setSaveError("Modify or enter scores (0-5) for at least one member before saving.");
       setIsSaving(false);
       return;
     }
@@ -329,6 +367,14 @@ export function BulkTaskGradingView({
             : row
         )
       );
+      setDirtyIds((prev) => {
+        const next = new Set(prev);
+        for (const r of gradableRows) {
+          const key = r.submissionId ?? r.membershipId;
+          next.delete(key);
+        }
+        return next;
+      });
       setHasUnsavedChanges(false);
       setSavedNotification(true);
       setTimeout(() => setSavedNotification(false), 3000);
@@ -349,8 +395,8 @@ export function BulkTaskGradingView({
       setEditError("Title is required.");
       return;
     }
-    if (Number.isNaN(pts) || pts < 1 || pts > 500) {
-      setEditError("Max points must be between 1 and 500.");
+    if (Number.isNaN(pts) || pts < 1 || pts > 1000) {
+      setEditError("Max points must be between 1 and 1000.");
       return;
     }
     setEditSaving(true);
@@ -539,7 +585,7 @@ export function BulkTaskGradingView({
 
         {isExpanded && (
           <div className="border-t border-border/80 bg-[#fcfcfd] p-4 sm:p-5">
-            {!readOnly && (onUpdateTask || onDeleteTask) && (
+            {effectiveCanManageTask && (onUpdateTask || onDeleteTask) && (
               <div className="mb-3 flex flex-wrap items-center justify-end gap-2">
                 {onUpdateTask && (
                   <Button
@@ -659,7 +705,7 @@ export function BulkTaskGradingView({
                       id={`edit-task-pts-${taskState.id}`}
                       type="number"
                       min={1}
-                      max={500}
+                      max={1000}
                       required
                       value={editMaxPoints}
                       onChange={(e) => setEditMaxPoints(e.target.value)}
@@ -742,12 +788,17 @@ export function BulkTaskGradingView({
               </div>
             )}
             <p className="mt-0.5 text-xs text-muted-foreground">
-              {task.title} · {task.committeeName} ({task.maxPoints} pts on
+              {taskState.title} · {taskState.committeeName} ({taskState.maxPoints} pts on
               completion).{" "}
               {isHrOnlyTask
                 ? "HR-only verification: only HR or the assigner can mark this task completed."
                 : "Members can self-check on their portal, or HR can toggle below."}
             </p>
+            {taskState.description?.trim() && (
+              <p className="mt-1.5 whitespace-pre-wrap break-words rounded-md border border-border/70 bg-white px-3 py-2 text-xs leading-relaxed text-foreground">
+                {taskState.description}
+              </p>
+            )}
           </div>
           {saveError && (
             <span role="alert" className="text-xs font-semibold text-[#ba0c2f]">
@@ -765,6 +816,7 @@ export function BulkTaskGradingView({
             </div>
             <div className="divide-y divide-border/70">
               {submissions.map((sub, idx) => {
+                const rowReadOnly = readOnly || sub.canGrade === false;
                 const isDone = Boolean(
                   sub.completed ?? (sub.totalPoints !== null && sub.totalPoints > 0)
                 );
@@ -775,7 +827,7 @@ export function BulkTaskGradingView({
                     className="flex flex-wrap items-center justify-between gap-2.5 px-4 py-3 sm:grid sm:grid-cols-[minmax(0,1fr)_112px_96px] sm:gap-3"
                   >
                     <div className="flex min-w-0 items-start gap-2.5">
-                      {!readOnly && (
+                      {!rowReadOnly && (
                         <input
                           type="checkbox"
                           checked={isDone}
@@ -849,9 +901,9 @@ export function BulkTaskGradingView({
             , Timeliness ×{gradingWeights.timelinessWeight})
             {readOnly ? " · Read-only" : ""}
           </p>
-          {task.description?.trim() && (
+          {taskState.description?.trim() && (
             <p className="mt-1.5 whitespace-pre-wrap break-words rounded-md border border-border/70 bg-white px-3 py-2 text-xs leading-relaxed text-foreground">
-              {task.description}
+              {taskState.description}
             </p>
           )}
         </div>
@@ -905,6 +957,7 @@ export function BulkTaskGradingView({
 
           <div className="divide-y divide-border/80">
             {submissions.map((sub, idx) => {
+              const rowReadOnly = readOnly || sub.canGrade === false;
               const safeUrl = isSafeHttpUrl(sub.submissionUrl)
                 ? sub.submissionUrl
                 : null;
@@ -1004,7 +1057,7 @@ export function BulkTaskGradingView({
                       <span className="mb-1 block text-[11px] font-semibold text-muted-foreground lg:hidden">
                         Effort (0-5)
                       </span>
-                      {readOnly ? (
+                      {rowReadOnly ? (
                         <span className="block rounded-md bg-muted/50 py-1.5 text-center font-heading text-sm font-bold tabular-nums text-[#002855]">
                           {sub.effortScore ?? "—"}
                         </span>
@@ -1026,7 +1079,7 @@ export function BulkTaskGradingView({
                       <span className="mb-1 block text-[11px] font-semibold text-muted-foreground lg:hidden">
                         Quality (0-5)
                       </span>
-                      {readOnly ? (
+                      {rowReadOnly ? (
                         <span className="block rounded-md bg-muted/50 py-1.5 text-center font-heading text-sm font-bold tabular-nums text-[#002855]">
                           {sub.qualityScore ?? "—"}
                         </span>
@@ -1048,7 +1101,7 @@ export function BulkTaskGradingView({
                       <span className="mb-1 block text-[11px] font-semibold text-muted-foreground lg:hidden">
                         Timeliness (0-5)
                       </span>
-                      {readOnly ? (
+                      {rowReadOnly ? (
                         <span className="block rounded-md bg-muted/50 py-1.5 text-center font-heading text-sm font-bold tabular-nums text-[#002855]">
                           {sub.timelinessScore ?? "—"}
                         </span>
@@ -1077,7 +1130,7 @@ export function BulkTaskGradingView({
                     <span className="mb-1 block text-[11px] font-semibold text-muted-foreground lg:hidden">
                       Feedback notes
                     </span>
-                    {readOnly ? (
+                    {rowReadOnly ? (
                       <p className="whitespace-pre-wrap break-words text-xs leading-relaxed text-foreground">
                         {sub.notes?.trim() ? sub.notes : "—"}
                       </p>

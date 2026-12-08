@@ -143,6 +143,10 @@ export function MemberDeliverablesView({
                           {item.quality !== null && (
                             <span>Quality {item.quality}/5</span>
                           )}
+                          {item.timeliness !== null &&
+                            item.timeliness !== undefined && (
+                              <span>Timeliness {item.timeliness}/5</span>
+                            )}
                         </>
                       ) : (
                         <span>Pending grade</span>
@@ -226,6 +230,7 @@ export function MemberDeliverablesView({
                     item.status !== "completed" && (
                       <TaskSubmitForm
                         taskId={item.id}
+                        idPrefix="mobile"
                         requireUrl
                         initialUrl={item.submissionUrl}
                         initialText={item.submissionText}
@@ -370,6 +375,10 @@ export function MemberDeliverablesView({
                             {item.quality !== null
                               ? ` · Quality ${item.quality}/5`
                               : ""}
+                            {item.timeliness !== null &&
+                            item.timeliness !== undefined
+                              ? ` · Timeliness ${item.timeliness}/5`
+                              : ""}
                           </>
                         ) : (
                           <span>Pending grade</span>
@@ -426,6 +435,7 @@ export function MemberDeliverablesView({
               )}
               <TaskSubmitForm
                 taskId={item.id}
+                idPrefix="desktop"
                 requireUrl
                 initialUrl={item.submissionUrl}
                 initialText={item.submissionText}

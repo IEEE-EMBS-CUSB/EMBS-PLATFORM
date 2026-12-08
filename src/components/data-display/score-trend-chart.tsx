@@ -62,7 +62,7 @@ export function ScoreTrendChart({ records }: ScoreTrendChartProps) {
               tickLine={false}
             />
             <YAxis
-              domain={[0, "dataMax + 10"]}
+              domain={[(dataMin: number) => Math.min(0, dataMin - 10), "dataMax + 10"]}
               tick={{ fontSize: 12, fill: "#4c5a6d" }}
               axisLine={false}
               tickLine={false}

@@ -94,10 +94,16 @@ async function MemberDashboardContent() {
         </div>
 
         <Link
-          href={`/leaderboards/committees/${profile.committee.slug}`}
+          href={
+            profile.committee.slug === "leadership"
+              ? "/leaderboards"
+              : `/leaderboards/committees/${profile.committee.slug}`
+          }
           className="inline-flex items-center gap-1 text-sm font-semibold text-[#00629b] hover:text-[#002855] hover:underline"
         >
-          Committee leaderboard
+          {profile.committee.slug === "leadership"
+            ? "Chapter leaderboards"
+            : "Committee leaderboard"}
           <ArrowRight className="h-4 w-4" aria-hidden="true" />
         </Link>
       </div>
@@ -165,7 +171,7 @@ async function MemberDashboardContent() {
             <p className="mt-1.5 font-heading text-2xl font-bold text-[#007377] tabular-nums">
               {dashboard.bonusesPoints > 0
                 ? `+${dashboard.bonusesPoints}`
-                : "0"}
+                : String(dashboard.bonusesPoints)}
             </p>
           </div>
         </div>

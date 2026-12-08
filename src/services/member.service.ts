@@ -99,6 +99,7 @@ export function computePersonMonthlyScores(input: {
   publishedMonths: ReadonlySet<string>;
   activeCommitteeMembershipIds: ReadonlySet<string>;
   activeCommitteePersonIds?: ReadonlySet<string>;
+  activeSeasonRankedPersonIds?: ReadonlySet<string>;
 }): MonthlyScoreRecord[] {
   const {
     personId,
@@ -108,6 +109,7 @@ export function computePersonMonthlyScores(input: {
     publishedMonths,
     activeCommitteeMembershipIds,
     activeCommitteePersonIds,
+    activeSeasonRankedPersonIds,
   } = input;
 
   const isRankedParticipant =
@@ -137,6 +139,9 @@ export function computePersonMonthlyScores(input: {
     if (isRankedParticipant) {
       // Overall rank: sum points once per board-eligible person across the season
       const overallPointsByPerson = new Map<string, number>();
+      for (const pid of activeSeasonRankedPersonIds ?? []) {
+        overallPointsByPerson.set(pid, 0);
+      }
       for (const e of rankEligibleLedger) {
         if (e.month !== month) continue;
         overallPointsByPerson.set(
@@ -204,7 +209,6 @@ export function computePersonMonthlyScores(input: {
         points: monthEntries
           .filter((l) => l.sourceType === "attendance")
           .reduce((s, i) => s + i.points, 0),
-        maxPoints: 20,
       },
       {
         key: "tasks",
@@ -214,7 +218,6 @@ export function computePersonMonthlyScores(input: {
             (l) => l.sourceType === "task" || l.sourceType === "assignment"
           )
           .reduce((s, i) => s + i.points, 0),
-        maxPoints: 40,
       },
       {
         key: "bonuses",
@@ -224,7 +227,6 @@ export function computePersonMonthlyScores(input: {
             (l) => l.sourceType === "manual_override" || l.sourceType === "event"
           )
           .reduce((s, i) => s + i.points, 0),
-        maxPoints: 10,
       },
     ];
 
@@ -508,51 +510,75 @@ export async function getMemberMonthlyScores(
     const scope = await resolvePersonSeasonScope(memberId);
     if (!scope) return [];
 
-    const [allSeasonLedger, publishedSnapshots, committeeMembers] =
-      await Promise.all([
-        db
-          .select({
-            membershipId: schema.scoreLedger.membershipId,
-            personId: schema.rosterMemberships.personId,
-            membershipRole: schema.rosterMemberships.role,
-            month: schema.scoreLedger.month,
-            sourceType: schema.scoreLedger.sourceType,
-            postingScope: schema.scoreLedger.postingScope,
-            committeeId: schema.scoreLedger.committeeId,
-            points: schema.scoreLedger.points,
-          })
-          .from(schema.scoreLedger)
-          .innerJoin(
-            schema.rosterMemberships,
-            eq(schema.scoreLedger.membershipId, schema.rosterMemberships.id)
+    const [
+      allSeasonLedger,
+      publishedSnapshots,
+      committeeMembers,
+      seasonRankedMembers,
+    ] = await Promise.all([
+      db
+        .select({
+          membershipId: schema.scoreLedger.membershipId,
+          personId: schema.rosterMemberships.personId,
+          membershipRole: schema.rosterMemberships.role,
+          month: schema.scoreLedger.month,
+          sourceType: schema.scoreLedger.sourceType,
+          postingScope: schema.scoreLedger.postingScope,
+          committeeId: schema.scoreLedger.committeeId,
+          points: schema.scoreLedger.points,
+        })
+        .from(schema.scoreLedger)
+        .innerJoin(
+          schema.rosterMemberships,
+          eq(schema.scoreLedger.membershipId, schema.rosterMemberships.id)
+        )
+        .where(eq(schema.scoreLedger.seasonId, scope.seasonId)),
+      db
+        .select({ month: schema.monthlySnapshots.month })
+        .from(schema.monthlySnapshots)
+        .where(
+          and(
+            eq(schema.monthlySnapshots.seasonId, scope.seasonId),
+            eq(schema.monthlySnapshots.status, "published")
           )
-          .where(eq(schema.scoreLedger.seasonId, scope.seasonId)),
-        db
-          .select({ month: schema.monthlySnapshots.month })
-          .from(schema.monthlySnapshots)
-          .where(
-            and(
-              eq(schema.monthlySnapshots.seasonId, scope.seasonId),
-              eq(schema.monthlySnapshots.status, "published")
+        ),
+      scope.committeeId
+        ? db
+            .select({
+              id: schema.rosterMemberships.id,
+              personId: schema.rosterMemberships.personId,
+            })
+            .from(schema.rosterMemberships)
+            .innerJoin(
+              schema.persons,
+              eq(schema.rosterMemberships.personId, schema.persons.id)
             )
-          ),
-        scope.committeeId
-          ? db
-              .select({
-                id: schema.rosterMemberships.id,
-                personId: schema.rosterMemberships.personId,
-              })
-              .from(schema.rosterMemberships)
-              .where(
-                and(
-                  eq(schema.rosterMemberships.seasonId, scope.seasonId),
-                  eq(schema.rosterMemberships.committeeId, scope.committeeId),
-                  eq(schema.rosterMemberships.isActive, true),
-                  inArray(schema.rosterMemberships.role, ["member", "hr_member"])
-                )
+            .where(
+              and(
+                eq(schema.rosterMemberships.seasonId, scope.seasonId),
+                eq(schema.rosterMemberships.committeeId, scope.committeeId),
+                eq(schema.rosterMemberships.isActive, true),
+                eq(schema.persons.isActive, true),
+                inArray(schema.rosterMemberships.role, ["member", "hr_member"])
               )
-          : Promise.resolve([]),
-      ]);
+            )
+        : Promise.resolve([]),
+      db
+        .select({ personId: schema.rosterMemberships.personId })
+        .from(schema.rosterMemberships)
+        .innerJoin(
+          schema.persons,
+          eq(schema.rosterMemberships.personId, schema.persons.id)
+        )
+        .where(
+          and(
+            eq(schema.rosterMemberships.seasonId, scope.seasonId),
+            eq(schema.rosterMemberships.isActive, true),
+            eq(schema.persons.isActive, true),
+            inArray(schema.rosterMemberships.role, ["member", "hr_member"])
+          )
+        ),
+    ]);
 
     return computePersonMonthlyScores({
       personId: scope.personId,
@@ -565,6 +591,9 @@ export async function getMemberMonthlyScores(
       publishedMonths: new Set(publishedSnapshots.map((s) => s.month)),
       activeCommitteeMembershipIds: new Set(committeeMembers.map((c) => c.id)),
       activeCommitteePersonIds: new Set(committeeMembers.map((c) => c.personId)),
+      activeSeasonRankedPersonIds: new Set(
+        seasonRankedMembers.map((m) => m.personId)
+      ),
     });
   } catch {
     // Graceful fallback
@@ -793,15 +822,43 @@ export async function getMemberUpcomingSessions(
 
 export async function getMemberTasks(memberId: string): Promise<MemberTask[]> {
   try {
-    const tasks = await db
+    const scope = await resolvePersonSeasonScope(memberId);
+    const taskScopeWhere = scope
+      ? and(
+          eq(schema.tasks.seasonId, scope.seasonId),
+          or(
+            eq(schema.taskSubmissions.membershipId, memberId),
+            and(
+              inArray(schema.taskSubmissions.membershipId, scope.membershipIds),
+              isNull(schema.tasks.committeeId)
+            )
+          )
+        )
+      : eq(schema.taskSubmissions.membershipId, memberId);
+
+    const rawTasks = await db
       .select({
         submission: schema.taskSubmissions,
         task: schema.tasks,
       })
       .from(schema.taskSubmissions)
       .innerJoin(schema.tasks, eq(schema.taskSubmissions.taskId, schema.tasks.id))
-      .where(eq(schema.taskSubmissions.membershipId, memberId))
+      .where(taskScopeWhere)
       .orderBy(desc(schema.tasks.dueAt));
+
+    // Deduplicate by task.id, preferring the active membership's own submission
+    const byTaskId = new Map<string, (typeof rawTasks)[number]>();
+    for (const row of rawTasks) {
+      const existing = byTaskId.get(row.task.id);
+      if (
+        !existing ||
+        (row.submission.membershipId === memberId &&
+          existing.submission.membershipId !== memberId)
+      ) {
+        byTaskId.set(row.task.id, row);
+      }
+    }
+    const tasks = Array.from(byTaskId.values());
 
     if (tasks.length > 0) {
       return tasks.map(({ submission, task }) => ({
@@ -839,9 +896,10 @@ export async function getMemberTasks(memberId: string): Promise<MemberTask[]> {
           : null,
         effort: submission.effortScore ?? null,
         quality: submission.qualityScore,
+        timeliness: submission.timelinessScore ?? null,
         onTime:
-          submission.timelinessScore !== null
-            ? submission.timelinessScore >= 3
+          submission.submittedAt && task.dueAt
+            ? submission.submittedAt.getTime() <= task.dueAt.getTime()
             : null,
         taskPoints: submission.totalPoints,
         maxPoints: task.maxPoints,
@@ -945,11 +1003,12 @@ export async function getMemberDashboard(
     ? monthlyHistory.find((r) => r.month === month) ?? monthlyHistory[0] ?? null
     : monthlyHistory[0] ?? null;
 
-  const livePoints = currentMonthScore?.totalScore ?? 0;
+  const currentMonthPoints = currentMonthScore?.totalScore ?? 0;
+  const livePoints = monthlyHistory.reduce((sum, m) => sum + m.totalScore, 0);
   const isRankedMember =
     profile.role === "Member" || profile.role === "HR Member";
   const currentRank = isRankedMember
-    ? (currentMonthScore?.overallRank ?? 1)
+    ? (currentMonthScore?.overallRank ?? null)
     : null;
 
   let pointsToNextRank: number | null = null;
@@ -986,11 +1045,11 @@ export async function getMemberDashboard(
           totals.set(e.personId, (totals.get(e.personId) ?? 0) + e.points);
         }
         const sortedScores = Array.from(totals.values()).sort((a, b) => b - a);
-        const strictlyHigher = sortedScores.filter((s) => s > livePoints);
+        const strictlyHigher = sortedScores.filter((s) => s > currentMonthPoints);
         const aboveScore = strictlyHigher[strictlyHigher.length - 1];
         if (aboveScore !== undefined) {
           targetRank = computeCompetitionRank(sortedScores, aboveScore);
-          pointsToNextRank = Math.max(1, aboveScore - livePoints + 1);
+          pointsToNextRank = Math.max(1, aboveScore - currentMonthPoints + 1);
         }
       }
     } catch {
@@ -1019,7 +1078,11 @@ export async function getMemberDashboard(
 
   const activityTier = deriveActivityTier(livePoints, tierThresholds);
 
-  const streak = attendance.filter((a) => a.status === "attended").length;
+  let streak = 0;
+  for (const a of attendance) {
+    if (a.status === "absent") break;
+    if (a.status === "attended") streak += 1;
+  }
   const completedTasks = tasks.filter((t) => t.status === "completed").length;
   const taskCompletionRate =
     tasks.length > 0 ? Math.round((completedTasks / tasks.length) * 100) : 0;

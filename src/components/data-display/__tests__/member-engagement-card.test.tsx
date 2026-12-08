@@ -74,4 +74,24 @@ describe("MemberEngagementCard", () => {
     expect(screen.getByText("Current Rank: #12")).toBeInTheDocument();
     expect(screen.queryByText(/Member Member/i)).not.toBeInTheDocument();
   });
+
+  it("shows Unranked instead of Rank #1 · Chapter Leader for a 0-point regular Member or HR Member", () => {
+    render(
+      <MemberEngagementCard
+        {...defaultProps}
+        livePoints={0}
+        currentRank={null}
+        pointsToNextRank={null}
+        targetRank={null}
+        activityTier="Member"
+        roleLabel="Member"
+      />
+    );
+
+    expect(screen.getByText(/unranked/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/complete a session or task to enter rankings/i)
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/chapter leader/i)).not.toBeInTheDocument();
+  });
 });

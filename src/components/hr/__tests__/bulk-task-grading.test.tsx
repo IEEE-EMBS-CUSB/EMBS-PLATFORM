@@ -747,4 +747,72 @@ describe("BulkTaskGradingView Component", () => {
       });
     });
   });
+
+  it("respects per-row canGrade=false and only saves modified rows via dirtyIds", async () => {
+    const user = userEvent.setup();
+    const onGrade = vi.fn().mockResolvedValue({ ok: true });
+
+    render(
+      <BulkTaskGradingView
+        task={{
+          id: "t-mixed",
+          title: "Chapter Deliverable",
+          committeeName: "Branch-wide",
+          maxPoints: 100,
+          workType: "assignment",
+        }}
+        canManageTask={false}
+        submissions={[
+          {
+            submissionId: "sub-hr",
+            membershipId: "m-hr",
+            memberName: "HR Member One",
+            effortScore: null,
+            qualityScore: null,
+            timelinessScore: null,
+            totalPoints: null,
+            notes: "",
+            submittedAt: "2026-11-20T12:00:00.000Z",
+            canGrade: true,
+          },
+          {
+            submissionId: "sub-tech",
+            membershipId: "m-tech",
+            memberName: "Tech Member Two",
+            effortScore: 4,
+            qualityScore: 4,
+            timelinessScore: 4,
+            totalPoints: 80,
+            notes: "Done",
+            submittedAt: "2026-11-20T12:00:00.000Z",
+            canGrade: false,
+          },
+        ]}
+        onGrade={onGrade}
+      />
+    );
+
+    expect(
+      screen.getByLabelText(/effort score for hr member one/i)
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByLabelText(/effort score for tech member two/i)
+    ).not.toBeInTheDocument();
+
+    await user.type(screen.getByLabelText(/effort score for hr member one/i), "5");
+    await user.type(screen.getByLabelText(/quality score for hr member one/i), "5");
+    await user.type(screen.getByLabelText(/timeliness score for hr member one/i), "5");
+    await user.click(screen.getByRole("button", { name: /save grades/i }));
+
+    await waitFor(() => {
+      expect(onGrade).toHaveBeenCalledTimes(1);
+    });
+    expect(onGrade).toHaveBeenCalledWith({
+      submissionId: "sub-hr",
+      effortScore: 5,
+      qualityScore: 5,
+      timelinessScore: 5,
+      notes: "",
+    });
+  });
 });

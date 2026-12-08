@@ -8,6 +8,7 @@ import { requireHrModule } from "@/lib/portal-guards";
 import type { MembershipRole } from "@/lib/auth-helpers";
 import {
   canGradeWorkSubmission,
+  canManageWorkItem,
   canTaskHaveVisibleSubmissions,
   canViewWorkSubmission,
   getOperationalCommitteeScope,
@@ -62,11 +63,13 @@ export default async function HrTasksPage() {
     submittedAt?: string | null;
     gradedAt?: string | null;
     completed?: boolean;
+    canGrade?: boolean;
   };
   const bulkTasks: {
     task: BulkTask;
     submissions: BulkSubmission[];
     readOnly: boolean;
+    canManageTask: boolean;
   }[] = [];
 
   const isCommitteeScoped =
@@ -145,12 +148,17 @@ export default async function HrTasksPage() {
                 .select({
                   taskId: schema.tasks.id,
                   title: schema.tasks.title,
+                  description: schema.tasks.description,
                   workType: schema.tasks.workType,
                   completionMode: schema.tasks.completionMode,
                   createdBy: schema.tasks.createdBy,
                   dueAt: schema.tasks.dueAt,
                   maxPoints: schema.tasks.maxPoints,
                   totalPoints: schema.taskSubmissions.totalPoints,
+                  effortScore: schema.taskSubmissions.effortScore,
+                  qualityScore: schema.taskSubmissions.qualityScore,
+                  timelinessScore: schema.taskSubmissions.timelinessScore,
+                  notes: schema.taskSubmissions.notes,
                   submittedAt: schema.taskSubmissions.submittedAt,
                   gradedAt: schema.taskSubmissions.gradedAt,
                   submissionUrl: schema.taskSubmissions.submissionUrl,
@@ -279,6 +287,7 @@ export default async function HrTasksPage() {
         return {
           id: s.taskId,
           title: s.title,
+          description: s.description ?? null,
           workType: s.workType === "task" ? "task" : "assignment",
           completionMode:
             s.completionMode === "hr_only" ? "hr_only" : "self_report",
@@ -289,6 +298,11 @@ export default async function HrTasksPage() {
           submittedAt: s.submittedAt ? s.submittedAt.toISOString() : null,
           gradedAt: s.gradedAt ? s.gradedAt.toISOString() : null,
           maxPoints: s.maxPoints,
+          totalPoints: s.totalPoints,
+          effortScore: s.effortScore,
+          qualityScore: s.qualityScore,
+          timelinessScore: s.timelinessScore,
+          notes: s.notes ?? null,
           status:
             s.totalPoints !== null
               ? "completed"
@@ -371,7 +385,8 @@ export default async function HrTasksPage() {
             continue;
           }
 
-          if (canGradeWorkSubmission(submissionCheckInput)) {
+          const rowCanGrade = canGradeWorkSubmission(submissionCheckInput);
+          if (rowCanGrade) {
             gradeableByTask.set(sub.taskId, true);
           }
 
@@ -390,6 +405,7 @@ export default async function HrTasksPage() {
             submittedAt: sub.submittedAt ? sub.submittedAt.toISOString() : null,
             gradedAt: sub.gradedAt ? sub.gradedAt.toISOString() : null,
             completed: sub.gradedAt !== null && (sub.totalPoints ?? 0) > 0,
+            canGrade: rowCanGrade,
           });
           subsByTask.set(sub.taskId, list);
         }
@@ -399,14 +415,40 @@ export default async function HrTasksPage() {
           (t) => (subsByTask.get(t.id)?.length ?? 0) > 0
         );
 
+        const manageActorCtx = {
+          id: profile.id,
+          email: profile.email ?? "",
+          role: profile.role,
+          committeeId: operationalCommitteeId,
+          trackedCommitteeId: profile.trackedCommitteeId,
+        };
+
         for (const t of visibleTasks) {
+          const itemWorkType: WorkItemType =
+            t.workType === "task" ? "task" : "assignment";
+          const isCreator =
+            Boolean(t.createdBy) && t.createdBy === profile.id;
+          const baseCanManage =
+            profile.role === "master_admin" ||
+            (canManageWorkItem(manageActorCtx, itemWorkType, t.committeeId) &&
+              (t.committeeId !== null ||
+                isCreator ||
+                profile.role === "hr_admin" ||
+                profile.role === "director"));
+          const trackBlocked =
+            directorTrackCommitteeIds !== null &&
+            ((t.committeeId !== null &&
+              !directorTrackCommitteeIds.has(t.committeeId)) ||
+              (t.committeeId === null && !isCreator));
+          const canManageTask = baseCanManage && !trackBlocked;
+
           bulkTasks.push({
             task: {
               id: t.id,
               title: t.title,
               description: t.description ?? null,
               dueAt: t.dueAt ? t.dueAt.toISOString() : null,
-              workType: t.workType === "task" ? "task" : "assignment",
+              workType: itemWorkType,
               completionMode:
                 t.completionMode === "hr_only" ? "hr_only" : "self_report",
               committeeName: t.committeeId
@@ -416,6 +458,7 @@ export default async function HrTasksPage() {
             },
             submissions: subsByTask.get(t.id) ?? [],
             readOnly: !(gradeableByTask.get(t.id) ?? false),
+            canManageTask,
           });
         }
       }
@@ -452,7 +495,7 @@ export default async function HrTasksPage() {
           </p>
         ) : (
           <div className="space-y-2.5">
-            {bulkTasks.map(({ task, submissions, readOnly }) => (
+            {bulkTasks.map(({ task, submissions, readOnly, canManageTask }) => (
               <BulkTaskGradingView
                 key={task.id}
                 task={task}
@@ -461,10 +504,11 @@ export default async function HrTasksPage() {
                 collapsible
                 defaultExpanded={false}
                 readOnly={readOnly}
+                canManageTask={canManageTask}
                 onGrade={readOnly ? undefined : gradeTaskSubmissionAction}
                 onToggleTask={readOnly ? undefined : hrToggleTaskCompletionAction}
-                onUpdateTask={readOnly ? undefined : updateTaskAction}
-                onDeleteTask={readOnly ? undefined : deleteTaskAction}
+                onUpdateTask={canManageTask ? updateTaskAction : undefined}
+                onDeleteTask={canManageTask ? deleteTaskAction : undefined}
               />
             ))}
           </div>

@@ -10,11 +10,13 @@ import {
 
 export function TaskSubmitForm({
   taskId,
+  idPrefix = "",
   requireUrl = false,
   initialUrl,
   initialText,
 }: {
   taskId: string;
+  idPrefix?: string;
   requireUrl?: boolean;
   initialUrl?: string | null;
   initialText?: string | null;
@@ -24,6 +26,19 @@ export function TaskSubmitForm({
   const [hasSubmitted, setHasSubmitted] = useState(
     Boolean(initialUrl?.trim() || initialText?.trim())
   );
+  const [prevInitialUrl, setPrevInitialUrl] = useState(initialUrl);
+  const [prevInitialText, setPrevInitialText] = useState(initialText);
+  if (initialUrl !== prevInitialUrl || initialText !== prevInitialText) {
+    setPrevInitialUrl(initialUrl);
+    setPrevInitialText(initialText);
+    setUrl(initialUrl ?? "");
+    setText(initialText ?? "");
+    setHasSubmitted(Boolean(initialUrl?.trim() || initialText?.trim()));
+  }
+  const urlInputId = idPrefix ? `${idPrefix}-sub-url-${taskId}` : `sub-url-${taskId}`;
+  const notesInputId = idPrefix
+    ? `${idPrefix}-sub-notes-${taskId}`
+    : `sub-notes-${taskId}`;
   const [status, setStatus] = useState<{ type: "ok" | "error"; text: string } | null>(
     null
   );
@@ -125,13 +140,13 @@ export function TaskSubmitForm({
     <form onSubmit={handleSubmit} className="mt-3 space-y-2.5">
       <div className="space-y-1">
         <label
-          htmlFor={`sub-url-${taskId}`}
+          htmlFor={urlInputId}
           className="block text-[11px] font-semibold text-[#002855]"
         >
           Deliverable link {requireUrl ? "(required)" : "(optional)"}
         </label>
         <Input
-          id={`sub-url-${taskId}`}
+          id={urlInputId}
           aria-label="Submission URL"
           placeholder={
             requireUrl
@@ -146,13 +161,13 @@ export function TaskSubmitForm({
 
       <div className="space-y-1">
         <label
-          htmlFor={`sub-notes-${taskId}`}
+          htmlFor={notesInputId}
           className="block text-[11px] font-semibold text-[#002855]"
         >
           Notes
         </label>
         <textarea
-          id={`sub-notes-${taskId}`}
+          id={notesInputId}
           aria-label="Submission notes"
           rows={3}
           placeholder="Add notes for your reviewer..."

@@ -113,6 +113,8 @@ export interface MemberTask {
   effort: number | null;
   /** 0 to 5 quality rating once completed. */
   quality: number | null;
+  /** 0 to 5 timeliness rating once graded. */
+  timeliness?: number | null;
   onTime: boolean | null;
   /** Backend-provided task points. */
   taskPoints: number | null;

@@ -1,6 +1,6 @@
 import { db, withTransaction } from "@/db";
 import * as schema from "@/db/schema";
-import { and, eq, inArray, ne, or } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, ne, or } from "drizzle-orm";
 import type { MembershipRole } from "@/lib/auth-helpers";
 import {
   canAssignTask,
@@ -1382,9 +1382,9 @@ export async function updateTaskAsActor(
   if (
     !Number.isInteger(input.maxPoints) ||
     input.maxPoints < 1 ||
-    input.maxPoints > 500
+    input.maxPoints > 1000
   ) {
-    return { ok: false, error: "Max points must be an integer between 1 and 500." };
+    return { ok: false, error: "Max points must be an integer between 1 and 1000." };
   }
 
   try {
@@ -1446,16 +1446,91 @@ export async function updateTaskAsActor(
     }
 
     const trimmedDesc = input.description?.trim() || null;
+    const maxPointsChanged = task.maxPoints !== input.maxPoints;
+    const oldDueTime = task.dueAt ? task.dueAt.getTime() : null;
+    const dueAtChanged = oldDueTime !== dueAtDate.getTime();
+    const titleChanged = task.title !== trimmedTitle;
+    const seasonSettings = normalizeSeasonSettings(seasonRes.season.settingsJson);
+    const monthKey = formatMonthInCairo(dueAtDate);
+    const sourceType = resolveLedgerSourceTypeForWorkItem(task.workType);
+    const scope = resolveLedgerPostingScopeForWorkItem(task.committeeId);
+    const workLabel = task.workType === "task" ? "Task" : "Assignment";
 
-    await db
-      .update(schema.tasks)
-      .set({
-        title: trimmedTitle,
-        description: trimmedDesc,
-        dueAt: dueAtDate,
-        maxPoints: input.maxPoints,
-      })
-      .where(eq(schema.tasks.id, task.id));
+    await withTransaction(async (tx) => {
+      await tx
+        .update(schema.tasks)
+        .set({
+          title: trimmedTitle,
+          description: trimmedDesc,
+          dueAt: dueAtDate,
+          maxPoints: input.maxPoints,
+        })
+        .where(eq(schema.tasks.id, task.id));
+
+      if (maxPointsChanged || dueAtChanged || titleChanged) {
+        const gradedSubs = await tx
+          .select({
+            sub: schema.taskSubmissions,
+            memberRole: schema.rosterMemberships.role,
+          })
+          .from(schema.taskSubmissions)
+          .innerJoin(
+            schema.rosterMemberships,
+            eq(schema.taskSubmissions.membershipId, schema.rosterMemberships.id)
+          )
+          .where(
+            and(
+              eq(schema.taskSubmissions.taskId, task.id),
+              isNotNull(schema.taskSubmissions.gradedAt)
+            )
+          );
+
+        for (const { sub, memberRole } of gradedSubs) {
+          let nextPoints = sub.totalPoints;
+          if (maxPointsChanged) {
+            if (task.workType === "task") {
+              if (sub.totalPoints !== null && sub.totalPoints > 0) {
+                nextPoints = input.maxPoints;
+              }
+            } else if (
+              sub.effortScore !== null &&
+              sub.qualityScore !== null &&
+              sub.timelinessScore !== null
+            ) {
+              nextPoints = calculateRubricPoints({
+                effortScore: sub.effortScore,
+                qualityScore: sub.qualityScore,
+                timelinessScore: sub.timelinessScore,
+                maxPoints: input.maxPoints,
+                grading: seasonSettings.grading,
+              });
+            }
+
+            if (nextPoints !== sub.totalPoints) {
+              await tx
+                .update(schema.taskSubmissions)
+                .set({ totalPoints: nextPoints })
+                .where(eq(schema.taskSubmissions.id, sub.id));
+            }
+          }
+
+          if (memberRole !== "attendee" && nextPoints !== null && nextPoints > 0) {
+            await upsertScoreLedgerEntry(tx, {
+              seasonId: task.seasonId,
+              membershipId: sub.membershipId,
+              month: monthKey,
+              sourceType,
+              sourceId: sub.id,
+              postingScope: scope.postingScope,
+              committeeId: scope.committeeId,
+              points: nextPoints,
+              reason: `${workLabel}: ${trimmedTitle}`,
+              createdBy: actor.profile.id,
+            });
+          }
+        }
+      }
+    });
 
     return { ok: true };
   } catch (err: unknown) {

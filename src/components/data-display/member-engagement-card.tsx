@@ -49,6 +49,11 @@ export function MemberEngagementCard({
   roleLabel,
 }: MemberEngagementProps) {
   const isRanked = currentRank !== null;
+  const isRankedRole =
+    roleLabel === undefined ||
+    roleLabel === "Member" ||
+    roleLabel === "HR Member";
+  const showUnrankedPrompt = !isRanked && isRankedRole;
   const tierStyle = TIER_STYLES[activityTier] ?? TIER_STYLES.Member;
 
   return (
@@ -81,6 +86,10 @@ export function MemberEngagementCard({
                     Current Rank: #{currentRank}
                   </span>
                 </>
+              ) : showUnrankedPrompt ? (
+                <span className="inline-flex items-center rounded-full border border-border bg-muted/60 px-2.5 py-0.5 text-xs font-bold text-[#002855]">
+                  Unranked
+                </span>
               ) : (
                 <span className="inline-flex items-center rounded-full border border-[#772583]/25 bg-[#f5edf7] px-2.5 py-0.5 text-xs font-bold text-[#5a1b63]">
                   {roleLabel ? `${roleLabel} · Personal Activity` : "Personal Activity"}
@@ -103,7 +112,7 @@ export function MemberEngagementCard({
       {/* Bottom progress strip: single unified surface with dividers (no nested boxes) */}
       <div
         className={`grid divide-y divide-border border-t border-border bg-[#f8f9fb] sm:divide-x sm:divide-y-0 ${
-          isRanked ? "sm:grid-cols-3" : "sm:grid-cols-2"
+          isRanked || showUnrankedPrompt ? "sm:grid-cols-3" : "sm:grid-cols-2"
         }`}
       >
         <div className="flex items-center gap-3 px-5 py-3.5 text-xs">
@@ -118,13 +127,17 @@ export function MemberEngagementCard({
           </div>
         </div>
 
-        {isRanked && (
+        {(isRanked || showUnrankedPrompt) && (
           <div className="flex items-center gap-3 px-5 py-3.5 text-xs">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#ebf3f8] text-[#00629b]">
               <Target className="h-4 w-4" aria-hidden="true" />
             </div>
             <div className="min-w-0">
-              {currentRank === 1 || pointsToNextRank === null ? (
+              {showUnrankedPrompt ? (
+                <p className="font-semibold text-[#002855]">
+                  Complete a session or task to enter rankings
+                </p>
+              ) : currentRank === 1 || pointsToNextRank === null ? (
                 <p className="font-semibold text-[#00629b]">
                   Rank #1 · Chapter Leader
                 </p>

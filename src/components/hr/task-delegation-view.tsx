@@ -45,6 +45,7 @@ import {
 export interface AssignedTaskItem {
   id: string;
   title: string;
+  description?: string | null;
   workType?: WorkItemType;
   completionMode?: TaskCompletionMode;
   assignedByName: string;
@@ -53,6 +54,11 @@ export interface AssignedTaskItem {
   submittedAt?: string | null;
   gradedAt?: string | null;
   maxPoints: number;
+  totalPoints?: number | null;
+  effortScore?: number | null;
+  qualityScore?: number | null;
+  timelinessScore?: number | null;
+  notes?: string | null;
   status: "not_started" | "in_progress" | "completed";
   submissionUrl?: string | null;
   submissionText?: string | null;
@@ -212,10 +218,12 @@ export function TaskDelegationView({
     const cairoDate = formatCairoDateTimeLocal(d).slice(0, 10);
     return `${cairoDate}T23:59`;
   });
-  const [maxPoints, setMaxPoints] = useState(() =>
-    effectiveWorkType === "task"
-      ? taskDefaults.defaultTaskPoints
-      : defaultMaxPoints
+  const [maxPointsInput, setMaxPointsInput] = useState(() =>
+    String(
+      effectiveWorkType === "task"
+        ? taskDefaults.defaultTaskPoints
+        : defaultMaxPoints
+    )
   );
   const [pointsManuallyEdited, setPointsManuallyEdited] = useState(false);
   const [completionMode, setCompletionMode] = useState<TaskCompletionMode>(
@@ -334,8 +342,10 @@ export function TaskDelegationView({
       setTargetGroup(nextOptions[0]?.value ?? "committee_members");
     }
     if (!pointsManuallyEdited) {
-      setMaxPoints(
-        nextType === "task" ? taskDefaults.defaultTaskPoints : defaultMaxPoints
+      setMaxPointsInput(
+        String(
+          nextType === "task" ? taskDefaults.defaultTaskPoints : defaultMaxPoints
+        )
       );
     }
   };
@@ -356,6 +366,16 @@ export function TaskDelegationView({
       return;
     }
 
+    const parsedMaxPoints = parseInt(maxPointsInput, 10);
+    if (
+      !Number.isInteger(parsedMaxPoints) ||
+      parsedMaxPoints < 1 ||
+      parsedMaxPoints > 1000
+    ) {
+      setErrorMessage("Points must be an integer between 1 and 1000.");
+      return;
+    }
+
     setIsSubmitting(true);
     setErrorMessage(null);
 
@@ -363,7 +383,7 @@ export function TaskDelegationView({
       title: title.trim(),
       description: description.trim() || undefined,
       dueAt,
-      maxPoints,
+      maxPoints: parsedMaxPoints,
       workType: effectiveWorkType,
       completionMode: effectiveWorkType === "task" ? completionMode : undefined,
       targetType,
@@ -492,6 +512,11 @@ export function TaskDelegationView({
                       )}
                     </div>
 
+                    {item.description?.trim() && (
+                      <p className="whitespace-pre-wrap break-words rounded-md border border-border/60 bg-[#f8f9fb] px-2.5 py-2 text-xs leading-relaxed text-foreground">
+                        {item.description}
+                      </p>
+                    )}
                     {item.submissionUrl &&
                       /^https?:\/\//i.test(item.submissionUrl) && (
                         <div className="pt-1">
@@ -515,18 +540,38 @@ export function TaskDelegationView({
                         <div className="border-t border-border/60 pt-2">
                           <TaskSubmitForm
                             taskId={item.id}
+                            idPrefix="hr-assigned"
                             requireUrl
                             initialUrl={item.submissionUrl}
                             initialText={item.submissionText}
                           />
                         </div>
                       ) : (
-                        <div className="inline-flex items-center gap-1 pt-1 text-xs font-semibold text-[#1e6b0a]">
-                          <CheckCircle2
-                            className="h-3.5 w-3.5"
-                            aria-hidden="true"
-                          />
-                          Graded
+                        <div className="space-y-1.5 pt-1 text-xs">
+                          <div className="inline-flex items-center gap-1 font-semibold text-[#1e6b0a]">
+                            <CheckCircle2
+                              className="h-3.5 w-3.5"
+                              aria-hidden="true"
+                            />
+                            Graded
+                            {item.totalPoints !== null &&
+                            item.totalPoints !== undefined
+                              ? ` · ${item.totalPoints} / ${item.maxPoints} pts`
+                              : ""}
+                          </div>
+                          {item.effortScore !== null &&
+                            item.effortScore !== undefined && (
+                              <p className="text-[11px] text-muted-foreground tabular-nums">
+                                Effort {item.effortScore}/5 · Quality{" "}
+                                {item.qualityScore ?? "—"}/5 · Timeliness{" "}
+                                {item.timelinessScore ?? "—"}/5
+                              </p>
+                            )}
+                          {item.notes?.trim() && (
+                            <p className="whitespace-pre-wrap break-words rounded-md border border-[#772583]/20 bg-[#f5edf7]/50 px-2.5 py-2 text-xs leading-relaxed text-foreground">
+                              {item.notes}
+                            </p>
+                          )}
                         </div>
                       )
                     ) : item.completionMode === "hr_only" ? (
@@ -877,11 +922,11 @@ export function TaskDelegationView({
                     id="task-points-input"
                     type="number"
                     min={1}
-                    max={500}
-                    value={maxPoints}
+                    max={1000}
+                    value={maxPointsInput}
                     onChange={(e) => {
                       setPointsManuallyEdited(true);
-                      setMaxPoints(parseInt(e.target.value, 10) || 15);
+                      setMaxPointsInput(e.target.value);
                     }}
                     className="mt-1 h-10 text-sm"
                   />
