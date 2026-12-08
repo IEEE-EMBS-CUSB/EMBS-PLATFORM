@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   formatCairoDateTimeLocal,
+  formatDateInCairo,
   formatDisplayDateTime,
   parseTaskDueAt,
 } from "@/lib/format";
@@ -35,5 +36,11 @@ describe("Cairo deadline parsing and formatting", () => {
     expect(parseTaskDueAt("not-a-date")).toBeNull();
     expect(parseTaskDueAt("2026-02-30")).toBeNull();
     expect(parseTaskDueAt("2026-13-01")).toBeNull();
+  });
+
+  it("formats UTC timestamps crossing midnight into Africa/Cairo YYYY-MM-DD", () => {
+    // 2026-11-30 22:30 UTC == 2026-12-01 00:30 Africa/Cairo (UTC+2)
+    expect(formatDateInCairo("2026-11-30T22:30:00.000Z")).toBe("2026-12-01");
+    expect(formatDateInCairo(new Date("2026-12-13T21:59:00.000Z"))).toBe("2026-12-13");
   });
 });

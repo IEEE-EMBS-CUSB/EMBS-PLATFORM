@@ -12,6 +12,7 @@ interface CheckinResponse {
   ok: boolean;
   error?: string;
   pointsAwarded?: number;
+  punctualityBonusAwarded?: number;
   isPunctual?: boolean;
   sessionTitle?: string;
 }
@@ -19,6 +20,7 @@ interface CheckinResponse {
 export interface QrCheckinHandlerProps {
   initialCode?: string;
   destinationPath: string;
+  redirectDelayMs?: number;
   onCheckin?: (code: string) => Promise<CheckinResponse>;
   onNavigate?: (url: string) => void;
 }
@@ -26,6 +28,7 @@ export interface QrCheckinHandlerProps {
 export function QrCheckinHandler({
   initialCode = "",
   destinationPath,
+  redirectDelayMs = 1500,
   onCheckin,
   onNavigate,
 }: QrCheckinHandlerProps) {
@@ -38,9 +41,18 @@ export function QrCheckinHandler({
   const [successMeta, setSuccessMeta] = useState<{
     sessionTitle: string;
     pointsAwarded: number;
-    isPunctual: boolean;
+    hasPunctualBonus: boolean;
   } | null>(null);
   const autoSubmittedRef = useRef(false);
+  const redirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current) {
+        clearTimeout(redirectTimerRef.current);
+      }
+    };
+  }, []);
 
   const navigateToDestination = useCallback(
     (url: string) => {
@@ -74,20 +86,34 @@ export function QrCheckinHandler({
           const title = res.sessionTitle ?? "Session";
           const pts = res.pointsAwarded ?? 0;
           const punctual = Boolean(res.isPunctual);
+          const hasPunctualBonus =
+            res.punctualityBonusAwarded !== undefined
+              ? res.punctualityBonusAwarded > 0
+              : Boolean(punctual && pts > 0);
 
           setSuccessMeta({
             sessionTitle: title,
             pointsAwarded: pts,
-            isPunctual: punctual,
+            hasPunctualBonus,
           });
           setPhase("success");
 
           const params = new URLSearchParams({
             checkedIn: title,
             points: String(pts),
-            punctual: punctual ? "1" : "0",
+            punctual: hasPunctualBonus ? "1" : "0",
           });
-          navigateToDestination(`${destinationPath}?${params.toString()}`);
+          const targetUrl = `${destinationPath}?${params.toString()}`;
+          if (redirectTimerRef.current) {
+            clearTimeout(redirectTimerRef.current);
+          }
+          if (redirectDelayMs <= 0) {
+            navigateToDestination(targetUrl);
+          } else {
+            redirectTimerRef.current = setTimeout(() => {
+              navigateToDestination(targetUrl);
+            }, redirectDelayMs);
+          }
           return;
         }
 
@@ -110,7 +136,7 @@ export function QrCheckinHandler({
         );
       }
     },
-    [destinationPath, navigateToDestination, onCheckin]
+    [destinationPath, navigateToDestination, onCheckin, redirectDelayMs]
   );
 
   useEffect(() => {
@@ -158,17 +184,23 @@ export function QrCheckinHandler({
             {successMeta.pointsAwarded > 0 && (
               <p className="font-mono text-sm font-bold text-[#1e6b0a] tabular-nums">
                 +{successMeta.pointsAwarded} pts awarded
-                {successMeta.isPunctual ? " (Punctual bonus included)" : ""}
+                {successMeta.hasPunctualBonus ? " (Punctual bonus included)" : ""}
               </p>
             )}
             <Link
               href={destinationPath}
+              onClick={() => {
+                if (redirectTimerRef.current) {
+                  clearTimeout(redirectTimerRef.current);
+                  redirectTimerRef.current = null;
+                }
+              }}
               className={buttonVariants({
                 className:
                   "w-full gap-2 bg-[#772583] text-xs font-semibold text-white hover:bg-[#5a1b63]",
               })}
             >
-              <span>Continue to Attendance</span>
+              <span>Continue now</span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Link>
           </div>

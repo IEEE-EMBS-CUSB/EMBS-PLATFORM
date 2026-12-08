@@ -8,7 +8,9 @@ import {
   normalizeSeasonSettings,
 } from "@/lib/season-settings";
 import { computeCompetitionRank } from "@/lib/ranking";
+import { formatDateInCairo } from "@/lib/format";
 import { getSessionCheckinState } from "@/services/hr-ops/attendance.service";
+import { formatMonthInCairo } from "@/services/hr-ops/helpers";
 import { isCommitteeBoardEligibleRole } from "@/services/scoring.service";
 import type {
   MemberAttendanceRecord,
@@ -674,9 +676,9 @@ export async function getMemberAttendance(
               : "attended";
         return {
           id: record.id,
-          month: session.startsAt.toISOString().slice(0, 7) as MonthKey,
+          month: formatMonthInCairo(session.startsAt) as MonthKey,
           title: session.title,
-          date: session.startsAt.toISOString().slice(0, 10),
+          date: formatDateInCairo(session.startsAt),
           sessionType: "workshop" as const,
           sessionMode: session.sessionMode === "online" ? "online" : "offline",
           status,
@@ -687,8 +689,10 @@ export async function getMemberAttendance(
                 : ("late" as const)
               : undefined,
           excuseReason:
-            status === "excused"
-              ? (record.overrideReason ?? undefined)
+            status === "excused" &&
+            record.overrideReason &&
+            record.overrideReason !== "Manual HR attendance update"
+              ? record.overrideReason
               : undefined,
           bonusPoints: record.pointsAwarded,
           slideDeckUrl: session.slideDeckUrl ?? null,
@@ -803,9 +807,7 @@ export async function getMemberTasks(memberId: string): Promise<MemberTask[]> {
       return tasks.map(({ submission, task }) => ({
         id: task.id,
         submissionId: submission.id,
-        month: (task.dueAt
-          ? task.dueAt.toISOString().slice(0, 7)
-          : new Date().toISOString().slice(0, 7)) as MonthKey,
+        month: formatMonthInCairo(task.dueAt ?? new Date()) as MonthKey,
         title: task.title,
         description: task.description ?? null,
         workType: task.workType === "task" ? ("task" as const) : ("assignment" as const),
@@ -819,18 +821,18 @@ export async function getMemberTasks(memberId: string): Promise<MemberTask[]> {
           ? ("in_progress" as const)
           : ("not_started" as const),
         assignedDate: task.createdAt
-          ? task.createdAt.toISOString().slice(0, 10)
+          ? formatDateInCairo(task.createdAt)
           : "",
-        dueDate: task.dueAt ? task.dueAt.toISOString().slice(0, 10) : "",
+        dueDate: task.dueAt ? formatDateInCairo(task.dueAt) : "",
         dueAt: task.dueAt ? task.dueAt.toISOString() : null,
         submittedDate: submission.submittedAt
-          ? submission.submittedAt.toISOString().slice(0, 10)
+          ? formatDateInCairo(submission.submittedAt)
           : undefined,
         submittedAt: submission.submittedAt
           ? submission.submittedAt.toISOString()
           : null,
         completedDate: submission.gradedAt
-          ? submission.gradedAt.toISOString().slice(0, 10)
+          ? formatDateInCairo(submission.gradedAt)
           : undefined,
         completedAt: submission.gradedAt
           ? submission.gradedAt.toISOString()
@@ -908,8 +910,8 @@ export async function getMemberFeedback(
 
       return {
         id: f.id,
-        month: f.createdAt.toISOString().slice(0, 7) as MonthKey,
-        publishedAt: f.createdAt.toISOString().slice(0, 10),
+        month: formatMonthInCairo(f.createdAt) as MonthKey,
+        publishedAt: formatDateInCairo(f.createdAt),
         authorRole: formatAuthorRoleLabel(
           f.createdBy ? authorRoleMap.get(f.createdBy) : null
         ),

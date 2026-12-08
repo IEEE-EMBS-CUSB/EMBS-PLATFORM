@@ -10,6 +10,7 @@ import { memberCheckinAction } from "@/app/hr/attendance/actions";
 interface CheckinResult {
   ok: boolean;
   pointsAwarded?: number;
+  punctualityBonusAwarded?: number;
   isPunctual?: boolean;
   sessionTitle?: string;
   error?: string;
@@ -28,7 +29,7 @@ export function LiveCheckinCard({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successInfo, setSuccessInfo] = useState<{
     pointsAwarded: number;
-    isPunctual: boolean;
+    hasPunctualBonus: boolean;
     sessionTitle: string;
   } | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -51,9 +52,14 @@ export function LiveCheckinCard({
       }
 
       if (res.ok) {
+        const pointsAwarded = res.pointsAwarded ?? 0;
+        const hasPunctualBonus =
+          res.punctualityBonusAwarded !== undefined
+            ? res.punctualityBonusAwarded > 0
+            : Boolean(res.isPunctual && pointsAwarded > 0);
         setSuccessInfo({
-          pointsAwarded: res.pointsAwarded ?? 10,
-          isPunctual: res.isPunctual ?? true,
+          pointsAwarded,
+          hasPunctualBonus,
           sessionTitle: res.sessionTitle ?? "Meeting Session",
         });
         setCode("");
@@ -101,8 +107,14 @@ export function LiveCheckinCard({
               Checked in to {successInfo.sessionTitle}!
             </h3>
             <p className="mt-1 font-mono text-sm font-extrabold text-[#1e6b0a] tabular-nums">
-              +{successInfo.pointsAwarded} pts awarded
-              {successInfo.isPunctual ? " (Punctual bonus included)" : ""}
+              {successInfo.pointsAwarded > 0 ? (
+                <>
+                  +{successInfo.pointsAwarded} pts awarded
+                  {successInfo.hasPunctualBonus ? " (Punctual bonus included)" : ""}
+                </>
+              ) : (
+                "Checked in — attendance recorded"
+              )}
             </p>
             <Button
               type="button"

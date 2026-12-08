@@ -38,11 +38,17 @@ describe("QR Check-in deep-link flow", () => {
       expect(onCheckin).toHaveBeenCalledWith("847291");
     });
 
-    await waitFor(() => {
-      expect(onNavigate).toHaveBeenCalledWith(
-        "/member/attendance?checkedIn=AI+Workshop+%233&points=15&punctual=1"
-      );
-    });
+    expect(await screen.findByText(/checked in!/i)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /continue now/i })).toBeInTheDocument();
+
+    await waitFor(
+      () => {
+        expect(onNavigate).toHaveBeenCalledWith(
+          "/member/attendance?checkedIn=AI+Workshop+%233&points=15&punctual=1"
+        );
+      },
+      { timeout: 2500 }
+    );
   });
 
   it("allows inline retry with a fresh code if the scanned code expired while logging in", async () => {
@@ -79,11 +85,14 @@ describe("QR Check-in deep-link flow", () => {
     await user.type(input, "999888");
     await user.click(screen.getByRole("button", { name: /check in/i }));
 
-    await waitFor(() => {
-      expect(onCheckin).toHaveBeenLastCalledWith("999888");
-      expect(onNavigate).toHaveBeenCalledWith(
-        "/member/attendance?checkedIn=AI+Workshop+%233&points=10&punctual=0"
-      );
-    });
+    await waitFor(
+      () => {
+        expect(onCheckin).toHaveBeenLastCalledWith("999888");
+        expect(onNavigate).toHaveBeenCalledWith(
+          "/member/attendance?checkedIn=AI+Workshop+%233&points=10&punctual=0"
+        );
+      },
+      { timeout: 2500 }
+    );
   });
 });

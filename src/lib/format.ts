@@ -131,6 +131,13 @@ export function formatCairoDateTimeLocal(
   return `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}`;
 }
 
+export function formatDateInCairo(
+  value: string | Date | null | undefined
+): string {
+  const local = formatCairoDateTimeLocal(value);
+  return local ? local.slice(0, 10) : "";
+}
+
 export function formatDisplayDate(isoDate: string): string {
   if (!isoDate) return "";
   const parsed = new Date(`${isoDate}T00:00:00Z`);

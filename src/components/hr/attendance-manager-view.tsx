@@ -36,6 +36,7 @@ import QRCode from "qrcode";
 import type { MembershipRole } from "@/lib/auth-helpers";
 import { buildCheckinQrUrl } from "@/lib/checkin-url";
 import { formatDisplayName, getFullNameTitle } from "@/lib/display-name";
+import { formatCairoDateTimeLocal, parseTaskDueAt } from "@/lib/format";
 import {
   isEligibleSessionInstructor,
   isSlideDeckRequiredForRole,
@@ -197,6 +198,7 @@ function formatRemainingCountdown(
 function formatSessionDateTime(date: Date | null | undefined): string {
   if (!date) return "";
   return new Date(date).toLocaleString("en-US", {
+    timeZone: "Africa/Cairo",
     month: "short",
     day: "numeric",
     hour: "numeric",
@@ -209,6 +211,7 @@ function formatFullSessionDateTime(date: Date | null | undefined): string {
   const d = new Date(date);
   if (Number.isNaN(d.getTime())) return "Not scheduled";
   return d.toLocaleString("en-US", {
+    timeZone: "Africa/Cairo",
     weekday: "short",
     month: "short",
     day: "numeric",
@@ -223,6 +226,7 @@ function formatExactTimestamp(iso: string | null | undefined): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "Not recorded";
   return d.toLocaleString("en-US", {
+    timeZone: "Africa/Cairo",
     month: "short",
     day: "numeric",
     year: "numeric",
@@ -244,8 +248,7 @@ function isPastPunctualityCutoff(
 }
 
 function getLocalDatetimeInputValue(date: Date = new Date()): string {
-  const d = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
-  return d.toISOString().slice(0, 16);
+  return formatCairoDateTimeLocal(date);
 }
 
 const STATUS_META: Record<
@@ -542,8 +545,8 @@ export function AttendanceManagerView({
   );
 
   const createSchedulePreview = useMemo(() => {
-    const start = new Date(newStartsAt);
-    if (Number.isNaN(start.getTime())) return null;
+    const start = parseTaskDueAt(newStartsAt);
+    if (!start) return null;
     const end = new Date(start.getTime() + newWindowMinutes * 60_000);
     if (start.getTime() > nowMs) {
       return {
@@ -596,6 +599,50 @@ export function AttendanceManagerView({
         hrCommitteeId
       ),
     [instructorCandidates, effectiveTargetCommitteeId, hrCommitteeId]
+  );
+
+  const modalInstructorOptions = useMemo(() => {
+    const eligibleIds = new Set(eligibleInstructorOptions.map((o) => o.id));
+    const fallbacks: MemberComboboxOption[] = [];
+    for (const selectedId of newInstructorIds) {
+      if (eligibleIds.has(selectedId)) continue;
+      const fromSession = editingSession?.instructors?.find(
+        (inst) => inst.membershipId === selectedId
+      );
+      const fromCandidate = instructorCandidates.find(
+        (c) => c.membershipId === selectedId
+      );
+      fallbacks.push({
+        id: selectedId,
+        fullName:
+          fromSession?.fullName ?? fromCandidate?.fullName ?? "Former Instructor",
+        roleLabel: "Inactive — remove to save",
+      });
+    }
+    return [...eligibleInstructorOptions, ...fallbacks];
+  }, [
+    eligibleInstructorOptions,
+    newInstructorIds,
+    editingSession,
+    instructorCandidates,
+  ]);
+
+  const windowSelectOptions = useMemo(
+    () =>
+      Array.from(
+        new Set([
+          15,
+          30,
+          45,
+          60,
+          120,
+          attendanceDefaults.defaultCheckinWindowMinutes,
+          newWindowMinutes,
+        ])
+      )
+        .filter((m) => Number.isFinite(m) && m >= 1 && m <= 720)
+        .sort((a, b) => a - b),
+    [attendanceDefaults.defaultCheckinWindowMinutes, newWindowMinutes]
   );
 
   const handleModeChange = (nextMode: SessionMode) => {
@@ -671,12 +718,18 @@ export function AttendanceManagerView({
       return;
     }
 
+    const parsedStartsAt = parseTaskDueAt(newStartsAt);
+    if (!parsedStartsAt) {
+      setErrorMessage("Please provide a valid session start date and time.");
+      return;
+    }
+
     setIsSubmitting(true);
     setErrorMessage(null);
 
     const input: CreateSessionInput = {
       title: newTitle.trim(),
-      startsAt: new Date(newStartsAt).toISOString(),
+      startsAt: parsedStartsAt.toISOString(),
       committeeId: effectiveTargetCommitteeId,
       sessionMode: newSessionMode,
       slideDeckUrl: trimmedSlideDeck || null,
@@ -698,7 +751,7 @@ export function AttendanceManagerView({
         const updateInput: UpdateSessionInput = {
           sessionId: editingSession.id,
           title: newTitle.trim(),
-          startsAt: new Date(newStartsAt).toISOString(),
+          startsAt: parsedStartsAt.toISOString(),
           sessionMode: newSessionMode,
           slideDeckUrl: trimmedSlideDeck || null,
           webConferencingUrl:
@@ -709,6 +762,7 @@ export function AttendanceManagerView({
             newSessionMode === "offline" ? trimmedLocationAddress || null : null,
           basePoints: newBasePoints,
           punctualityBonus: newPunctualityBonus,
+          checkinWindowMinutes: newWindowMinutes,
           punctualityCutoffMinutes: newPunctualityCutoff,
           instructorMembershipIds: newInstructorIds,
         };
@@ -751,6 +805,8 @@ export function AttendanceManagerView({
         }
         setEditingSession(null);
         setShowCreateModal(false);
+        setNewWindowMinutes(attendanceDefaults.defaultCheckinWindowMinutes);
+        setNewPunctualityCutoff(attendanceDefaults.punctualityCutoffMinutes);
         return;
       }
 
@@ -804,6 +860,8 @@ export function AttendanceManagerView({
       setNewLocationUrl("");
       setNewLocationAddress("");
       setNewInstructorIds([]);
+      setNewWindowMinutes(attendanceDefaults.defaultCheckinWindowMinutes);
+      setNewPunctualityCutoff(attendanceDefaults.punctualityCutoffMinutes);
       setNewBasePoints(attendanceDefaults.defaultBasePoints);
       setNewPunctualityBonus(attendanceDefaults.defaultPunctualityBonus);
     } catch (err: unknown) {
@@ -829,6 +887,21 @@ export function AttendanceManagerView({
     setNewInstructorIds(
       (sess.instructors ?? []).map((inst) => inst.membershipId)
     );
+    const derivedWindowMinutes =
+      sess.checkinStartsAt && sess.checkinEndsAt
+        ? Math.min(
+            720,
+            Math.max(
+              1,
+              Math.round(
+                (new Date(sess.checkinEndsAt).getTime() -
+                  new Date(sess.checkinStartsAt).getTime()) /
+                  60_000
+              )
+            )
+          )
+        : attendanceDefaults.defaultCheckinWindowMinutes;
+    setNewWindowMinutes(derivedWindowMinutes);
     setNewPunctualityCutoff(
       sess.punctualityCutoffMinutes ?? attendanceDefaults.punctualityCutoffMinutes
     );
@@ -1352,6 +1425,10 @@ export function AttendanceManagerView({
               setNewLocationUrl("");
               setNewLocationAddress("");
               setNewInstructorIds([]);
+              setNewWindowMinutes(attendanceDefaults.defaultCheckinWindowMinutes);
+              setNewPunctualityCutoff(
+                attendanceDefaults.punctualityCutoffMinutes
+              );
               setNewBasePoints(attendanceDefaults.defaultBasePoints);
               setNewPunctualityBonus(attendanceDefaults.defaultPunctualityBonus);
               setShowCreateModal(true);
@@ -1548,7 +1625,7 @@ export function AttendanceManagerView({
                     ? "Choose from this committee's active Committee Heads."
                     : "Choose from active Master Admins, Directors, or HR Admins."}
                 </p>
-                {eligibleInstructorOptions.length === 0 ? (
+                {modalInstructorOptions.length === 0 ? (
                   <div className="mt-1.5 rounded-lg border border-[#ffc627]/50 bg-[#fffbeb] px-3 py-2 text-xs text-[#92400e]">
                     {effectiveTargetCommitteeId
                       ? "No Committee Heads are assigned to this committee yet. Assign a head in Roster first."
@@ -1557,7 +1634,7 @@ export function AttendanceManagerView({
                 ) : (
                   <MemberMultiCombobox
                     id="session-instructors-combobox"
-                    options={eligibleInstructorOptions}
+                    options={modalInstructorOptions}
                     values={newInstructorIds}
                     onChange={setNewInstructorIds}
                     ariaLabel="Session instructors"
@@ -1675,11 +1752,11 @@ export function AttendanceManagerView({
                     }
                     className="mt-1 flex h-10 w-full rounded-lg border border-border bg-white px-3 text-xs font-semibold text-[#002855] focus:outline-2 focus:outline-[#772583]"
                   >
-                    <option value={15}>15 Minutes</option>
-                    <option value={30}>30 Minutes</option>
-                    <option value={45}>45 Minutes</option>
-                    <option value={60}>60 Minutes</option>
-                    <option value={120}>2 Hours</option>
+                    {windowSelectOptions.map((mins) => (
+                      <option key={mins} value={mins}>
+                        {mins === 120 ? "2 Hours" : `${mins} Minutes`}
+                      </option>
+                    ))}
                   </select>
                 </div>
 
@@ -1856,6 +1933,7 @@ export function AttendanceManagerView({
                     </div>
                     <span className="shrink-0 text-xs text-muted-foreground">
                       {new Date(sess.startsAt).toLocaleDateString("en-US", {
+                        timeZone: "Africa/Cairo",
                         month: "short",
                         day: "numeric",
                       })}
@@ -2144,6 +2222,7 @@ export function AttendanceManagerView({
                       ? ` · Window: ${formatSessionDateTime(sheetSession.checkinStartsAt)} – ${new Date(
                           sheetSession.checkinEndsAt
                         ).toLocaleTimeString("en-US", {
+                          timeZone: "Africa/Cairo",
                           hour: "numeric",
                           minute: "2-digit",
                         })}`

@@ -172,6 +172,7 @@ export async function memberCheckinAction(
   ok: boolean;
   error?: string;
   pointsAwarded?: number;
+  punctualityBonusAwarded?: number;
   isPunctual?: boolean;
   sessionTitle?: string;
 }> {
@@ -214,10 +215,12 @@ export async function memberCheckinAction(
     await clearRateLimit(personKey);
     safeRevalidateAttendance();
   } else {
-    await Promise.all([
-      recordRateLimitFailure(personKey, RATE_LIMIT_POLICIES.checkinPerson),
-      recordRateLimitFailure(ipKey, RATE_LIMIT_POLICIES.checkinIp),
-    ]);
+    await recordRateLimitFailure(personKey, RATE_LIMIT_POLICIES.checkinPerson);
+    const isInvalidCodeError =
+      /invalid check-in code|valid 6-digit numeric/i.test(res.error ?? "");
+    if (isInvalidCodeError) {
+      await recordRateLimitFailure(ipKey, RATE_LIMIT_POLICIES.checkinIp);
+    }
   }
   return res;
 }

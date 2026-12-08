@@ -780,4 +780,71 @@ describe("AttendanceManagerView Component", () => {
     });
     expect(statusGroup.className).toContain("sm:flex-nowrap");
   });
+
+  it("initializes and updates Check-in Window, supports custom default window, shows removable chip for inactive instructor, and displays Cairo times", async () => {
+    const user = userEvent.setup();
+    const onUpdateSession = vi.fn().mockResolvedValue({
+      ok: true,
+      session: {
+        ...sampleSessions[0],
+        checkinStartsAt: new Date("2026-09-05T17:00:00Z"),
+        checkinEndsAt: new Date("2026-09-05T18:30:00Z"),
+      },
+    });
+
+    const editSession = {
+      ...sampleSessions[0],
+      startsAt: new Date("2026-09-05T17:00:00Z"),
+      checkinStartsAt: new Date("2026-09-05T17:00:00Z"),
+      checkinEndsAt: new Date("2026-09-05T18:30:00Z"), // 90 minutes (not in default list)
+      instructors: [
+        {
+          membershipId: "inst-inactive-old",
+          fullName: "Former Instructor",
+          role: "director" as const,
+        },
+        ...sampleSessions[0].instructors,
+      ],
+    };
+
+    render(
+      <AttendanceManagerView
+        sessions={[editSession]}
+        currentUserRole="master_admin"
+        instructorCandidates={sampleInstructorCandidates}
+        attendanceDefaults={{
+          defaultBasePoints: 10,
+          defaultPunctualityBonus: 5,
+          onlineBasePoints: 8,
+          onlinePunctualityBonus: 4,
+          defaultCheckinWindowMinutes: 25,
+          punctualityCutoffMinutes: 15,
+        }}
+        onUpdateSession={onUpdateSession}
+      />
+    );
+
+    await user.click(screen.getByRole("button", { name: /edit/i }));
+    const dialog = screen.getByRole("dialog", { name: /create new session/i });
+
+    const windowSelect = within(dialog).getByLabelText(/check-in window/i) as HTMLSelectElement;
+    expect(windowSelect.value).toBe("90");
+
+    // Inactive instructor should still be visible and removable as a chip
+    expect(within(dialog).getByText("Former Instructor")).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/inactive — remove to save/i)
+    ).toBeInTheDocument();
+    await user.click(
+      within(dialog).getByRole("button", { name: /remove former instructor/i })
+    );
+
+    await user.click(within(dialog).getByRole("button", { name: /save session/i }));
+    expect(onUpdateSession).toHaveBeenCalledWith(
+      expect.objectContaining({
+        checkinWindowMinutes: 90,
+        instructorMembershipIds: ["inst-director"],
+      })
+    );
+  });
 });

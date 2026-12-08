@@ -228,7 +228,7 @@ async function MemberAttendanceContent({
                 )}
                 {record.bonusPoints !== undefined && record.bonusPoints > 0 && (
                   <p className="text-xs font-semibold text-[#2f600b]">
-                    +{record.bonusPoints} bonus
+                    +{record.bonusPoints} pts
                     {record.bonusReason ? ` · ${record.bonusReason}` : ""}
                   </p>
                 )}
@@ -302,7 +302,7 @@ async function MemberAttendanceContent({
                       {record.bonusPoints !== undefined &&
                         record.bonusPoints > 0 && (
                           <p className="mt-0.5 text-xs font-semibold text-[#2f600b]">
-                            +{record.bonusPoints} bonus
+                            +{record.bonusPoints} pts
                             {record.bonusReason
                               ? ` · ${record.bonusReason}`
                               : ""}

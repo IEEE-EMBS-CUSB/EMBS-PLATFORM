@@ -16,11 +16,11 @@ import {
   type SessionMode,
 } from "@/lib/season-settings";
 import { upsertScoreLedgerEntry } from "@/db/ledger";
+import { parseTaskDueAt } from "@/lib/format";
 import { deduplicateRecipientsByPerson } from "./tasks.service";
 import {
   formatMonthInCairo,
   getPostgresErrorCode,
-  isValidDateString,
   isValidHttpUrl,
   resolveActiveSeason,
   sanitizeDbError,
@@ -579,7 +579,8 @@ export async function createSessionAsActor(
   if (!trimmedTitle) {
     return { ok: false, error: "Session title is required." };
   }
-  if (!isValidDateString(input.startsAt)) {
+  const startsAtDate = parseTaskDueAt(input.startsAt);
+  if (!startsAtDate) {
     return { ok: false, error: "A valid session start date/time is required." };
   }
 
@@ -723,7 +724,6 @@ export async function createSessionAsActor(
       return { ok: false, error: instructorCheck.error };
     }
 
-    const startsAtDate = new Date(input.startsAt);
     const now = new Date();
     // Always assign 1 persistent 6-digit code / QR at creation so presenters can add it to slides early
     const code = await generateUnique6DigitCode(seasonId);
@@ -814,6 +814,7 @@ export interface UpdateSessionInput {
   locationAddress?: string | null;
   basePoints: number;
   punctualityBonus: number;
+  checkinWindowMinutes?: number;
   punctualityCutoffMinutes: number;
   instructorMembershipIds?: string[];
 }
@@ -826,8 +827,17 @@ export async function updateSessionAsActor(
   if (!trimmedTitle) {
     return { ok: false, error: "Session title is required." };
   }
-  if (!isValidDateString(input.startsAt)) {
+  const startsAtDate = parseTaskDueAt(input.startsAt);
+  if (!startsAtDate) {
     return { ok: false, error: "Please provide a valid session start date and time." };
+  }
+  if (
+    input.checkinWindowMinutes !== undefined &&
+    (!Number.isFinite(input.checkinWindowMinutes) ||
+      input.checkinWindowMinutes < 1 ||
+      input.checkinWindowMinutes > 720)
+  ) {
+    return { ok: false, error: "Check-in window must be between 1 and 720 minutes." };
   }
   if (!Number.isInteger(input.basePoints) || input.basePoints < 0 || input.basePoints > 500) {
     return { ok: false, error: "Base points must be an integer between 0 and 500." };
@@ -841,12 +851,12 @@ export async function updateSessionAsActor(
   }
   if (
     !Number.isInteger(input.punctualityCutoffMinutes) ||
-    input.punctualityCutoffMinutes < 1 ||
+    input.punctualityCutoffMinutes < 0 ||
     input.punctualityCutoffMinutes > 240
   ) {
     return {
       ok: false,
-      error: "Punctuality cutoff must be between 1 and 240 minutes.",
+      error: "Punctuality cutoff must be between 0 and 240 minutes.",
     };
   }
 
@@ -922,7 +932,6 @@ export async function updateSessionAsActor(
       };
     }
 
-    const startsAtDate = new Date(input.startsAt);
     const oldMonth = formatMonthInCairo(existing.startsAt);
     const newMonth = formatMonthInCairo(startsAtDate);
 
@@ -1000,6 +1009,9 @@ export async function updateSessionAsActor(
       validatedInstructors = instructorCheck.instructors;
     }
 
+    const attDefaults = normalizeSeasonSettings(
+      seasonRes.season.settingsJson
+    ).attendance;
     const canOverrideSessionPoints =
       actor.profile.role === "master_admin" ||
       actor.profile.role === "hr_admin" ||
@@ -1010,13 +1022,45 @@ export async function updateSessionAsActor(
       effectiveBasePoints = input.basePoints;
       effectivePunctualityBonus = input.punctualityBonus;
     } else if (sessionMode !== existing.sessionMode) {
-      const attDefaults = normalizeSeasonSettings(
-        seasonRes.season.settingsJson
-      ).attendance;
       const modeScoring = getAttendanceScoringForMode(attDefaults, sessionMode);
       effectiveBasePoints = modeScoring.basePoints;
       effectivePunctualityBonus = modeScoring.punctualityBonus;
     }
+
+    const startsAtChanged = existing.startsAt.getTime() !== startsAtDate.getTime();
+    const shouldRecomputeWindow =
+      startsAtChanged || input.checkinWindowMinutes !== undefined;
+    let nextCheckinOpen = existing.checkinOpen;
+    let nextCheckinStartsAt = existing.checkinStartsAt;
+    let nextCheckinEndsAt = existing.checkinEndsAt;
+    if (shouldRecomputeWindow) {
+      const existingWindowMins =
+        existing.checkinStartsAt && existing.checkinEndsAt
+          ? Math.min(
+              720,
+              Math.max(
+                1,
+                Math.round(
+                  (existing.checkinEndsAt.getTime() -
+                    existing.checkinStartsAt.getTime()) /
+                    60_000
+                )
+              )
+            )
+          : attDefaults.defaultCheckinWindowMinutes;
+      const windowMins = input.checkinWindowMinutes ?? existingWindowMins;
+      const computedWindow = computeInitialSessionWindow(
+        startsAtDate,
+        windowMins,
+        new Date()
+      );
+      nextCheckinOpen = computedWindow.checkinOpen;
+      nextCheckinStartsAt = computedWindow.checkinStartsAt;
+      nextCheckinEndsAt = computedWindow.checkinEndsAt;
+    }
+    const nextPunctualityStartsAt = startsAtChanged
+      ? null
+      : existing.punctualityStartsAt;
 
     const pointsOrMonthChanged =
       existing.basePoints !== effectiveBasePoints ||
@@ -1038,6 +1082,10 @@ export async function updateSessionAsActor(
           basePoints: effectiveBasePoints,
           punctualityBonus: effectivePunctualityBonus,
           punctualityCutoffMinutes: input.punctualityCutoffMinutes,
+          checkinOpen: nextCheckinOpen,
+          checkinStartsAt: nextCheckinStartsAt,
+          checkinEndsAt: nextCheckinEndsAt,
+          punctualityStartsAt: nextPunctualityStartsAt,
         })
         .where(eq(schema.branchSessions.id, existing.id))
         .returning();
@@ -1780,6 +1828,7 @@ export async function recordMemberCheckin(
   ok: boolean;
   error?: string;
   pointsAwarded?: number;
+  punctualityBonusAwarded?: number;
   isPunctual?: boolean;
   sessionTitle?: string;
 }> {
@@ -1870,10 +1919,14 @@ export async function recordMemberCheckin(
       };
     }
 
-    // Prevent a multi-hat person from double-checking-in to the same session under two hats
+    // Prevent a multi-hat person from double-checking-in to the same session under two hats,
+    // while allowing members previously marked absent/excused to upgrade cleanly to present
     const personMembershipIds = personSeasonMemberships.map((m) => m.id);
     const [existing] = await db
-      .select({ id: schema.attendanceRecords.id })
+      .select({
+        id: schema.attendanceRecords.id,
+        status: schema.attendanceRecords.status,
+      })
       .from(schema.attendanceRecords)
       .where(
         and(
@@ -1883,30 +1936,50 @@ export async function recordMemberCheckin(
       )
       .limit(1);
 
-    if (existing) {
+    if (existing && existing.status === "present") {
       return { ok: false, error: "You have already checked in to this session." };
     }
 
     const isPunctual = isCheckinPunctual(sessionRow, now);
     const isAttendee = member.role === "attendee";
+    const punctualityBonusAwarded =
+      !isAttendee && isPunctual ? sessionRow.punctualityBonus : 0;
     const pointsAwarded = isAttendee
       ? 0
-      : sessionRow.basePoints + (isPunctual ? sessionRow.punctualityBonus : 0);
+      : sessionRow.basePoints + punctualityBonusAwarded;
 
     const monthKey = formatMonthInCairo(sessionRow.startsAt);
 
     await withTransaction(async (tx) => {
-      const [record] = await tx
-        .insert(schema.attendanceRecords)
-        .values({
-          sessionId: sessionRow.id,
-          membershipId: member.id,
-          checkedInAt: now,
-          statusUpdatedAt: now,
-          isPunctual,
-          pointsAwarded,
-        })
-        .returning();
+      const record = existing
+        ? (
+            await tx
+              .update(schema.attendanceRecords)
+              .set({
+                membershipId: member.id,
+                status: "present",
+                checkedInAt: now,
+                statusUpdatedAt: now,
+                isPunctual,
+                pointsAwarded,
+                overrideReason: null,
+              })
+              .where(eq(schema.attendanceRecords.id, existing.id))
+              .returning()
+          )[0]!
+        : (
+            await tx
+              .insert(schema.attendanceRecords)
+              .values({
+                sessionId: sessionRow.id,
+                membershipId: member.id,
+                checkedInAt: now,
+                statusUpdatedAt: now,
+                isPunctual,
+                pointsAwarded,
+              })
+              .returning()
+          )[0]!;
 
       if (!isAttendee && pointsAwarded > 0) {
         await upsertScoreLedgerEntry(tx, {
@@ -1920,12 +1993,22 @@ export async function recordMemberCheckin(
           points: pointsAwarded,
           reason: `Attendance: ${sessionRow.title}${isPunctual ? " (Punctual)" : ""}`,
         });
+      } else if (!isAttendee && existing) {
+        await tx
+          .delete(schema.scoreLedger)
+          .where(
+            and(
+              eq(schema.scoreLedger.sourceType, "attendance"),
+              eq(schema.scoreLedger.sourceId, record.id)
+            )
+          );
       }
     });
 
     return {
       ok: true,
       pointsAwarded,
+      punctualityBonusAwarded,
       isPunctual,
       sessionTitle: sessionRow.title,
     };

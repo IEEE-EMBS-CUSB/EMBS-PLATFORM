@@ -59,4 +59,31 @@ describe("LiveCheckinCard Component", () => {
       await screen.findByText(/this check-in window has expired/i)
     ).toBeInTheDocument();
   });
+
+  it("shows zero-point confirmation copy cleanly without defaulting to +10 pts or punctual bonus", async () => {
+    const user = userEvent.setup();
+    const handleCheckin = vi.fn().mockResolvedValue({
+      ok: true,
+      pointsAwarded: 0,
+      punctualityBonusAwarded: 0,
+      isPunctual: true,
+      sessionTitle: "Practice Briefing",
+    });
+
+    render(
+      <LiveCheckinCard
+        membershipId="mem-123"
+        onCheckin={handleCheckin}
+      />
+    );
+
+    await user.type(screen.getByLabelText(/enter 6-digit check-in code/i), "112233");
+    await user.click(screen.getByRole("button", { name: /check in/i }));
+
+    expect(
+      await screen.findByText(/checked in — attendance recorded/i)
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/punctual bonus included/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/\+10 pts/i)).not.toBeInTheDocument();
+  });
 });
