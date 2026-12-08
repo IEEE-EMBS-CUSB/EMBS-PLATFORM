@@ -478,6 +478,37 @@ export async function addCommitteeAsActor(
         tracks.find((t) => t.slug === targetSlug)?.id ?? tracks[0]?.id ?? null;
     }
 
+    const [existingBySlug] = await db
+      .select()
+      .from(schema.committees)
+      .where(
+        and(
+          eq(schema.committees.seasonId, seasonId),
+          eq(schema.committees.slug, slug)
+        )
+      )
+      .limit(1);
+
+    if (existingBySlug && !existingBySlug.isActive) {
+      const [reactivated] = await db
+        .update(schema.committees)
+        .set({
+          name: trimmedName,
+          trackId: resolvedTrackId,
+          category: derivedCategory,
+          isActive: true,
+        })
+        .where(eq(schema.committees.id, existingBySlug.id))
+        .returning();
+
+      return {
+        ok: true,
+        committeeId: reactivated.id,
+        slug: reactivated.slug,
+        trackId: reactivated.trackId,
+      };
+    }
+
     const [inserted] = await db
       .insert(schema.committees)
       .values({

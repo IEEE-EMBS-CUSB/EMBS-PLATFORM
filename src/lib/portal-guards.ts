@@ -17,7 +17,7 @@ export async function requireMemberSession(): Promise<SessionUser> {
     redirect("/login?session=invalid");
   }
   if (session.participantType !== "member") {
-    redirect("/attendee");
+    redirect("/api/session/refresh");
   }
   return session;
 }
@@ -28,7 +28,7 @@ export async function requireAttendeeSession(): Promise<SessionUser> {
     redirect("/login?session=invalid");
   }
   if (session.participantType !== "attendee") {
-    redirect("/member");
+    redirect("/api/session/refresh");
   }
   return session;
 }
@@ -42,7 +42,7 @@ export async function requireOperationalSession(): Promise<{
     redirect("/login?session=invalid");
   }
   if (session.participantType !== "member") {
-    redirect("/attendee");
+    redirect("/api/session/refresh");
   }
 
   const profile = await getOperationalUserProfile(
@@ -54,7 +54,7 @@ export async function requireOperationalSession(): Promise<{
   }
 
   if (!isOperationalRole(profile.role)) {
-    redirect("/member");
+    redirect("/api/session/refresh");
   }
 
   return { session, profile };

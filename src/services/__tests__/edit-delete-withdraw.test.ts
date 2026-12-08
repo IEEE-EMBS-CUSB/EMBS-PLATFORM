@@ -372,8 +372,8 @@ describe("Edit, Delete, and Withdraw flows across Feedback, Sessions, Roster, Ta
     );
     expect(denied.ok).toBe(false);
 
-    // Committee head updates session title and points (10+5 -> 20+10 = 30)
-    const edited = await updateSessionAsActor(
+    // Committee head updates session title/slides/location, while custom points are ignored
+    const headEdited = await updateSessionAsActor(
       {
         sessionId: sessId,
         title: `Session Fixed ${RUN_ID}`,
@@ -387,6 +387,35 @@ describe("Edit, Delete, and Withdraw flows across Feedback, Sessions, Roster, Ta
         instructorMembershipIds: [headActor.profile.id],
       },
       headActor
+    );
+    expect(headEdited.ok).toBe(true);
+
+    const [headAttRow] = await db
+      .select()
+      .from(schema.attendanceRecords)
+      .where(
+        and(
+          eq(schema.attendanceRecords.sessionId, sessId),
+          eq(schema.attendanceRecords.membershipId, memberMemId)
+        )
+      );
+    expect(headAttRow?.pointsAwarded).toBe(15);
+
+    // HR admin overrides session points (10+5 -> 20+10 = 30) and recalculates ledger
+    const edited = await updateSessionAsActor(
+      {
+        sessionId: sessId,
+        title: `Session Fixed ${RUN_ID}`,
+        startsAt: "2026-12-15T17:00:00.000Z",
+        sessionMode: "offline",
+        slideDeckUrl: "https://slides.example.com/v2",
+        locationAddress: "Room 202",
+        basePoints: 20,
+        punctualityBonus: 10,
+        punctualityCutoffMinutes: 15,
+        instructorMembershipIds: [headActor.profile.id],
+      },
+      hrAdminActor
     );
     expect(edited.ok).toBe(true);
 

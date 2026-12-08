@@ -10,6 +10,7 @@ import {
   assignMemberCommitteeAsActor,
   assignMemberRoleAsActor,
   bulkImportRosterAsActor,
+  reactivateRosterMemberAsActor,
   removeRosterMemberAsActor,
   resetMemberPasswordAsActor,
   updatePersonInfoAsActor,
@@ -50,6 +51,14 @@ export async function removeRosterMemberAction(memberId: string) {
   const actor = await getActorContext();
   if (!actor) return unauthorizedResult();
   const res = await removeRosterMemberAsActor(memberId, actor);
+  if (res.ok) safeRevalidateRoster();
+  return res;
+}
+
+export async function reactivateRosterMemberAction(memberId: string) {
+  const actor = await getActorContext();
+  if (!actor) return unauthorizedResult();
+  const res = await reactivateRosterMemberAsActor(memberId, actor);
   if (res.ok) safeRevalidateRoster();
   return res;
 }

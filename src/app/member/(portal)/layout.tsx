@@ -41,7 +41,7 @@ export default async function MemberPortalLayout({
       opProfile.role === "director" ||
       opProfile.role === "hr_admin")
   ) {
-    redirect("/hr");
+    redirect("/api/session/refresh");
   }
 
   const role: MembershipRole =

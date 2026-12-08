@@ -1436,8 +1436,8 @@ export async function updateTaskAsActor(
     );
     if (
       directorTrackCommitteeIds &&
-      task.committeeId &&
-      !directorTrackCommitteeIds.has(task.committeeId)
+      ((task.committeeId && !directorTrackCommitteeIds.has(task.committeeId)) ||
+        (!task.committeeId && !isCreator))
     ) {
       return {
         ok: false,
@@ -1519,8 +1519,8 @@ export async function deleteTaskAsActor(
     );
     if (
       directorTrackCommitteeIds &&
-      task.committeeId &&
-      !directorTrackCommitteeIds.has(task.committeeId)
+      ((task.committeeId && !directorTrackCommitteeIds.has(task.committeeId)) ||
+        (!task.committeeId && !isCreator))
     ) {
       return {
         ok: false,

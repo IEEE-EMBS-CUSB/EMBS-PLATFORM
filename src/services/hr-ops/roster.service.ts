@@ -1,6 +1,6 @@
 import { db, withTransaction } from "@/db";
 import * as schema from "@/db/schema";
-import { and, eq, inArray, ne } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne } from "drizzle-orm";
 import { resetPersonPassword } from "@/services/auth-password.service";
 import { hashPassword, getDefaultMemberPassword } from "@/lib/password";
 import { normalizeEmail, type MembershipRole } from "@/lib/auth-helpers";
@@ -269,6 +269,12 @@ export async function addRosterMemberAsActor(
           resolvedPersonId = existingPerson.id;
           isExistingPerson = true;
           resolvedPhone = existingPerson.phoneNumber ?? normalizedPhone;
+          if (!existingPerson.isActive) {
+            await tx
+              .update(schema.persons)
+              .set({ isActive: true, updatedAt: new Date() })
+              .where(eq(schema.persons.id, existingPerson.id));
+          }
           if (!existingPerson.phoneNumber && normalizedPhone) {
             await tx
               .update(schema.persons)
@@ -293,30 +299,87 @@ export async function addRosterMemberAsActor(
           resolvedPhone = createdPerson.phoneNumber;
         }
 
-        const [membership] = await tx
-          .insert(schema.rosterMemberships)
-          .values({
-            seasonId,
-            personId: resolvedPersonId,
-            role: input.role,
-            committeeId: input.role === "director" ? null : committeeId,
-            trackedCommitteeId,
-            managedTrackId,
-            isActive: true,
-          })
-          .returning();
+        const resolvedCommitteeId = input.role === "director" ? null : committeeId;
+        const inactiveMatchWhere =
+          input.role === "master_admin" || input.role === "hr_admin"
+            ? and(
+                eq(schema.rosterMemberships.seasonId, seasonId),
+                eq(schema.rosterMemberships.personId, resolvedPersonId),
+                eq(schema.rosterMemberships.role, input.role),
+                eq(schema.rosterMemberships.isActive, false)
+              )
+            : input.role === "director"
+              ? and(
+                  eq(schema.rosterMemberships.seasonId, seasonId),
+                  eq(schema.rosterMemberships.personId, resolvedPersonId),
+                  eq(schema.rosterMemberships.role, "director"),
+                  managedTrackId
+                    ? eq(schema.rosterMemberships.managedTrackId, managedTrackId)
+                    : isNull(schema.rosterMemberships.managedTrackId),
+                  eq(schema.rosterMemberships.isActive, false)
+                )
+              : and(
+                  eq(schema.rosterMemberships.seasonId, seasonId),
+                  eq(schema.rosterMemberships.personId, resolvedPersonId),
+                  eq(schema.rosterMemberships.role, input.role),
+                  resolvedCommitteeId
+                    ? eq(schema.rosterMemberships.committeeId, resolvedCommitteeId)
+                    : isNull(schema.rosterMemberships.committeeId),
+                  eq(schema.rosterMemberships.isActive, false)
+                );
 
-        if (input.role === "hr_member" && trackedCommitteeIds.length > 0) {
+        const [inactiveExisting] = isExistingPerson
+          ? await tx
+              .select()
+              .from(schema.rosterMemberships)
+              .where(inactiveMatchWhere)
+              .limit(1)
+          : [];
+
+        const membership = inactiveExisting
+          ? (
+              await tx
+                .update(schema.rosterMemberships)
+                .set({
+                  committeeId: resolvedCommitteeId,
+                  trackedCommitteeId,
+                  managedTrackId,
+                  isActive: true,
+                })
+                .where(eq(schema.rosterMemberships.id, inactiveExisting.id))
+                .returning()
+            )[0]
+          : (
+              await tx
+                .insert(schema.rosterMemberships)
+                .values({
+                  seasonId,
+                  personId: resolvedPersonId,
+                  role: input.role,
+                  committeeId: resolvedCommitteeId,
+                  trackedCommitteeId,
+                  managedTrackId,
+                  isActive: true,
+                })
+                .returning()
+            )[0];
+
+        if (input.role === "hr_member") {
           await tx
-            .insert(schema.hrMemberTrackedCommittees)
-            .values(
-              trackedCommitteeIds.map((tcId) => ({
-                seasonId,
-                membershipId: membership.id,
-                committeeId: tcId,
-              }))
-            )
-            .onConflictDoNothing();
+            .delete(schema.hrMemberTrackedCommittees)
+            .where(eq(schema.hrMemberTrackedCommittees.membershipId, membership.id));
+          if (trackedCommitteeIds.length > 0) {
+            await tx
+              .insert(schema.hrMemberTrackedCommittees)
+              .values(
+                trackedCommitteeIds.map((tcId) => ({
+                  seasonId,
+                  membershipId: membership.id,
+                  committeeId: tcId,
+                }))
+              )
+              .onConflictDoNothing();
+          }
         }
 
         return {
@@ -592,6 +655,51 @@ export async function removeRosterMemberAsActor(
   }
 }
 
+export async function reactivateRosterMemberAsActor(
+  memberId: string,
+  actor: RosterActor
+) {
+  if (!canAssignRoles(actor.profile.role)) {
+    return {
+      ok: false,
+      error: "Unauthorized: only Master Admin can reactivate roster members.",
+    };
+  }
+  try {
+    const [target] = await db
+      .select()
+      .from(schema.rosterMemberships)
+      .where(eq(schema.rosterMemberships.id, memberId))
+      .limit(1);
+
+    if (!target) {
+      return { ok: false, error: "Member not found." };
+    }
+
+    const seasonRes = await resolveMutableSeason(target.seasonId);
+    if (!seasonRes.ok) return { ok: false, error: seasonRes.error };
+
+    await withTransaction(async (tx) => {
+      await tx
+        .update(schema.persons)
+        .set({ isActive: true, updatedAt: new Date() })
+        .where(eq(schema.persons.id, target.personId));
+
+      await tx
+        .update(schema.rosterMemberships)
+        .set({ isActive: true })
+        .where(eq(schema.rosterMemberships.id, memberId));
+    });
+
+    return { ok: true };
+  } catch (err: unknown) {
+    return {
+      ok: false,
+      error: sanitizeDbError(err, "Failed to reactivate member."),
+    };
+  }
+}
+
 export async function resetMemberPasswordAsActor(
   memberId: string,
   actor: RosterActor
@@ -615,6 +723,14 @@ export async function resetMemberPasswordAsActor(
 
     if (!target) {
       return { ok: false, tempPassword: "", error: "Member not found." };
+    }
+
+    if (isSamePersonOrMembership(actor.profile, target)) {
+      return {
+        ok: false,
+        tempPassword: "",
+        error: "You cannot reset your own password from the roster.",
+      };
     }
 
     const seasonRes = await resolveMutableSeason(target.seasonId);
@@ -683,6 +799,17 @@ export async function assignMemberRoleAsActor(
 
     const seasonRes = await resolveMutableSeason(target.seasonId);
     if (!seasonRes.ok) return { ok: false, error: seasonRes.error };
+
+    if (
+      isSamePersonOrMembership(actor.profile, target) &&
+      (target.id === actor.profile.id ||
+        (target.role === "master_admin" && newRole !== "master_admin"))
+    ) {
+      return {
+        ok: false,
+        error: "You cannot change or demote your own active role.",
+      };
+    }
 
     if (newRole === "hr_member") {
       const hrComm = await ensureHrCommitteeForSeason(target.seasonId);
@@ -1085,6 +1212,7 @@ export async function updatePersonPhoneNumberAsActor(
         id: schema.rosterMemberships.id,
         personId: schema.rosterMemberships.personId,
         seasonId: schema.rosterMemberships.seasonId,
+        role: schema.rosterMemberships.role,
       })
       .from(schema.rosterMemberships)
       .where(eq(schema.rosterMemberships.id, memberId))
@@ -1096,6 +1224,30 @@ export async function updatePersonPhoneNumberAsActor(
 
     const seasonRes = await resolveMutableSeason(target.seasonId);
     if (!seasonRes.ok) return { ok: false, error: seasonRes.error };
+
+    // Prevent HR Admin from modifying executive leadership or other HR Admins across any hat
+    if (actor.profile.role === "hr_admin") {
+      const personMemberships = await db
+        .select({ role: schema.rosterMemberships.role })
+        .from(schema.rosterMemberships)
+        .where(
+          and(
+            eq(schema.rosterMemberships.personId, target.personId),
+            eq(schema.rosterMemberships.isActive, true)
+          )
+        );
+      const rolesToCheck: MembershipRole[] = [
+        target.role as MembershipRole,
+        ...personMemberships.map((m) => m.role as MembershipRole),
+      ];
+      if (isProtectedFromHrAdminPasswordReset(rolesToCheck)) {
+        return {
+          ok: false,
+          error:
+            "Unauthorized: HR Admin cannot edit executive leadership or other HR Admins.",
+        };
+      }
+    }
 
     if (normalizedPhone) {
       const [conflict] = await db

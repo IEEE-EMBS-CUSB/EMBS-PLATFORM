@@ -42,7 +42,7 @@ export default async function CheckinPage({ searchParams }: CheckinPageProps) {
     const nextTarget = cleanCode
       ? `/checkin?code=${encodeURIComponent(cleanCode)}`
       : "/checkin";
-    redirect(`/login?next=${encodeURIComponent(nextTarget)}`);
+    redirect(`/login?session=invalid&next=${encodeURIComponent(nextTarget)}`);
   }
 
   const destinationPath = getAttendanceDestination(

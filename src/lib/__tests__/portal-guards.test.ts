@@ -40,7 +40,7 @@ describe("portal-guards", () => {
       expect(mockRedirect).toHaveBeenCalledWith("/login?session=invalid");
     });
 
-    it("redirects to /attendee when participant is attendee", async () => {
+    it("redirects to /api/session/refresh when participant is attendee", async () => {
       mockSession = {
         sessionId: "s-1",
         personId: "p-att-1",
@@ -52,8 +52,8 @@ describe("portal-guards", () => {
         issuedAt: new Date().toISOString(),
         expiresAt: new Date().toISOString(),
       };
-      await expect(requireMemberSession()).rejects.toThrow("REDIRECT:/attendee");
-      expect(mockRedirect).toHaveBeenCalledWith("/attendee");
+      await expect(requireMemberSession()).rejects.toThrow("REDIRECT:/api/session/refresh");
+      expect(mockRedirect).toHaveBeenCalledWith("/api/session/refresh");
     });
 
     it("returns session user when valid member session exists", async () => {
@@ -80,7 +80,7 @@ describe("portal-guards", () => {
       expect(mockRedirect).toHaveBeenCalledWith("/login?session=invalid");
     });
 
-    it("redirects to /member when participant is member", async () => {
+    it("redirects to /api/session/refresh when participant is member", async () => {
       mockSession = {
         sessionId: "s-1",
         personId: "p-mem-1",
@@ -92,8 +92,8 @@ describe("portal-guards", () => {
         issuedAt: new Date().toISOString(),
         expiresAt: new Date().toISOString(),
       };
-      await expect(requireAttendeeSession()).rejects.toThrow("REDIRECT:/member");
-      expect(mockRedirect).toHaveBeenCalledWith("/member");
+      await expect(requireAttendeeSession()).rejects.toThrow("REDIRECT:/api/session/refresh");
+      expect(mockRedirect).toHaveBeenCalledWith("/api/session/refresh");
     });
   });
 
@@ -104,7 +104,7 @@ describe("portal-guards", () => {
       expect(mockRedirect).toHaveBeenCalledWith("/login?session=invalid");
     });
 
-    it("redirects to /attendee when participant is attendee", async () => {
+    it("redirects to /api/session/refresh when participant is attendee", async () => {
       mockSession = {
         sessionId: "s-1",
         personId: "p-att-1",
@@ -116,8 +116,8 @@ describe("portal-guards", () => {
         issuedAt: new Date().toISOString(),
         expiresAt: new Date().toISOString(),
       };
-      await expect(requireOperationalSession()).rejects.toThrow("REDIRECT:/attendee");
-      expect(mockRedirect).toHaveBeenCalledWith("/attendee");
+      await expect(requireOperationalSession()).rejects.toThrow("REDIRECT:/api/session/refresh");
+      expect(mockRedirect).toHaveBeenCalledWith("/api/session/refresh");
     });
 
     it("redirects to /login?session=invalid if operational profile cannot be found", async () => {
@@ -137,7 +137,7 @@ describe("portal-guards", () => {
       expect(mockRedirect).toHaveBeenCalledWith("/login?session=invalid");
     });
 
-    it("redirects plain member to /member (non-operational role)", async () => {
+    it("redirects plain member to /api/session/refresh (non-operational role)", async () => {
       mockSession = {
         sessionId: "s-1",
         personId: "p-mem-1",
@@ -159,8 +159,8 @@ describe("portal-guards", () => {
         committeeName: "Robotics",
         managedTrackId: null,
       };
-      await expect(requireOperationalSession()).rejects.toThrow("REDIRECT:/member");
-      expect(mockRedirect).toHaveBeenCalledWith("/member");
+      await expect(requireOperationalSession()).rejects.toThrow("REDIRECT:/api/session/refresh");
+      expect(mockRedirect).toHaveBeenCalledWith("/api/session/refresh");
     });
 
     it("allows access and returns session + profile for authorized operational roles", async () => {

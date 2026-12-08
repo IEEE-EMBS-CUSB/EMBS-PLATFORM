@@ -1000,9 +1000,27 @@ export async function updateSessionAsActor(
       validatedInstructors = instructorCheck.instructors;
     }
 
+    const canOverrideSessionPoints =
+      actor.profile.role === "master_admin" ||
+      actor.profile.role === "hr_admin" ||
+      actor.profile.role === "hr_member";
+    let effectiveBasePoints = existing.basePoints;
+    let effectivePunctualityBonus = existing.punctualityBonus;
+    if (canOverrideSessionPoints) {
+      effectiveBasePoints = input.basePoints;
+      effectivePunctualityBonus = input.punctualityBonus;
+    } else if (sessionMode !== existing.sessionMode) {
+      const attDefaults = normalizeSeasonSettings(
+        seasonRes.season.settingsJson
+      ).attendance;
+      const modeScoring = getAttendanceScoringForMode(attDefaults, sessionMode);
+      effectiveBasePoints = modeScoring.basePoints;
+      effectivePunctualityBonus = modeScoring.punctualityBonus;
+    }
+
     const pointsOrMonthChanged =
-      existing.basePoints !== input.basePoints ||
-      existing.punctualityBonus !== input.punctualityBonus ||
+      existing.basePoints !== effectiveBasePoints ||
+      existing.punctualityBonus !== effectivePunctualityBonus ||
       oldMonth !== newMonth ||
       existing.title !== trimmedTitle;
 
@@ -1017,8 +1035,8 @@ export async function updateSessionAsActor(
           webConferencingUrl,
           locationUrl,
           locationAddress,
-          basePoints: input.basePoints,
-          punctualityBonus: input.punctualityBonus,
+          basePoints: effectiveBasePoints,
+          punctualityBonus: effectivePunctualityBonus,
           punctualityCutoffMinutes: input.punctualityCutoffMinutes,
         })
         .where(eq(schema.branchSessions.id, existing.id))
@@ -1055,7 +1073,7 @@ export async function updateSessionAsActor(
           const nextPoints =
             isAttendee || rec.status !== "present"
               ? 0
-              : input.basePoints + (rec.isPunctual ? input.punctualityBonus : 0);
+              : effectiveBasePoints + (rec.isPunctual ? effectivePunctualityBonus : 0);
 
           if (nextPoints !== rec.pointsAwarded) {
             await tx
@@ -1611,6 +1629,15 @@ export async function setSessionMemberAttendanceAsActor(
         ok: false,
         error:
           "Committee session attendance is for committee members only. Heads attend branch-wide sessions.",
+      };
+    }
+    if (
+      session.committeeId !== null &&
+      member.committeeId !== session.committeeId
+    ) {
+      return {
+        ok: false,
+        error: "Member does not belong to this session's committee.",
       };
     }
 

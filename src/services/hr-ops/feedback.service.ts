@@ -422,6 +422,22 @@ export async function updateHrFeedbackAsActor(
     const seasonRes = await resolveActiveSeason(existing.seasonId);
     if (!seasonRes.ok) return { ok: false, error: seasonRes.error };
 
+    const directorTrackCommitteeIds = await getDirectorTrackCommitteeIds(
+      seasonRes.season.id,
+      actor.profile.role,
+      actor.profile.managedTrackId
+    );
+    if (
+      directorTrackCommitteeIds &&
+      (!member.committeeId || !directorTrackCommitteeIds.has(member.committeeId))
+    ) {
+      return {
+        ok: false,
+        error:
+          "Unauthorized: Track Directors can only modify feedback for members in their assigned committee track.",
+      };
+    }
+
     const seasonSettings = normalizeSeasonSettings(
       seasonRes.season.settingsJson
     );
@@ -588,6 +604,42 @@ export async function deleteHrFeedbackAsActor(
 
     const seasonRes = await resolveActiveSeason(existing.seasonId);
     if (!seasonRes.ok) return { ok: false, error: seasonRes.error };
+
+    if (member) {
+      const permCtx: UserPermissionContext = {
+        id: actor.profile.id,
+        email: actor.profile.email ?? "",
+        role: actor.profile.role,
+        committeeId: actor.profile.committeeId,
+        trackedCommitteeId: actor.profile.trackedCommitteeId,
+      };
+      if (
+        !isAdminEditor &&
+        !canGiveFeedback(permCtx, member.committeeId, member.role as MembershipRole)
+      ) {
+        return {
+          ok: false,
+          error:
+            "Unauthorized: you can only delete feedback within your assigned scope.",
+        };
+      }
+      const directorTrackCommitteeIds = await getDirectorTrackCommitteeIds(
+        seasonRes.season.id,
+        actor.profile.role,
+        actor.profile.managedTrackId
+      );
+      if (
+        directorTrackCommitteeIds &&
+        (!member.committeeId ||
+          !directorTrackCommitteeIds.has(member.committeeId))
+      ) {
+        return {
+          ok: false,
+          error:
+            "Unauthorized: Track Directors can only delete feedback for members in their assigned committee track.",
+        };
+      }
+    }
 
     const sourceId = `feedback:${existing.id}`;
 

@@ -88,6 +88,8 @@ interface RosterManagerViewProps {
   members: RosterMemberItem[];
   peopleDirectory?: PersonDirectoryEntry[];
   currentUserRole?: MembershipRole;
+  currentUserId?: string;
+  currentUserPersonId?: string;
   scopedTrackName?: string | null;
   availableCommittees?: CommitteeOption[];
   availableTracks?: TrackOption[];
@@ -131,6 +133,9 @@ interface RosterManagerViewProps {
   >;
   onBulkImport?: (csvContent: string) => Promise<BulkImportResult>;
   onRemoveMember?: (
+    memberId: string
+  ) => Promise<{ ok: boolean; error?: string } | void>;
+  onReactivateMember?: (
     memberId: string
   ) => Promise<{ ok: boolean; error?: string } | void>;
   onUpdatePhone?: (
@@ -187,6 +192,8 @@ export function RosterManagerView({
   members: initialMembers,
   peopleDirectory = [],
   currentUserRole = "master_admin",
+  currentUserId,
+  currentUserPersonId,
   scopedTrackName = null,
   availableCommittees = [
     { id: "comm-ai-ml", name: "AI and Machine Learning" },
@@ -215,6 +222,7 @@ export function RosterManagerView({
   onAddMember,
   onBulkImport,
   onRemoveMember,
+  onReactivateMember,
   onUpdatePhone,
   onUpdatePersonInfo,
 }: RosterManagerViewProps) {
@@ -286,6 +294,7 @@ export function RosterManagerView({
   } | null>(null);
   const [resettingId, setResettingId] = useState<string | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
+  const [reactivatingId, setReactivatingId] = useState<string | null>(null);
 
   const isMaster = canAssignRoles(currentUserRole);
   const canAssignHr = canAssignHrCommittees(currentUserRole);
@@ -981,13 +990,38 @@ export function RosterManagerView({
           return;
         }
       }
-      setMembers((prev) => prev.filter((m) => m.id !== member.id));
+      setMembers((prev) =>
+        prev.map((m) => (m.id === member.id ? { ...m, isActive: false } : m))
+      );
     } catch (err: unknown) {
       setActionError(
         err instanceof Error ? err.message : "Failed to remove member."
       );
     } finally {
       setRemovingId(null);
+    }
+  };
+
+  const handleReactivateMember = async (member: RosterMemberItem) => {
+    setReactivatingId(member.id);
+    setActionError(null);
+    try {
+      if (onReactivateMember) {
+        const res = await onReactivateMember(member.id);
+        if (res && !res.ok) {
+          setActionError(res.error ?? "Failed to reactivate member.");
+          return;
+        }
+      }
+      setMembers((prev) =>
+        prev.map((m) => (m.id === member.id ? { ...m, isActive: true } : m))
+      );
+    } catch (err: unknown) {
+      setActionError(
+        err instanceof Error ? err.message : "Failed to reactivate member."
+      );
+    } finally {
+      setReactivatingId(null);
     }
   };
 
@@ -1734,12 +1768,25 @@ export function RosterManagerView({
                 PROTECTED_RESET_ROLES.has(r.role)
               );
 
-              const canEditThisRole = isMaster;
+              const isSelfMembership = Boolean(
+                (currentUserId && m.id === currentUserId) ||
+                  (currentUserPersonId && m.personId === currentUserPersonId)
+              );
+              const canEditThisRole =
+                isMaster &&
+                m.isActive &&
+                !(
+                  isSelfMembership &&
+                  ((currentUserId && m.id === currentUserId) ||
+                    m.role === "master_admin")
+                );
               const canAssignThisCommittee =
-                isMaster || (canAssignHr && m.role === "hr_member");
+                m.isActive &&
+                (isMaster || (canAssignHr && m.role === "hr_member"));
               const canResetThisPassword =
-                isMaster ||
-                (currentUserRole === "hr_admin" && !hasProtectedHat);
+                !isSelfMembership &&
+                (isMaster ||
+                  (currentUserRole === "hr_admin" && !hasProtectedHat));
 
               return (
                 <div
@@ -2117,38 +2164,63 @@ export function RosterManagerView({
                           <span>Reset Password</span>
                         </Button>
                       )}
-                      {isMaster && (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() =>
-                            m.role !== "master_admin" &&
-                            handleRemoveMember(m)
-                          }
-                          disabled={
-                            removingId === m.id ||
-                            m.role === "master_admin"
-                          }
-                          title={
-                            m.role === "master_admin"
-                              ? "Master Admin cannot be removed"
-                              : undefined
-                          }
-                          aria-label={`Remove ${m.fullName} from roster`}
-                          className={
-                            m.role === "master_admin"
-                              ? "h-8 gap-1.5 border-border text-xs font-semibold text-muted-foreground"
-                              : "h-8 gap-1.5 border-[#ba0c2f]/30 text-xs font-semibold text-[#ba0c2f] hover:bg-[#ba0c2f]/10"
-                          }
-                        >
-                          <Trash2
-                            className="h-3.5 w-3.5"
-                            aria-hidden="true"
-                          />
-                          <span>Remove</span>
-                        </Button>
-                      )}
+                      {isMaster &&
+                        (m.isActive ? (
+                          (() => {
+                            const removeDisabled =
+                              isSelfMembership || m.role === "master_admin";
+                            return (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() =>
+                                  !removeDisabled && handleRemoveMember(m)
+                                }
+                                disabled={removingId === m.id || removeDisabled}
+                                title={
+                                  isSelfMembership
+                                    ? "You cannot remove your own account"
+                                    : m.role === "master_admin"
+                                      ? "Master Admin cannot be removed"
+                                      : undefined
+                                }
+                                aria-label={`Remove ${m.fullName} from roster`}
+                                className={
+                                  removeDisabled
+                                    ? "h-8 gap-1.5 border-border text-xs font-semibold text-muted-foreground"
+                                    : "h-8 gap-1.5 border-[#ba0c2f]/30 text-xs font-semibold text-[#ba0c2f] hover:bg-[#ba0c2f]/10"
+                                }
+                              >
+                                <Trash2
+                                  className="h-3.5 w-3.5"
+                                  aria-hidden="true"
+                                />
+                                <span>Remove</span>
+                              </Button>
+                            );
+                          })()
+                        ) : (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleReactivateMember(m)}
+                            disabled={reactivatingId === m.id}
+                            aria-label={`Reactivate ${m.fullName}`}
+                            className="h-8 gap-1.5 border-[#007377]/30 text-xs font-semibold text-[#007377] hover:bg-[#007377]/10"
+                          >
+                            <UserCheck
+                              className="h-3.5 w-3.5"
+                              aria-hidden="true"
+                            />
+                            <span>
+                              {reactivatingId === m.id
+                                ? "Reactivating..."
+                                : "Reactivate"}
+                            </span>
+                          </Button>
+                        ))}
                     </div>
                   )}
                 </div>

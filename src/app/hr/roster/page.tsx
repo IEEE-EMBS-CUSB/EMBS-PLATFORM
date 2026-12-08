@@ -18,6 +18,7 @@ import {
   assignDirectorTrackAction,
   addRosterMemberAction,
   bulkImportRosterAction,
+  reactivateRosterMemberAction,
   removeRosterMemberAction,
   updatePersonInfoAction,
   updatePersonPhoneAction,
@@ -228,6 +229,8 @@ export default async function HrRosterPage() {
       members={members}
       peopleDirectory={peopleDirectory}
       currentUserRole={profile.role}
+      currentUserId={profile.id}
+      currentUserPersonId={profile.personId}
       scopedTrackName={
         profile.role === "director" ? profile.managedTrackName ?? null : null
       }
@@ -243,6 +246,7 @@ export default async function HrRosterPage() {
       onAddMember={addRosterMemberAction}
       onBulkImport={bulkImportRosterAction}
       onRemoveMember={removeRosterMemberAction}
+      onReactivateMember={reactivateRosterMemberAction}
       onUpdatePhone={updatePersonPhoneAction}
       onUpdatePersonInfo={updatePersonInfoAction}
     />
