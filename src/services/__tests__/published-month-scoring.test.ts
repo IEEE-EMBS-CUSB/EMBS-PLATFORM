@@ -489,4 +489,35 @@ describe("published-month scoring and immutable leaderboard snapshots", () => {
     expect(delRes.ok).toBe(true);
     createdTaskIds.pop();
   });
+
+  it("stores date-only assignment deadlines at 11:59 PM Africa/Cairo time", async () => {
+    const { aiCommittee, hrAdminActor } = await loadTestActors();
+
+    const createRes = await createTaskAsActor(
+      {
+        title: "End-of-Day Cairo Deadline Test",
+        workType: "assignment",
+        targetCommitteeId: aiCommittee.id,
+        targetType: "group",
+        targetGroup: "committee_members",
+        dueAt: "2026-12-13",
+        maxPoints: 20,
+      },
+      hrAdminActor
+    );
+    expect(createRes.ok, createRes.error).toBe(true);
+    const taskId = createRes.taskId!;
+    createdTaskIds.push(taskId);
+
+    const [savedTask] = await db
+      .select({ dueAt: schema.tasks.dueAt })
+      .from(schema.tasks)
+      .where(eq(schema.tasks.id, taskId))
+      .limit(1);
+    expect(savedTask?.dueAt?.toISOString()).toBe("2026-12-13T21:59:00.000Z");
+
+    const delRes = await deleteTaskAsActor(taskId, hrAdminActor);
+    expect(delRes.ok).toBe(true);
+    createdTaskIds.pop();
+  });
 });

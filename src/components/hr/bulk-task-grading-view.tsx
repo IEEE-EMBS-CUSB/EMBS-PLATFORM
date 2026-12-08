@@ -14,7 +14,11 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { formatDisplayName, getFullNameTitle } from "@/lib/display-name";
-import { formatDisplayDateTime } from "@/lib/format";
+import {
+  formatCairoDateTimeLocal,
+  formatDisplayDateTime,
+  parseTaskDueAt,
+} from "@/lib/format";
 import {
   calculateRubricPoints,
   DEFAULT_SEASON_SETTINGS,
@@ -123,7 +127,7 @@ export function BulkTaskGradingView({
   const [editTitle, setEditTitle] = useState(task.title);
   const [editDescription, setEditDescription] = useState(task.description ?? "");
   const [editDueAt, setEditDueAt] = useState(
-    task.dueAt ? task.dueAt.slice(0, 16) : new Date().toISOString().slice(0, 16)
+    formatCairoDateTimeLocal(task.dueAt)
   );
   const [editMaxPoints, setEditMaxPoints] = useState(String(task.maxPoints));
   const [editSaving, setEditSaving] = useState(false);
@@ -352,7 +356,12 @@ export function BulkTaskGradingView({
     setEditSaving(true);
     setEditError(null);
     try {
-      const isoDue = new Date(editDueAt).toISOString();
+      const parsedDue = parseTaskDueAt(editDueAt);
+      if (!parsedDue) {
+        setEditError("A valid deadline is required.");
+        return;
+      }
+      const isoDue = parsedDue.toISOString();
       const res = await onUpdateTask({
         taskId: taskState.id,
         title: editTitle.trim(),
@@ -540,11 +549,7 @@ export function BulkTaskGradingView({
                     onClick={() => {
                       setEditTitle(taskState.title);
                       setEditDescription(taskState.description ?? "");
-                      setEditDueAt(
-                        taskState.dueAt
-                          ? taskState.dueAt.slice(0, 16)
-                          : new Date().toISOString().slice(0, 16)
-                      );
+                      setEditDueAt(formatCairoDateTimeLocal(taskState.dueAt));
                       setEditMaxPoints(String(taskState.maxPoints));
                       setEditError(null);
                       setEditModalOpen(true);

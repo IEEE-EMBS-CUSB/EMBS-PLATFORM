@@ -21,12 +21,12 @@ import {
   normalizeSeasonSettings,
   type TaskCompletionMode,
 } from "@/lib/season-settings";
+import { parseTaskDueAt } from "@/lib/format";
 import { ensureHrCommitteeForSeason } from "./committees.service";
 import {
   formatMonthInCairo,
   getDirectorTrackCommitteeIds,
   isSamePersonOrMembership,
-  isValidDateString,
   isValidHttpUrl,
   resolveActiveSeason,
   sanitizeDbError,
@@ -284,7 +284,8 @@ export async function createTaskAsActor(input: CreateTaskInput, actor: TaskActor
   if (!trimmedTitle) {
     return { ok: false, error: "Task title is required." };
   }
-  if (!isValidDateString(input.dueAt)) {
+  const dueAtDate = parseTaskDueAt(input.dueAt);
+  if (!dueAtDate) {
     return { ok: false, error: "A valid due date is required." };
   }
   const maxPoints = input.maxPoints ?? 100;
@@ -684,7 +685,7 @@ export async function createTaskAsActor(input: CreateTaskInput, actor: TaskActor
           committeeId: taskCommitteeId,
           title: trimmedTitle,
           description: input.description?.trim() || null,
-          dueAt: new Date(input.dueAt),
+          dueAt: dueAtDate,
           maxPoints,
           workType,
           completionMode,
@@ -1374,7 +1375,8 @@ export async function updateTaskAsActor(
   if (!trimmedTitle) {
     return { ok: false, error: "Title is required." };
   }
-  if (!isValidDateString(input.dueAt)) {
+  const dueAtDate = parseTaskDueAt(input.dueAt);
+  if (!dueAtDate) {
     return { ok: false, error: "Please provide a valid deadline date." };
   }
   if (
@@ -1444,7 +1446,6 @@ export async function updateTaskAsActor(
     }
 
     const trimmedDesc = input.description?.trim() || null;
-    const dueAtDate = new Date(input.dueAt);
 
     await db
       .update(schema.tasks)

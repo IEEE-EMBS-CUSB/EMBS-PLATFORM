@@ -23,7 +23,7 @@ import {
   type MemberComboboxOption,
 } from "@/components/ui/member-combobox";
 import type { MembershipRole } from "@/lib/auth-helpers";
-import { formatDisplayDateTime } from "@/lib/format";
+import { formatCairoDateTimeLocal, formatDisplayDateTime } from "@/lib/format";
 import {
   canAssignTask,
   canAssignTaskToRole,
@@ -209,7 +209,8 @@ export function TaskDelegationView({
   const [dueAt, setDueAt] = useState(() => {
     const d = new Date();
     d.setDate(d.getDate() + 7);
-    return d.toISOString().slice(0, 10);
+    const cairoDate = formatCairoDateTimeLocal(d).slice(0, 10);
+    return `${cairoDate}T23:59`;
   });
   const [maxPoints, setMaxPoints] = useState(() =>
     effectiveWorkType === "task"
@@ -828,8 +829,8 @@ export function TaskDelegationView({
                 </div>
               )}
 
-              <div className="grid gap-4 sm:grid-cols-4">
-                <div className="sm:col-span-2">
+              <div className="grid gap-4 sm:grid-cols-12">
+                <div className="min-w-0 sm:col-span-12 lg:col-span-6">
                   <label
                     htmlFor="task-desc-input"
                     className="block font-heading text-xs font-bold text-[#002855]"
@@ -846,23 +847,26 @@ export function TaskDelegationView({
                   />
                 </div>
 
-                <div>
+                <div className="min-w-0 sm:col-span-8 lg:col-span-4">
                   <label
                     htmlFor="task-due-input"
                     className="block font-heading text-xs font-bold text-[#002855]"
                   >
-                    Due Date
+                    Deadline
                   </label>
                   <Input
                     id="task-due-input"
-                    type="date"
+                    type="datetime-local"
                     value={dueAt}
                     onChange={(e) => setDueAt(e.target.value)}
                     className="mt-1 h-10 text-sm"
                   />
+                  <p className="mt-1 text-[11px] text-muted-foreground">
+                    Cairo time (defaults to 11:59 PM)
+                  </p>
                 </div>
 
-                <div>
+                <div className="min-w-0 sm:col-span-4 lg:col-span-2">
                   <label
                     htmlFor="task-points-input"
                     className="block font-heading text-xs font-bold text-[#002855]"

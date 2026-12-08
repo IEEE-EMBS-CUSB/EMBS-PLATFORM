@@ -106,6 +106,10 @@ describe("TaskDelegationView Component", () => {
     await user.type(assigneeCombobox, "Omar");
     await user.click(screen.getByRole("option", { name: /Omar Tarek/i }));
 
+    const dueInput = screen.getByLabelText(/deadline/i);
+    expect(dueInput).toHaveAttribute("type", "datetime-local");
+    expect((dueInput as HTMLInputElement).value).toMatch(/^\d{4}-\d{2}-\d{2}T23:59$/);
+
     const submitBtn = screen.getByRole("button", { name: /create assignment/i });
     await user.click(submitBtn);
 
@@ -114,6 +118,7 @@ describe("TaskDelegationView Component", () => {
         title: "Finalize Midterm Curriculum",
         assignedToMembershipId: "m-mem-1",
         workType: "assignment",
+        dueAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T23:59$/),
       })
     );
   });
