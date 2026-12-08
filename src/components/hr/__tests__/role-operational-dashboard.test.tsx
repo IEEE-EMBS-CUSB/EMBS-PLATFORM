@@ -114,7 +114,7 @@ describe("RoleOperationalDashboard Component", () => {
     expect(screen.getByText(/Committee HR Operations/i)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /live qr check-in/i })).toHaveAttribute("href", "/hr/attendance");
     expect(screen.getByRole("link", { name: /manage tasks/i })).toHaveAttribute("href", "/hr/tasks");
-    expect(screen.getByRole("link", { name: /award attendance points/i })).toHaveAttribute("href", "/hr/ledger");
+    expect(screen.getByRole("link", { name: /open points ledger/i })).toHaveAttribute("href", "/hr/ledger");
 
     // HR Member cannot see tasks grading, seasons, or publishing
     expect(screen.queryByText(/grade deliverables/i)).not.toBeInTheDocument();

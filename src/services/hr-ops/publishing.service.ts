@@ -3,6 +3,7 @@ import * as schema from "@/db/schema";
 import { and, desc, eq, ne } from "drizzle-orm";
 import type { MembershipRole } from "@/lib/auth-helpers";
 import { canPublishLeaderboard } from "@/lib/permissions";
+import { formatDateInCairo } from "@/lib/format";
 import { assignCompetitionRanks } from "@/lib/ranking";
 import {
   calculateDraftMonthlySnapshot,
@@ -291,7 +292,7 @@ export async function getSnapshotForPublishingPage(month: string) {
       month,
       status: "published" as const,
       publishedAt: existing.publishedAt
-        ? existing.publishedAt.toISOString().slice(0, 10)
+        ? formatDateInCairo(existing.publishedAt)
         : undefined,
       publishedByName,
       committeeEntries,

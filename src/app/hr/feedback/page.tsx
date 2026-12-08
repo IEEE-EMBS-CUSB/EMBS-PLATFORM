@@ -163,6 +163,7 @@ export default async function HrFeedbackPage() {
           fullName: m.fullName,
           email: m.email,
           phoneNumber: m.phoneNumber ?? null,
+          role: m.role,
           roleLabel: roleLabels[m.role] ?? m.role,
           committeeName: m.committeeId
             ? commMap.get(m.committeeId) ?? "Unassigned"

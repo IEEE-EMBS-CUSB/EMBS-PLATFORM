@@ -116,8 +116,12 @@ export function RankingTable({
         {entries.map((entry) => {
           const isHighlighted = highlightMemberId === entry.memberId;
           const isFirst = entry.rank === 1 && !isHighlighted;
+          const normalizedRole = entry.role.trim().toLowerCase();
           const showRole =
-            Boolean(entry.role) && entry.role.toLowerCase() !== "member";
+            Boolean(entry.role) &&
+            normalizedRole !== "member" &&
+            normalizedRole !== "hr_member" &&
+            normalizedRole !== "hr member";
           return (
             <li
               key={entry.memberId}
@@ -200,8 +204,12 @@ export function RankingTable({
             {entries.map((entry) => {
               const isHighlighted = highlightMemberId === entry.memberId;
               const isFirst = entry.rank === 1 && !isHighlighted;
+              const normalizedRole = entry.role.trim().toLowerCase();
               const showRole =
-                Boolean(entry.role) && entry.role.toLowerCase() !== "member";
+                Boolean(entry.role) &&
+                normalizedRole !== "member" &&
+                normalizedRole !== "hr_member" &&
+                normalizedRole !== "hr member";
               return (
                 <TableRow
                   key={entry.memberId}

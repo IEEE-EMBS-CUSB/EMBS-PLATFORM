@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { formatDisplayName, getFullNameTitle } from "@/lib/display-name";
+import { formatDateInCairo } from "@/lib/format";
 import {
   AlertCircle,
   CalendarClock,
@@ -52,7 +53,7 @@ export function LeaderboardPublisherView({
   onLoadMonth,
 }: LeaderboardPublisherViewProps) {
   const effectiveCurrentMonth =
-    currentMonth ?? new Date().toISOString().slice(0, 7);
+    currentMonth ?? formatDateInCairo(new Date()).slice(0, 7);
 
   const [snapshot, setSnapshot] = useState<SnapshotDisplayData>(initialSnapshot);
   const [selectedMonth, setSelectedMonth] = useState(initialSnapshot.month);
@@ -62,6 +63,23 @@ export function LeaderboardPublisherView({
     ...(initialMonthStatuses ?? {}),
     [initialSnapshot.month]: initialSnapshot.status,
   }));
+  const [prevInitialSnapshot, setPrevInitialSnapshot] =
+    useState(initialSnapshot);
+  const [prevInitialStatuses, setPrevInitialStatuses] =
+    useState(initialMonthStatuses);
+  if (
+    initialSnapshot !== prevInitialSnapshot ||
+    initialMonthStatuses !== prevInitialStatuses
+  ) {
+    setPrevInitialSnapshot(initialSnapshot);
+    setPrevInitialStatuses(initialMonthStatuses);
+    setSnapshot(initialSnapshot);
+    setSelectedMonth(initialSnapshot.month);
+    setMonthStatusMap({
+      ...(initialMonthStatuses ?? {}),
+      [initialSnapshot.month]: initialSnapshot.status,
+    });
+  }
   const [activeTab, setActiveTab] = useState<"leaders" | "committees">(
     "leaders"
   );
@@ -98,15 +116,18 @@ export function LeaderboardPublisherView({
   }, [availableMonths, selectedMonth, monthStatusMap, effectiveCurrentMonth]);
 
   const handleMonthChange = async (nextMonth: string) => {
-    setSelectedMonth(nextMonth);
     setErrorMessage(null);
     setConfirmEarlyOpen(false);
-    if (!onLoadMonth) return;
+    if (!onLoadMonth) {
+      setSelectedMonth(nextMonth);
+      return;
+    }
 
     setIsLoadingMonth(true);
     try {
       const res = await onLoadMonth(nextMonth);
       if (res.ok) {
+        setSelectedMonth(res.snapshot.month);
         setSnapshot(res.snapshot);
         setMonthStatusMap((prev) => ({
           ...prev,
@@ -141,7 +162,7 @@ export function LeaderboardPublisherView({
         ...prev,
         month: selectedMonth,
         status: "published",
-        publishedAt: new Date().toISOString().slice(0, 10),
+        publishedAt: formatDateInCairo(new Date()),
       }));
       setMonthStatusMap((prev) => ({
         ...prev,
@@ -579,9 +600,9 @@ export function LeaderboardPublisherView({
             </div>
             <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
               <strong>{monthLabel}</strong> has not ended yet. Publishing now
-              permanently freezes rankings for this month and blocks any further
-              point updates for {monthLabel}. Only proceed if all sessions,
-              tasks, and assignments for {monthLabel} are completely finalized.
+              permanently freezes the public leaderboard snapshot for{" "}
+              {monthLabel}. Only proceed if all sessions, tasks, and
+              assignments for {monthLabel} are ready to publish.
             </p>
             <div className="mt-5 flex justify-end gap-2 border-t pt-4">
               <Button

@@ -70,6 +70,14 @@ export function SeasonLeaderboardPanel({
   const [lbFilters, setLbFilters] = useState<SeasonLeaderboardFilters>(
     DEFAULT_SEASON_LEADERBOARD_FILTERS
   );
+  const [prevSeasonId, setPrevSeasonId] = useState(
+    dataset.selectedSeason?.id ?? ""
+  );
+  const currentSeasonId = dataset.selectedSeason?.id ?? "";
+  if (currentSeasonId !== prevSeasonId) {
+    setPrevSeasonId(currentSeasonId);
+    setLbFilters(DEFAULT_SEASON_LEADERBOARD_FILTERS);
+  }
 
   const showCommitteeSelect =
     dataset.scopeKind !== "committee" && dataset.committees.length > 0;
@@ -341,7 +349,8 @@ export function SeasonLeaderboardPanel({
                     </span>
                   </span>
                   <span className="text-[11px] text-muted-foreground tabular-nums">
-                    Attend {entry.attendanceRate}% · Work{" "}
+                    Attend {entry.attendanceRate ?? "N/A"}
+                    {entry.attendanceRate !== null ? "%" : ""} · Work{" "}
                     {entry.workCompletionRate}%
                   </span>
                 </div>
@@ -468,7 +477,9 @@ export function SeasonLeaderboardPanel({
                           </TableCell>
                           <TableCell className="text-xs tabular-nums">
                             <span className="font-semibold text-[#00629b]">
-                              {e.attendanceRate}%
+                              {e.attendanceRate !== null
+                                ? `${e.attendanceRate}%`
+                                : "N/A"}
                             </span>
                             <span className="mx-1 text-muted-foreground">/</span>
                             <span className="font-semibold text-[#007377]">
@@ -562,7 +573,10 @@ export function SeasonLeaderboardPanel({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground tabular-nums">
-                      <span>Attend: {e.attendanceRate}%</span>
+                      <span>
+                        Attend:{" "}
+                        {e.attendanceRate !== null ? `${e.attendanceRate}%` : "N/A"}
+                      </span>
                       <span>Work: {e.workCompletionRate}%</span>
                       <span
                         className={

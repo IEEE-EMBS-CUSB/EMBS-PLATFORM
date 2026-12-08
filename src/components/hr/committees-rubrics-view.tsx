@@ -139,6 +139,30 @@ export function CommitteesRubricsView({
         c.trackId ?? bySlug.get(inferDefaultTrackSlug(c)) ?? fallbackTrackId,
     }));
   });
+  const [prevInitialTracks, setPrevInitialTracks] = useState(initialTracks);
+  const [prevInitialCommittees, setPrevInitialCommittees] =
+    useState(initialCommittees);
+  if (
+    initialTracks !== prevInitialTracks ||
+    initialCommittees !== prevInitialCommittees
+  ) {
+    setPrevInitialTracks(initialTracks);
+    setPrevInitialCommittees(initialCommittees);
+    const nextTracks =
+      initialTracks && initialTracks.length > 0
+        ? initialTracks
+        : buildFallbackTracks();
+    const bySlug = new Map(nextTracks.map((t) => [t.slug, t.id]));
+    const fallbackTrackId = nextTracks[0]?.id ?? null;
+    setTracks(nextTracks);
+    setCommittees(
+      initialCommittees.map((c) => ({
+        ...c,
+        trackId:
+          c.trackId ?? bySlug.get(inferDefaultTrackSlug(c)) ?? fallbackTrackId,
+      }))
+    );
+  }
   const [actionError, setActionError] = useState<string | null>(null);
 
   // Add Track Modal state

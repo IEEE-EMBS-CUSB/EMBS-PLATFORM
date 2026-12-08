@@ -287,4 +287,43 @@ describe("SeasonManagerView Component", () => {
     expect(screen.getByRole("dialog", { name: /season settings — spring 2026/i })).toBeInTheDocument();
     expect(screen.getByText(/archived seasons are read-only/i)).toBeInTheDocument();
   });
+
+  it("increments both years when cloning '2026/2027', allows clearing numeric inputs, and formats UTC startDate", async () => {
+    const user = userEvent.setup();
+    const onClone = vi.fn().mockResolvedValue({
+      ok: true,
+      seasonId: "s-cloned",
+      committeeCount: 2,
+      tracks: [
+        { id: "real-trk-1", name: "Technical", slug: "technical", committeeCount: 1, directorNames: [] },
+      ],
+    });
+
+    render(
+      <SeasonManagerView
+        seasons={[
+          {
+            ...sampleSeasons[0],
+            name: "2026/2027",
+            startDate: new Date("2026-10-01T00:00:00.000Z"),
+          },
+        ]}
+        onCloneSeason={onClone}
+      />
+    );
+
+    expect(screen.getByText("Oct 2026")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /clone season/i }));
+    const cloneDialog = screen.getByRole("dialog", { name: /clone season/i });
+    const cloneInput = within(cloneDialog).getByLabelText(/new season name/i) as HTMLInputElement;
+    expect(cloneInput.value).toBe("2027/2028");
+    await user.click(within(cloneDialog).getByRole("button", { name: /cancel/i }));
+
+    // Verify numeric config inputs can be cleared while typing in Settings
+    await user.click(screen.getByRole("button", { name: /settings/i }));
+    const settingsDialog = screen.getByRole("dialog", { name: /season settings/i });
+    const topNInput = within(settingsDialog).getByLabelText(/public top n/i) as HTMLInputElement;
+    await user.clear(topNInput);
+    expect(topNInput.value).toBe("");
+  });
 });

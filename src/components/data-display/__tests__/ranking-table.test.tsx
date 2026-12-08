@@ -144,4 +144,28 @@ describe("RankingTable", () => {
     ).map((el) => el.textContent?.trim());
     expect(mobileRankBadges).toEqual(["1", "1", "3"]);
   });
+
+  it("omits raw hr_member role labels just like Member labels", () => {
+    const { container } = render(
+      <RankingTable
+        entries={[
+          {
+            rank: 1,
+            previousRank: null,
+            memberId: "mem-hr-1",
+            memberName: "Laila Amr",
+            committeeSlug: "human-resources",
+            committeeName: "Human Resources",
+            role: "hr_member",
+            monthlyScore: 60,
+          },
+        ]}
+        month="2026-10"
+        showCommittee={false}
+      />
+    );
+
+    expect(screen.getAllByText("Laila Amr").length).toBeGreaterThanOrEqual(1);
+    expect(container.textContent).not.toContain("hr_member");
+  });
 });

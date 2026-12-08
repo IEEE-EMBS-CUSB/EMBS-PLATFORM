@@ -616,4 +616,64 @@ describe("computeAdminStatistics pure engine", () => {
     );
     expect(bronzeBoard.map((r) => r.fullName)).toEqual(["Alice Mansour", "Karim Nabil"]);
   });
+
+  it("excludes committee heads from committeeComparison expected audience, avoids 0% low-attendance flags when 100% excused, excludes 0-session committees from trackRollup attendance averages, and handles unassigned monthlyTrend", () => {
+    const base = buildBaseDataset();
+    // Mark all of Bob's sessions as excused across 2 past sessions -> 100% excused (must NOT flag Low attendance 0%)
+    const dataset: AdminStatisticsDataset = {
+      ...base,
+      attendance: [
+        ...base.attendance.filter((a) => a.personId !== "p-bob"),
+        { sessionId: "sess-ai-1", membershipId: "mem-bob-ai", personId: "p-bob", status: "excused", isPunctual: false, pointsAwarded: 0, hasOverride: true },
+        { sessionId: "sess-ai-2", membershipId: "mem-bob-ai", personId: "p-bob", status: "excused", isPunctual: false, pointsAwarded: 0, hasOverride: true },
+      ],
+      // Add a bonus ledger entry for Salma (head) -> netPoints must stay 195 across eligible members!
+      ledger: [
+        ...base.ledger,
+        {
+          personId: "p-salma",
+          membershipId: "mem-salma-head",
+          month: "2026-10",
+          sourceType: "manual_override",
+          postingScope: "committee",
+          committeeId: "comm-ai",
+          points: 99,
+        },
+      ],
+    };
+
+    const stats = computeAdminStatistics(dataset, DEFAULT_STATISTICS_FILTERS, FIXED_NOW);
+    expect(stats.summary.netPoints).toBe(195);
+
+    const bob = stats.people.find((p) => p.personId === "p-bob");
+    expect(bob?.attendanceRate).toBeNull();
+    expect(bob?.attentionReasons.some((r) => /low attendance/i.test(r))).toBe(false);
+
+    // Human Resources has 0 sessions and 0 work items; comm-web has 0 sessions (Attendance 0%).
+    // Tech track has AI (100% attendance on sess-ai-2 with Alice/Bob excused -> 1/1 = 100%) and Web (0 sessions -> excluded!).
+    const aiComp = stats.committeeComparison.find((c) => c.committeeId === "comm-ai");
+    expect(aiComp?.attendanceRate).toBe(100);
+    const techTrack = stats.trackRollup.find((t) => t.trackId === "track-tech");
+    expect(techTrack?.attendanceRate).toBe(100);
+
+    // Unassigned filter on monthlyTrend should return branch-wide session count accurately
+    const withBranchSession: AdminStatisticsDataset = {
+      ...dataset,
+      sessions: [
+        ...dataset.sessions,
+        {
+          id: "sess-branch-1",
+          committeeId: null,
+          startsAt: "2026-10-15T14:00:00.000Z",
+          month: "2026-10",
+        },
+      ],
+    };
+    const unassignedStats = computeAdminStatistics(
+      withBranchSession,
+      { ...DEFAULT_STATISTICS_FILTERS, committeeId: "unassigned" },
+      FIXED_NOW
+    );
+    expect(unassignedStats.monthlyTrend.find((m) => m.month === "2026-10")?.sessionsCount).toBe(1);
+  });
 });

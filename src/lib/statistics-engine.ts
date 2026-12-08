@@ -311,7 +311,7 @@ export interface PersonStatRow {
   expectedSessionsCount: number;
   excusedCount: number;
   lateCount: number;
-  attendanceRate: number;
+  attendanceRate: number | null;
   punctualityRate: number;
   completedWorkCount: number;
   assignedWorkCount: number;
@@ -368,7 +368,7 @@ export interface SeasonLeaderboardEntry {
   assignmentPoints: number;
   taskPoints: number;
   manualNetPoints: number;
-  attendanceRate: number;
+  attendanceRate: number | null;
   punctualityRate: number;
   workCompletionRate: number;
   overdueCount: number;
@@ -744,7 +744,7 @@ export function computeAdminStatistics(
   const eligiblePointValues = Array.from(eligiblePersonIds).map(
     (pid) => pointsByPerson.get(pid) ?? 0
   );
-  const netPoints = Array.from(primaryPersonIds).reduce(
+  const netPoints = Array.from(eligiblePersonIds).reduce(
     (sum, pid) => sum + (pointsByPerson.get(pid) ?? 0),
     0
   );
@@ -937,8 +937,7 @@ export function computeAdminStatistics(
     }
 
     const expectedCount = unionAudience.size;
-    const adjustedDenom =
-      expectedCount > 0 ? Math.max(1, expectedCount - excused.length) : 0;
+    const adjustedDenom = Math.max(0, expectedCount - excused.length);
 
     const onTimeCount = present.filter((a) => a.isPunctual).length;
     const lateCount = present.length - onTimeCount;
@@ -1264,9 +1263,11 @@ export function computeAdminStatistics(
     const lateCount = Math.max(0, attendedCount - onTimeCount);
     const expectedCount = expectedSessionsByPerson.get(personId) ?? 0;
     const excusedCount = excusedByPerson.get(personId) ?? 0;
-    const adjustedExpected =
-      expectedCount > 0 ? Math.max(1, expectedCount - excusedCount) : 0;
-    const personAttendanceRate = roundPercent(attendedCount, adjustedExpected);
+    const adjustedExpected = Math.max(0, expectedCount - excusedCount);
+    const personAttendanceRate =
+      adjustedExpected > 0
+        ? roundPercent(attendedCount, adjustedExpected)
+        : null;
     const personPunctualityRate = roundPercent(onTimeCount, attendedCount);
 
     const pSubs = subsByPerson.get(personId) ?? [];
@@ -1320,7 +1321,11 @@ export function computeAdminStatistics(
     if (isInactiveMember) inactiveMembersCount += 1;
 
     const attentionReasons: string[] = [];
-    if (expectedCount >= 2 && personAttendanceRate < 50) {
+    if (
+      expectedCount >= 2 &&
+      personAttendanceRate !== null &&
+      personAttendanceRate < 50
+    ) {
       attentionReasons.push(`Low attendance (${personAttendanceRate}%)`);
     }
     if (overdueCount >= 2) {
@@ -1414,6 +1419,9 @@ export function computeAdminStatistics(
     const mSessions = dataset.sessions.filter((s) => {
       if (s.month !== month) return false;
       if (Date.parse(s.startsAt) > nowMs) return false;
+      if (filters.committeeId === "unassigned") {
+        return s.committeeId === null;
+      }
       if (activeCommitteeFocusId !== null) {
         return s.committeeId === activeCommitteeFocusId;
       }
@@ -1441,7 +1449,7 @@ export function computeAdminStatistics(
           : primaryPersonIds.size;
       const expected = Math.max(audience, new Set(sAtt.map((a) => a.personId)).size);
       mPresent += uniquePresent;
-      mDenom += expected > 0 ? Math.max(1, expected - uniqueExcused) : 0;
+      mDenom += Math.max(0, expected - uniqueExcused);
     }
 
     return {
@@ -1471,6 +1479,9 @@ export function computeAdminStatistics(
     return true;
   });
 
+  const commSessionCountById = new Map<string, number>();
+  const commWorkCountById = new Map<string, number>();
+
   const committeeComparison: CommitteeStatRow[] =
     dataset.committees.length > 1
       ? visibleCommittees
@@ -1485,6 +1496,8 @@ export function computeAdminStatistics(
                 .filter((m) => isLeaderboardRole(m.role))
                 .map((m) => m.personId)
             );
+            const commAttendancePersonIds =
+              commEligibleIds.size > 0 ? commEligibleIds : commPersonIds;
 
             const commPointsList = Array.from(commEligibleIds).map((pid) =>
               computePointsForPerson(
@@ -1506,19 +1519,22 @@ export function computeAdminStatistics(
             const commSessions = scopedPastSessions.filter(
               (s) => s.committeeId === comm.id
             );
+            commSessionCountById.set(comm.id, commSessions.length);
             let cPresent = 0;
             let cOnTime = 0;
             let cDenom = 0;
             for (const s of commSessions) {
               const sRecs = dedupAttendance.filter(
-                (a) => a.sessionId === s.id && commPersonIds.has(a.personId)
+                (a) =>
+                  a.sessionId === s.id &&
+                  commAttendancePersonIds.has(a.personId)
               );
               const pres = sRecs.filter((a) => a.status === "present");
               const exc = sRecs.filter((a) => a.status === "excused");
-              const expected = Math.max(commPersonIds.size, sRecs.length);
+              const expected = Math.max(commAttendancePersonIds.size, sRecs.length);
               cPresent += pres.length;
               cOnTime += pres.filter((a) => a.isPunctual).length;
-              cDenom += expected > 0 ? Math.max(1, expected - exc.length) : 0;
+              cDenom += Math.max(0, expected - exc.length);
             }
 
             const commSubs = scopedSubmissions.filter((s) => {
@@ -1529,6 +1545,7 @@ export function computeAdminStatistics(
                 (t.committeeId === null && commMembershipIds.has(s.membershipId))
               );
             });
+            commWorkCountById.set(comm.id, commSubs.length);
             const commAssignSubs = commSubs.filter(
               (s) => taskById.get(s.taskId)?.workType === "assignment"
             );
@@ -1624,18 +1641,28 @@ export function computeAdminStatistics(
               (s, c) => s + c.eligibleMemberCount,
               0
             );
+            const trackCommsWithSessions = trackComms.filter(
+              (c) => (commSessionCountById.get(c.committeeId) ?? 0) > 0
+            );
+            const trackCommsWithWork = trackComms.filter(
+              (c) => (commWorkCountById.get(c.committeeId) ?? 0) > 0
+            );
             const avgAtt =
-              trackComms.length > 0
+              trackCommsWithSessions.length > 0
                 ? Math.round(
-                    trackComms.reduce((s, c) => s + c.attendanceRate, 0) /
-                      trackComms.length
+                    trackCommsWithSessions.reduce(
+                      (s, c) => s + c.attendanceRate,
+                      0
+                    ) / trackCommsWithSessions.length
                   )
                 : 0;
             const avgWork =
-              trackComms.length > 0
+              trackCommsWithWork.length > 0
                 ? Math.round(
-                    trackComms.reduce((s, c) => s + c.workCompletionRate, 0) /
-                      trackComms.length
+                    trackCommsWithWork.reduce(
+                      (s, c) => s + c.workCompletionRate,
+                      0
+                    ) / trackCommsWithWork.length
                   )
                 : 0;
 
@@ -1758,8 +1785,8 @@ export function computeSeasonLeaderboard(
     .filter((p) => p.isLeaderboardEligible)
     .sort((a, b) => {
       if (b.points !== a.points) return b.points - a.points;
-      if (b.attendanceRate !== a.attendanceRate) {
-        return b.attendanceRate - a.attendanceRate;
+      if ((b.attendanceRate ?? -1) !== (a.attendanceRate ?? -1)) {
+        return (b.attendanceRate ?? -1) - (a.attendanceRate ?? -1);
       }
       return a.fullName.localeCompare(b.fullName);
     });
@@ -1779,6 +1806,24 @@ export function computeSeasonLeaderboard(
         ? dataset.committees[0].id
         : null;
 
+  const hasScopeFilter = filters.committeeId !== "all" || filters.trackId !== "all";
+  const scopedStats = hasScopeFilter
+    ? computeAdminStatistics(
+        dataset,
+        {
+          ...DEFAULT_STATISTICS_FILTERS,
+          status: filters.status === "all" ? "all" : "active",
+          month: "all",
+          trackId: filters.trackId,
+          committeeId: filters.committeeId,
+        },
+        now
+      )
+    : baselineStats;
+  const scopedPersonMap = new Map(
+    scopedStats.people.map((p) => [p.personId, p])
+  );
+
   const eligibleMemberships = dataset.members.filter((m) => {
     if (!isLeaderboardRole(m.role)) return false;
     if (filters.status === "active" && !m.isActive) return false;
@@ -1787,6 +1832,10 @@ export function computeSeasonLeaderboard(
     if (committeeFocusId !== null) {
       // Strictly home committee (matches Spec §4: hr_member only ranks on human-resources)
       if (m.committeeId !== committeeFocusId) return false;
+    } else if (dataset.scopeKind === "track") {
+      if (m.committeeId === null || !committeeById.has(m.committeeId)) {
+        return false;
+      }
     }
 
     if (filters.trackId !== "all") {
@@ -1834,8 +1883,9 @@ export function computeSeasonLeaderboard(
     const tier = deriveActivityTier(breakdown.total, tierThresholds);
     if (filters.tier !== "all" && tier !== filters.tier) continue;
 
-    const baseRow = baselinePersonMap.get(personId);
-    const warningsCount = baseRow?.warningsCount ?? 0;
+    const metricsRow =
+      scopedPersonMap.get(personId) ?? baselinePersonMap.get(personId);
+    const warningsCount = metricsRow?.warningsCount ?? 0;
     if (filters.warnings === "with_warnings" && warningsCount === 0) continue;
     if (filters.warnings === "no_warnings" && warningsCount > 0) continue;
 
@@ -1876,14 +1926,14 @@ export function computeSeasonLeaderboard(
       assignmentPoints: breakdown.assignmentPoints,
       taskPoints: breakdown.taskPoints,
       manualNetPoints: breakdown.bonusPoints + breakdown.deductionPoints,
-      attendanceRate: baseRow?.attendanceRate ?? 0,
-      punctualityRate: baseRow?.punctualityRate ?? 0,
-      workCompletionRate: baseRow?.workCompletionRate ?? 0,
-      overdueCount: baseRow?.overdueCount ?? 0,
+      attendanceRate: metricsRow?.attendanceRate ?? null,
+      punctualityRate: metricsRow?.punctualityRate ?? 0,
+      workCompletionRate: metricsRow?.workCompletionRate ?? 0,
+      overdueCount: metricsRow?.overdueCount ?? 0,
       warningsCount,
-      recognitionsCount: baseRow?.recognitionsCount ?? 0,
+      recognitionsCount: metricsRow?.recognitionsCount ?? 0,
       internalNotesCount: dataset.canViewHiddenFeedback
-        ? (baseRow?.internalNotesCount ?? 0)
+        ? (metricsRow?.internalNotesCount ?? 0)
         : null,
       activeMonthsCount: breakdown.activeMonths.size,
     });
@@ -1893,8 +1943,8 @@ export function computeSeasonLeaderboard(
     if (b.seasonPoints !== a.seasonPoints) {
       return b.seasonPoints - a.seasonPoints;
     }
-    if (b.attendanceRate !== a.attendanceRate) {
-      return b.attendanceRate - a.attendanceRate;
+    if ((b.attendanceRate ?? -1) !== (a.attendanceRate ?? -1)) {
+      return (b.attendanceRate ?? -1) - (a.attendanceRate ?? -1);
     }
     return a.fullName.localeCompare(b.fullName);
   });

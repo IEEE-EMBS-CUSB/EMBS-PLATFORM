@@ -22,7 +22,7 @@ import {
 import { ensureDefaultTracksForSeason } from "@/services/hr-ops/committees.service";
 import { db } from "@/db";
 import * as schema from "@/db/schema";
-import { asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 
 export default async function HrSeasonsPage() {
   const { profile } = await requireHrModule("seasons");
@@ -62,7 +62,12 @@ export default async function HrSeasonsPage() {
           schema.persons,
           eq(schema.rosterMemberships.personId, schema.persons.id)
         )
-        .where(eq(schema.rosterMemberships.isActive, true)),
+        .where(
+          and(
+            eq(schema.rosterMemberships.isActive, true),
+            eq(schema.persons.isActive, true)
+          )
+        ),
       db
         .select()
         .from(schema.committeeTracks)

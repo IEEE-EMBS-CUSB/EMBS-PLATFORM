@@ -18,7 +18,7 @@ import {
   removeRubricAction,
   renameCommitteeTrackAction,
 } from "./actions";
-import { and, eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 
 export default async function HrCommitteesPage() {
   const { profile } = await requireHrModule("committees");
@@ -49,6 +49,7 @@ export default async function HrCommitteesPage() {
           ),
         db
           .select({
+            personId: schema.rosterMemberships.personId,
             committeeId: schema.rosterMemberships.committeeId,
             role: schema.rosterMemberships.role,
             fullName: schema.persons.fullName,
@@ -63,7 +64,8 @@ export default async function HrCommitteesPage() {
             and(
               eq(schema.rosterMemberships.seasonId, seasonId),
               eq(schema.rosterMemberships.isActive, true),
-              eq(schema.persons.isActive, true)
+              eq(schema.persons.isActive, true),
+              ne(schema.rosterMemberships.role, "attendee")
             )
           ),
         db
@@ -73,10 +75,16 @@ export default async function HrCommitteesPage() {
       ]);
 
       const counts = new Map<string, number>();
+      const seenCommitteePersons = new Map<string, Set<string>>();
       const directorsByTrack = new Map<string, string[]>();
       for (const m of dbMembers) {
         if (m.committeeId) {
-          counts.set(m.committeeId, (counts.get(m.committeeId) ?? 0) + 1);
+          const seen = seenCommitteePersons.get(m.committeeId) ?? new Set<string>();
+          if (!seen.has(m.personId)) {
+            seen.add(m.personId);
+            seenCommitteePersons.set(m.committeeId, seen);
+            counts.set(m.committeeId, (counts.get(m.committeeId) ?? 0) + 1);
+          }
         }
         if (m.role === "director" && m.managedTrackId) {
           const list = directorsByTrack.get(m.managedTrackId) ?? [];

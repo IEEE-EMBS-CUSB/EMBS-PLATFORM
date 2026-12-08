@@ -212,4 +212,28 @@ describe("LeaderboardPublisherView", () => {
     expect(screen.getByText("Omar Tarek")).toBeInTheDocument();
     expect(screen.getByText("165 pts")).toBeInTheDocument();
   });
+
+  it("does not advance selectedMonth if onLoadMonth fails and omits stale point-blocking copy in early publish modal", async () => {
+    const user = userEvent.setup();
+    const onLoadMonth = vi
+      .fn()
+      .mockResolvedValue({ ok: false, error: "Network error loading month" });
+
+    render(
+      <LeaderboardPublisherView
+        snapshot={{ ...mockSnapshot, month: "2026-11", status: "draft" }}
+        availableMonths={["2026-11", "2026-10"]}
+        currentMonth="2026-11"
+        onLoadMonth={onLoadMonth}
+      />
+    );
+
+    const monthSelect = screen.getByRole("combobox") as HTMLSelectElement;
+    await user.selectOptions(monthSelect, "2026-10");
+    expect(await screen.findByText(/network error loading month/i)).toBeInTheDocument();
+    expect(monthSelect.value).toBe("2026-11");
+
+    await user.click(screen.getByRole("button", { name: /publish early/i }));
+    expect(screen.queryByText(/blocks any further point updates/i)).not.toBeInTheDocument();
+  });
 });

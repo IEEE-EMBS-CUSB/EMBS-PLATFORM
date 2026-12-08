@@ -212,8 +212,10 @@ export function StatisticsView({ dataset }: StatisticsViewProps) {
         return b.overdueCount - a.overdueCount;
       }
       if (peopleSort === "attendance") {
-        if (b.attendanceRate !== a.attendanceRate) {
-          return b.attendanceRate - a.attendanceRate;
+        const bRate = b.attendanceRate ?? -1;
+        const aRate = a.attendanceRate ?? -1;
+        if (bRate !== aRate) {
+          return bRate - aRate;
         }
         return b.points - a.points;
       }
@@ -221,7 +223,7 @@ export function StatisticsView({ dataset }: StatisticsViewProps) {
         if (b.punctualityRate !== a.punctualityRate) {
           return b.punctualityRate - a.punctualityRate;
         }
-        return b.attendanceRate - a.attendanceRate;
+        return (b.attendanceRate ?? -1) - (a.attendanceRate ?? -1);
       }
       if (peopleSort === "work") {
         if (b.workCompletionRate !== a.workCompletionRate) {
@@ -1884,14 +1886,16 @@ export function StatisticsView({ dataset }: StatisticsViewProps) {
                                 <div className="space-y-1">
                                   <div className="flex justify-between text-[11px] tabular-nums">
                                     <span className="font-semibold text-[#002855]">
-                                      {p.attendanceRate}%
+                                      {p.attendanceRate !== null
+                                        ? `${p.attendanceRate}%`
+                                        : "N/A"}
                                     </span>
                                     <span className="text-muted-foreground">
                                       {p.attendedCount}/{p.expectedSessionsCount}
                                     </span>
                                   </div>
                                   <MeterBar
-                                    value={p.attendanceRate}
+                                    value={p.attendanceRate ?? 0}
                                     color="#00629b"
                                   />
                                   <p className="text-[10px] text-muted-foreground tabular-nums">
@@ -2062,12 +2066,14 @@ export function StatisticsView({ dataset }: StatisticsViewProps) {
                                   Attend
                                 </span>
                                 <span className="font-semibold text-[#002855]">
-                                  {p.attendanceRate}% ({p.attendedCount}/
-                                  {p.expectedSessionsCount})
+                                  {p.attendanceRate !== null
+                                    ? `${p.attendanceRate}%`
+                                    : "N/A"}{" "}
+                                  ({p.attendedCount}/{p.expectedSessionsCount})
                                 </span>
                               </div>
                               <MeterBar
-                                value={p.attendanceRate}
+                                value={p.attendanceRate ?? 0}
                                 color="#00629b"
                               />
                               <p className="text-[10px] text-muted-foreground tabular-nums">

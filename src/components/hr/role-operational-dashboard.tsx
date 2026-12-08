@@ -763,7 +763,7 @@ export function RoleOperationalDashboard({
                       className: "w-full text-xs font-semibold",
                     })}
                   >
-                    Award Attendance Points
+                    Open Points Ledger
                   </Link>
                 </div>
               </CardContent>

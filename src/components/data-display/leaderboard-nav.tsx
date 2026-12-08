@@ -41,7 +41,7 @@ export function LeaderboardNav({
       <div className="space-y-3 lg:hidden">
         <div className="grid grid-cols-2 gap-2">
           <Link
-            href={`/leaderboards?month=${activeMonth}`}
+            href={activeMonth ? `/leaderboards?month=${activeMonth}` : "/leaderboards"}
             aria-current={isLeadersActive ? "page" : undefined}
             className={cn(
               "flex min-h-11 items-center justify-center gap-1.5 rounded-lg border px-2 text-xs font-semibold transition-colors sm:text-sm",
@@ -126,7 +126,11 @@ export function LeaderboardNav({
                     return (
                       <Link
                         key={committee.id}
-                        href={`/leaderboards/committees/${committee.slug}?month=${activeMonth}`}
+                        href={
+                          activeMonth
+                            ? `/leaderboards/committees/${committee.slug}?month=${activeMonth}`
+                            : `/leaderboards/committees/${committee.slug}`
+                        }
                         className={cn(
                           "flex min-h-10 items-center rounded-md px-2.5 text-sm",
                           isActive
@@ -153,7 +157,7 @@ export function LeaderboardNav({
           </p>
           <nav className="space-y-1">
             <Link
-              href={`/leaderboards?month=${activeMonth}`}
+              href={activeMonth ? `/leaderboards?month=${activeMonth}` : "/leaderboards"}
               aria-current={isLeadersActive ? "page" : undefined}
               className={cn(
                 "flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm font-medium transition-colors",
@@ -233,7 +237,11 @@ export function LeaderboardNav({
                   return (
                     <li key={committee.id}>
                       <Link
-                        href={`/leaderboards/committees/${committee.slug}?month=${activeMonth}`}
+                        href={
+                          activeMonth
+                            ? `/leaderboards/committees/${committee.slug}?month=${activeMonth}`
+                            : `/leaderboards/committees/${committee.slug}`
+                        }
                         aria-current={isActive ? "page" : undefined}
                         className={cn(
                           "block rounded-md px-2.5 py-1.5 text-sm transition-colors",

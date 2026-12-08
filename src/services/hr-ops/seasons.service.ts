@@ -1,6 +1,6 @@
 import { db, withTransaction } from "@/db";
 import * as schema from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { canManageRubrics, canManageSeasons } from "@/lib/permissions";
 import type { MembershipRole } from "@/lib/auth-helpers";
 import {
@@ -20,6 +20,21 @@ interface SeasonActor {
   profile: { role: MembershipRole };
 }
 
+export interface SeasonMutationResult {
+  ok: boolean;
+  error?: string;
+  seasonId?: string;
+  committeeCount?: number;
+  tracks?: Array<{
+    id: string;
+    name: string;
+    slug: string;
+    description: string | null;
+    committeeCount: number;
+    directorNames: string[];
+  }>;
+}
+
 export async function createSeasonAsActor(
   input: {
     name: string;
@@ -28,7 +43,7 @@ export async function createSeasonAsActor(
     settings?: SeasonSettings;
   },
   actor: SeasonActor
-) {
+): Promise<SeasonMutationResult> {
   if (!canManageSeasons(actor.profile.role)) {
     return {
       ok: false,
@@ -67,7 +82,7 @@ export async function createSeasonAsActor(
   }
 
   try {
-    const seasonId = await withTransaction(async (tx) => {
+    const result = await withTransaction(async (tx) => {
       const [season] = await tx
         .insert(schema.seasons)
         .values({
@@ -94,10 +109,27 @@ export async function createSeasonAsActor(
         .onConflictDoNothing();
 
       await ensureHrCommitteeForSeason(season.id, tx);
-      return season.id;
+      const insertedTracks = await tx
+        .select()
+        .from(schema.committeeTracks)
+        .where(eq(schema.committeeTracks.seasonId, season.id));
+      insertedTracks.sort((a, b) => a.sortOrder - b.sortOrder);
+
+      return {
+        seasonId: season.id,
+        committeeCount: 1,
+        tracks: insertedTracks.map((t) => ({
+          id: t.id,
+          name: t.name,
+          slug: t.slug,
+          description: t.description,
+          committeeCount: t.slug === "operations" ? 1 : 0,
+          directorNames: [] as string[],
+        })),
+      };
     });
 
-    return { ok: true, seasonId };
+    return { ok: true, ...result };
   } catch (err: unknown) {
     return {
       ok: false,
@@ -166,7 +198,7 @@ export async function cloneSeasonAsActor(
   newName: string,
   actor: SeasonActor,
   options?: { includeRoster?: boolean }
-) {
+): Promise<SeasonMutationResult> {
   if (!canManageSeasons(actor.profile.role)) {
     return {
       ok: false,
@@ -191,7 +223,7 @@ export async function cloneSeasonAsActor(
     const sourceTracks = await ensureDefaultTracksForSeason(sourceSeasonId);
     const clonedSettings = normalizeSeasonSettings(source.settingsJson);
 
-    const newSeasonId = await withTransaction(async (tx) => {
+    const cloneResult = await withTransaction(async (tx) => {
       const [newSeason] = await tx
         .insert(schema.seasons)
         .values({
@@ -205,6 +237,13 @@ export async function cloneSeasonAsActor(
 
       // Clone committee tracks (preserving custom titles and sort order)
       const trackMap = new Map<string, string>();
+      const clonedTracks: Array<{
+        id: string;
+        name: string;
+        slug: string;
+        description: string | null;
+        sortOrder: number;
+      }> = [];
       for (const t of sourceTracks) {
         const [nt] = await tx
           .insert(schema.committeeTracks)
@@ -217,6 +256,7 @@ export async function cloneSeasonAsActor(
           })
           .returning();
         trackMap.set(t.id, nt.id);
+        clonedTracks.push(nt);
       }
 
       const committees = await tx
@@ -225,12 +265,15 @@ export async function cloneSeasonAsActor(
         .where(eq(schema.committees.seasonId, sourceSeasonId));
 
       const committeeMap = new Map<string, string>();
+      const committeesPerTrack = new Map<string, number>();
+      let activeClonedCommitteeCount = 0;
       for (const c of committees) {
+        const clonedTrackId = c.trackId ? trackMap.get(c.trackId) ?? null : null;
         const [nc] = await tx
           .insert(schema.committees)
           .values({
             seasonId: newSeason.id,
-            trackId: c.trackId ? trackMap.get(c.trackId) ?? null : null,
+            trackId: clonedTrackId,
             name: c.name,
             slug: c.slug,
             category: c.category,
@@ -238,6 +281,15 @@ export async function cloneSeasonAsActor(
           })
           .returning();
         committeeMap.set(c.id, nc.id);
+        if (c.isActive) {
+          activeClonedCommitteeCount += 1;
+          if (clonedTrackId) {
+            committeesPerTrack.set(
+              clonedTrackId,
+              (committeesPerTrack.get(clonedTrackId) ?? 0) + 1
+            );
+          }
+        }
       }
 
       const rubrics = await tx
@@ -261,9 +313,27 @@ export async function cloneSeasonAsActor(
       if (options?.includeRoster) {
         const [members, sourceTrackedRows] = await Promise.all([
           tx
-            .select()
+            .select({
+              id: schema.rosterMemberships.id,
+              personId: schema.rosterMemberships.personId,
+              committeeId: schema.rosterMemberships.committeeId,
+              trackedCommitteeId: schema.rosterMemberships.trackedCommitteeId,
+              managedTrackId: schema.rosterMemberships.managedTrackId,
+              role: schema.rosterMemberships.role,
+              isActive: schema.rosterMemberships.isActive,
+            })
             .from(schema.rosterMemberships)
-            .where(eq(schema.rosterMemberships.seasonId, sourceSeasonId)),
+            .innerJoin(
+              schema.persons,
+              eq(schema.rosterMemberships.personId, schema.persons.id)
+            )
+            .where(
+              and(
+                eq(schema.rosterMemberships.seasonId, sourceSeasonId),
+                eq(schema.rosterMemberships.isActive, true),
+                eq(schema.persons.isActive, true)
+              )
+            ),
           tx
             .select({
               membershipId: schema.hrMemberTrackedCommittees.membershipId,
@@ -275,7 +345,7 @@ export async function cloneSeasonAsActor(
             ),
         ]);
 
-        const activeMembers = members.filter((m) => m.isActive);
+        const activeMembers = members;
         if (activeMembers.length > 0) {
           const insertedMembers = await tx
             .insert(schema.rosterMemberships)
@@ -352,10 +422,23 @@ export async function cloneSeasonAsActor(
         }
       }
 
-      return newSeason.id;
+      return {
+        seasonId: newSeason.id,
+        committeeCount: activeClonedCommitteeCount,
+        tracks: clonedTracks
+          .sort((a, b) => a.sortOrder - b.sortOrder)
+          .map((t) => ({
+            id: t.id,
+            name: t.name,
+            slug: t.slug,
+            description: t.description,
+            committeeCount: committeesPerTrack.get(t.id) ?? 0,
+            directorNames: [] as string[],
+          })),
+      };
     });
 
-    return { ok: true, seasonId: newSeasonId };
+    return { ok: true, ...cloneResult };
   } catch (err: unknown) {
     return {
       ok: false,

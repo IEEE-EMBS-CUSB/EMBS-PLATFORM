@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { formatDisplayName, getFullNameTitle } from "@/lib/display-name";
+import { formatDateInCairo } from "@/lib/format";
 import { formatDisplayDateTime } from "@/lib/format";
 import {
   ArrowDownRight,
@@ -78,7 +79,7 @@ export function PointsLedgerView({
   onDeleteEntry,
 }: PointsLedgerViewProps) {
   const resolvedDefaultMonth =
-    defaultMonth ?? new Date().toISOString().slice(0, 7);
+    defaultMonth ?? formatDateInCairo(new Date()).slice(0, 7);
 
   const [entries, setEntries] = useState(initialEntries);
   const [prevInitialEntries, setPrevInitialEntries] = useState(initialEntries);

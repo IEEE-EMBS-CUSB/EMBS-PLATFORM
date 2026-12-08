@@ -19,7 +19,12 @@ function safeRevalidateSeasons() {
     revalidatePath("/hr/roster");
     revalidatePath("/hr/attendance");
     revalidatePath("/hr/tasks");
+    revalidatePath("/hr/statistics");
+    revalidatePath("/hr/feedback");
+    revalidatePath("/hr/ledger");
+    revalidatePath("/hr/publishing");
     revalidatePath("/leaderboards");
+    revalidatePath("/leaderboards/history");
     revalidatePath("/member");
     revalidatePath("/");
   } catch {

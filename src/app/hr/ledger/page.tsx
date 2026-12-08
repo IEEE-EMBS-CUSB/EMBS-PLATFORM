@@ -3,7 +3,9 @@ import {
   type LedgerEntryItem,
 } from "@/components/hr/points-ledger-view";
 import { requireHrModule } from "@/lib/portal-guards";
-import { getOperationalCommitteeScope } from "@/lib/permissions";
+import { canAwardBonus, getOperationalCommitteeScope } from "@/lib/permissions";
+import { formatMonthInCairo } from "@/services/hr-ops/helpers";
+import type { MembershipRole } from "@/lib/auth-helpers";
 import { db } from "@/db";
 import * as schema from "@/db/schema";
 import { and, desc, eq, inArray } from "drizzle-orm";
@@ -23,7 +25,7 @@ export default async function HrLedgerPage() {
     email: string;
   }> = [];
   let entries: LedgerEntryItem[] = [];
-  const defaultMonth = new Date().toISOString().slice(0, 7);
+  const defaultMonth = formatMonthInCairo(new Date());
 
   const isCommitteeScoped =
     profile.role === "committee_head" || profile.role === "hr_member";
@@ -141,31 +143,47 @@ export default async function HrLedgerPage() {
               .orderBy(desc(schema.scoreLedger.createdAt))
           : [];
 
-      entries = dbLedger.map((l) => ({
-        id: l.id,
-        membershipId: l.membershipId,
-        memberName: memberMap.get(l.membershipId)?.fullName ?? "Unknown",
-        memberEmail: memberMap.get(l.membershipId)?.email ?? "",
-        committeeName:
-          commMap.get(memberMap.get(l.membershipId)?.committeeId ?? "") ??
-          "Unassigned",
-        month: l.month,
-        sourceType: l.sourceType,
-        points: l.points,
-        reason: l.reason,
-        createdByName: l.createdBy
-          ? authorMap.get(l.createdBy) ?? "System"
-          : "System",
-        createdAt: l.createdAt.toISOString(),
-        canEdit:
-          profile.role !== "director" &&
-          l.sourceType === "manual_override" &&
-          !l.sourceId?.startsWith("feedback:") &&
-          l.membershipId !== profile.id &&
-          (profile.role === "master_admin" ||
-            profile.role === "hr_admin" ||
-            l.createdBy === profile.id),
-      }));
+      entries = dbLedger.map((l) => {
+        const target = memberMap.get(l.membershipId);
+        return {
+          id: l.id,
+          membershipId: l.membershipId,
+          memberName: target?.fullName ?? "Unknown",
+          memberEmail: target?.email ?? "",
+          committeeName:
+            commMap.get(target?.committeeId ?? "") ?? "Unassigned",
+          month: l.month,
+          sourceType: l.sourceType,
+          points: l.points,
+          reason: l.reason,
+          createdByName: l.createdBy
+            ? authorMap.get(l.createdBy) ?? "System"
+            : "System",
+          createdAt: l.createdAt.toISOString(),
+          canEdit:
+            profile.role !== "director" &&
+            l.sourceType === "manual_override" &&
+            !l.sourceId?.startsWith("feedback:") &&
+            target?.personId !== profile.personId &&
+            (target
+              ? canAwardBonus(
+                  {
+                    id: profile.id,
+                    personId: profile.personId,
+                    email: profile.email,
+                    role: profile.role,
+                    committeeId: profile.committeeId,
+                    trackedCommitteeId: profile.trackedCommitteeId,
+                  },
+                  target.committeeId,
+                  target.role as MembershipRole
+                )
+              : false) &&
+            (profile.role === "master_admin" ||
+              profile.role === "hr_admin" ||
+              l.createdBy === profile.id),
+        };
+      });
     }
   } catch {
     // DB offline

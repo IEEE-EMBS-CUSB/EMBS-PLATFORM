@@ -62,7 +62,7 @@ async function CommitteeLeaderboardContent({
     notFound();
   }
 
-  const activeMonth = (requestedMonth ?? months[0]?.month ?? "2026-10") as MonthKey;
+  const activeMonth = (requestedMonth ?? months[0]?.month ?? "") as MonthKey;
   const leaderboard = await getCommitteeLeaderboard(
     slug,
     requestedMonth ? (requestedMonth as MonthKey) : undefined
@@ -70,12 +70,13 @@ async function CommitteeLeaderboardContent({
 
   const highlightMemberId =
     session?.participantType === "member" ? session.participantId : undefined;
+  const backMonth = leaderboard?.month ?? activeMonth;
 
   return (
     <>
       <div className="mb-8 space-y-4 border-b border-border pb-6">
         <Link
-          href={`/leaderboards?month=${leaderboard?.month ?? activeMonth}`}
+          href={backMonth ? `/leaderboards?month=${backMonth}` : "/leaderboards"}
           className="inline-flex items-center gap-1.5 text-sm font-medium text-[#00629b] hover:text-[#002855] hover:underline"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
@@ -160,15 +161,17 @@ async function CommitteeLeaderboardContent({
               title="Committee standings not published for this month"
               description="Only published monthly leaderboards are publicly visible. Return to the latest published month for this committee."
               action={
-                <Link
-                  href={`/leaderboards/committees/${committee.slug}`}
-                  className={cn(
-                    buttonVariants({ size: "sm" }),
-                    "bg-[#772583] text-white hover:bg-[#5a1b63]"
-                  )}
-                >
-                  View latest published month
-                </Link>
+                months.length > 0 ? (
+                  <Link
+                    href={`/leaderboards/committees/${committee.slug}`}
+                    className={cn(
+                      buttonVariants({ size: "sm" }),
+                      "bg-[#772583] text-white hover:bg-[#5a1b63]"
+                    )}
+                  >
+                    View latest published month
+                  </Link>
+                ) : undefined
               }
             />
           )}

@@ -28,5 +28,5 @@ export default async function HrStatisticsPage({
     seasonId: rawSeasonId ?? null,
   });
 
-  return <StatisticsView dataset={dataset} />;
+  return <StatisticsView key={dataset.selectedSeason?.id ?? "none"} dataset={dataset} />;
 }

@@ -5,6 +5,7 @@ import {
 import { db } from "@/db";
 import * as schema from "@/db/schema";
 import { eq, desc, and, asc } from "drizzle-orm";
+import { formatDateInCairo } from "@/lib/format";
 import {
   DEFAULT_COMMITTEE_TRACKS,
   inferDefaultTrackSlug,
@@ -245,7 +246,7 @@ export async function getPublishedMonths(): Promise<PublishedMonthOption[]> {
           month: s.month as MonthKey,
           monthLabel: json.monthLabel ?? s.month,
           publishedAt: s.publishedAt
-            ? s.publishedAt.toISOString().slice(0, 10)
+            ? formatDateInCairo(s.publishedAt)
             : "",
         };
       });
@@ -295,7 +296,7 @@ export async function getCommitteeLeaderboard(
         monthLabel: json.monthLabel ?? target.month,
         status: target.status,
         publishedAt: target.publishedAt
-          ? target.publishedAt.toISOString().slice(0, 10)
+          ? formatDateInCairo(target.publishedAt)
           : "",
         scope: "committee",
         committee: { ...committee },
@@ -358,7 +359,7 @@ export async function getLeaderboardHistory(): Promise<
           month: snapshot.month as MonthKey,
           monthLabel: json.monthLabel ?? snapshot.month,
           publishedAt: snapshot.publishedAt
-            ? snapshot.publishedAt.toISOString().slice(0, 10)
+            ? formatDateInCairo(snapshot.publishedAt)
             : "",
           totalRankedMembers: distinctMemberIds.size,
           committeeCount: committeeSlugs.size,

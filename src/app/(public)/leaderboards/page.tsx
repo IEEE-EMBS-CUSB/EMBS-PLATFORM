@@ -37,7 +37,7 @@ async function LeaderboardsContent({
     getPublishedMonths(),
   ]);
 
-  const activeMonth = (requestedMonth ?? months[0]?.month ?? "2026-10") as MonthKey;
+  const activeMonth = (requestedMonth ?? months[0]?.month ?? "") as MonthKey;
   const publishedOption = requestedMonth
     ? months.find((m) => m.month === requestedMonth)
     : months[0];
@@ -108,15 +108,17 @@ async function LeaderboardsContent({
               title="Leaderboard not published for this month"
               description="Only published monthly leaderboards are publicly visible. Select a published month from the navigation panel to view committee standings."
               action={
-                <Link
-                  href="/leaderboards"
-                  className={cn(
-                    buttonVariants({ size: "sm" }),
-                    "bg-[#772583] text-white hover:bg-[#5a1b63]"
-                  )}
-                >
-                  View latest published month
-                </Link>
+                months.length > 0 ? (
+                  <Link
+                    href="/leaderboards"
+                    className={cn(
+                      buttonVariants({ size: "sm" }),
+                      "bg-[#772583] text-white hover:bg-[#5a1b63]"
+                    )}
+                  >
+                    View latest published month
+                  </Link>
+                ) : undefined
               }
             />
           )}

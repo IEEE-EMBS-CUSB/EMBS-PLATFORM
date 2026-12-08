@@ -1,5 +1,9 @@
 import { requireOperationalSession } from "@/lib/portal-guards";
-import { getOperationalCommitteeScope } from "@/lib/permissions";
+import {
+  canGradeWorkSubmission,
+  getOperationalCommitteeScope,
+  type WorkItemType,
+} from "@/lib/permissions";
 import {
   RoleOperationalDashboard,
   type DashboardKpis,
@@ -7,7 +11,8 @@ import {
 import type { AssignedTaskItem } from "@/components/hr/task-delegation-view";
 import { db } from "@/db";
 import * as schema from "@/db/schema";
-import { and, desc, eq, ne } from "drizzle-orm";
+import { and, desc, eq, inArray, ne } from "drizzle-orm";
+import type { MembershipRole } from "@/lib/auth-helpers";
 
 export default async function HrOverviewPage() {
   const { profile } = await requireOperationalSession();
@@ -50,6 +55,7 @@ export default async function HrOverviewPage() {
                 taskId: schema.tasks.id,
                 title: schema.tasks.title,
                 workType: schema.tasks.workType,
+                createdBy: schema.tasks.createdBy,
                 dueAt: schema.tasks.dueAt,
                 maxPoints: schema.tasks.maxPoints,
                 totalPoints: schema.taskSubmissions.totalPoints,
@@ -75,16 +81,23 @@ export default async function HrOverviewPage() {
             committeeId: schema.rosterMemberships.committeeId,
           })
           .from(schema.rosterMemberships)
+          .innerJoin(
+            schema.persons,
+            eq(schema.rosterMemberships.personId, schema.persons.id)
+          )
           .where(
             and(
               eq(schema.rosterMemberships.seasonId, seasonId),
               eq(schema.rosterMemberships.isActive, true),
+              eq(schema.persons.isActive, true),
               ne(schema.rosterMemberships.role, "attendee")
             )
           ),
         db
           .select({
             id: schema.committees.id,
+            slug: schema.committees.slug,
+            name: schema.committees.name,
             trackId: schema.committees.trackId,
           })
           .from(schema.committees)
@@ -104,6 +117,12 @@ export default async function HrOverviewPage() {
         db
           .select({
             taskId: schema.taskSubmissions.taskId,
+            submissionMembershipId: schema.taskSubmissions.membershipId,
+            memberPersonId: schema.rosterMemberships.personId,
+            memberRole: schema.rosterMemberships.role,
+            memberCommitteeId: schema.rosterMemberships.committeeId,
+            workType: schema.tasks.workType,
+            submittedAt: schema.taskSubmissions.submittedAt,
             gradedAt: schema.taskSubmissions.gradedAt,
             committeeId: schema.tasks.committeeId,
           })
@@ -111,6 +130,10 @@ export default async function HrOverviewPage() {
           .innerJoin(
             schema.tasks,
             eq(schema.taskSubmissions.taskId, schema.tasks.id)
+          )
+          .innerJoin(
+            schema.rosterMemberships,
+            eq(schema.taskSubmissions.membershipId, schema.rosterMemberships.id)
           )
           .where(eq(schema.tasks.seasonId, seasonId)),
         db
@@ -138,25 +161,61 @@ export default async function HrOverviewPage() {
           ),
       ]);
 
+      const creatorIds = Array.from(
+        new Set(
+          dbSubmissions
+            .map((s) => s.createdBy)
+            .filter((id): id is string => Boolean(id))
+        )
+      );
+      const creatorMap = new Map<
+        string,
+        { fullName: string; role: MembershipRole }
+      >();
+      if (creatorIds.length > 0) {
+        const creators = await db
+          .select({
+            id: schema.rosterMemberships.id,
+            role: schema.rosterMemberships.role,
+            fullName: schema.persons.fullName,
+          })
+          .from(schema.rosterMemberships)
+          .innerJoin(
+            schema.persons,
+            eq(schema.rosterMemberships.personId, schema.persons.id)
+          )
+          .where(inArray(schema.rosterMemberships.id, creatorIds));
+        for (const c of creators) {
+          creatorMap.set(c.id, {
+            fullName: c.fullName,
+            role: c.role as MembershipRole,
+          });
+        }
+      }
+
       const defaultAssignerRole =
         profile.role === "hr_member" ? "hr_admin" : "director";
 
-      assignedTasks = dbSubmissions.map((s) => ({
-        id: s.taskId,
-        title: s.title,
-        workType: s.workType === "task" ? "task" : "assignment",
-        assignedByName: "Leadership",
-        assignerRole:
-          s.workType === "task" ? "hr_admin" : defaultAssignerRole,
-        dueAt: s.dueAt,
-        maxPoints: s.maxPoints,
-        status:
-          s.totalPoints !== null
-            ? "completed"
-            : s.submittedAt
-              ? "in_progress"
-              : "not_started",
-      }));
+      assignedTasks = dbSubmissions.map((s) => {
+        const creator = s.createdBy ? creatorMap.get(s.createdBy) : undefined;
+        return {
+          id: s.taskId,
+          title: s.title,
+          workType: s.workType === "task" ? "task" : "assignment",
+          assignedByName: creator?.fullName ?? "Leadership",
+          assignerRole:
+            creator?.role ??
+            (s.workType === "task" ? "hr_admin" : defaultAssignerRole),
+          dueAt: s.dueAt,
+          maxPoints: s.maxPoints,
+          status:
+            s.totalPoints !== null
+              ? "completed"
+              : s.submittedAt
+                ? "in_progress"
+                : "not_started",
+        };
+      });
 
       const isCommitteeScoped =
         profile.role === "committee_head" || profile.role === "hr_member";
@@ -200,19 +259,35 @@ export default async function HrOverviewPage() {
                 directorTrackCommitteeIds.has(t.committeeId)
             )
           : dbTasks;
-      const scopedSubmissions = isCommitteeScoped
-        ? dbAllTaskSubmissions.filter(
-            (s) =>
-              operationalCommitteeId !== null &&
-              s.committeeId === operationalCommitteeId
-          )
-        : directorTrackCommitteeIds
-          ? dbAllTaskSubmissions.filter(
-              (s) =>
-                s.committeeId !== null &&
-                directorTrackCommitteeIds.has(s.committeeId)
-            )
-          : dbAllTaskSubmissions;
+      const hrCommitteeId =
+        dbCommittees.find(
+          (c) =>
+            c.slug === "human-resources" ||
+            c.name.toLowerCase() === "human resources"
+        )?.id ?? null;
+      const actorPermCtx = {
+        id: profile.id,
+        personId: profile.personId,
+        email: profile.email,
+        role: profile.role,
+        committeeId: profile.committeeId,
+        trackedCommitteeId: profile.trackedCommitteeId,
+      };
+      const scopedSubmissions = dbAllTaskSubmissions.filter((s) => {
+        if (s.workType !== "assignment") return false;
+        const itemWorkType: WorkItemType = "assignment";
+        return canGradeWorkSubmission({
+          actor: actorPermCtx,
+          workType: itemWorkType,
+          taskCommitteeId: s.committeeId,
+          submissionMembershipId: s.submissionMembershipId,
+          submissionPersonId: s.memberPersonId,
+          memberRole: s.memberRole as MembershipRole,
+          memberCommitteeId: s.memberCommitteeId,
+          directorTrackCommitteeIds,
+          hrCommitteeId,
+        });
+      });
       const scopedSessions = isCommitteeScoped
         ? dbSessions.filter(
             (s) =>
@@ -236,11 +311,11 @@ export default async function HrOverviewPage() {
         ? directorTrackCommitteeIds.size
         : dbCommittees.length;
       kpis.hrMembers = dbMembers.filter(
-        (m) => m.role === "hr_member" || m.role === "hr_admin"
+        (m) => m.role === "hr_member"
       ).length;
       kpis.assignedTasksCount = scopedTasks.length;
       kpis.pendingGradingCount = scopedSubmissions.filter(
-        (s) => s.gradedAt === null
+        (s) => s.submittedAt !== null && s.gradedAt === null
       ).length;
       kpis.avgMemberPoints =
         scopedMembers.length > 0

@@ -55,6 +55,7 @@ export interface MemberOption {
   committeeName: string;
   email: string;
   phoneNumber?: string | null;
+  role?: string;
   roleLabel?: string;
   canAwardPoints?: boolean;
 }
@@ -778,8 +779,10 @@ export function HrFeedbackView({
               ) : (
                 <p className="rounded-lg border border-border bg-[#f8f9fb] px-3 py-2 text-xs text-muted-foreground">
                   {canAwardPoints && selectedMember?.canAwardPoints === false
-                    ? "HR members cannot award or deduct points for committee heads or leadership. Feedback logged here carries 0 point change."
-                    : "Point bonuses and deductions are managed by HR and Master Admin. Feedback logged here carries 0 point change."}
+                    ? selectedMember.role === "attendee"
+                      ? "Attendees are non-scored workshop participants. Feedback logged here carries 0 point change."
+                      : "Points cannot be awarded or deducted for this role from this scope. Feedback logged here carries 0 point change."
+                    : "Point bonuses and deductions are managed by authorized reviewers for eligible roles. Feedback logged here carries 0 point change."}
                 </p>
               )}
 

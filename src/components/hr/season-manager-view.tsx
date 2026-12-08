@@ -76,7 +76,16 @@ interface SeasonManagerViewProps {
     name: string;
     startDate: string;
     endDate?: string;
-  }) => Promise<{ ok: boolean; seasonId?: string; error?: string } | void>;
+  }) => Promise<
+    | {
+        ok: boolean;
+        seasonId?: string;
+        committeeCount?: number;
+        tracks?: SeasonTrackSummary[];
+        error?: string;
+      }
+    | void
+  >;
   onUpdateSettings?: (
     seasonId: string,
     settings: SeasonSettings
@@ -85,7 +94,16 @@ interface SeasonManagerViewProps {
     sourceSeasonId: string,
     newName: string,
     options?: { includeRoster?: boolean }
-  ) => Promise<{ ok: boolean; seasonId?: string; error?: string } | void>;
+  ) => Promise<
+    | {
+        ok: boolean;
+        seasonId?: string;
+        committeeCount?: number;
+        tracks?: SeasonTrackSummary[];
+        error?: string;
+      }
+    | void
+  >;
   onActivateSeason?: (
     seasonId: string
   ) => Promise<{ ok: boolean; error?: string } | void>;
@@ -172,6 +190,7 @@ export function SeasonManagerView({
   const [draftSettings, setDraftSettings] = useState<SeasonSettings>(() =>
     normalizeSeasonSettings(inspectedSeason?.settings)
   );
+  const [numericDrafts, setNumericDrafts] = useState<Record<string, string>>({});
   const [isSavingSettings, setIsSavingSettings] = useState(false);
   const [settingsMessage, setSettingsMessage] = useState<string | null>(null);
   const [settingsError, setSettingsError] = useState<string | null>(null);
@@ -216,6 +235,7 @@ export function SeasonManagerView({
   const selectSeasonForSettings = (season: SeasonItem) => {
     setInspectedSeasonId(season.id);
     setDraftSettings(normalizeSeasonSettings(season.settings));
+    setNumericDrafts({});
     setSettingsMessage(null);
     setSettingsError(null);
     setTrackError(null);
@@ -240,7 +260,7 @@ export function SeasonManagerView({
   const handleOpenClone = (season: SeasonItem) => {
     setCloneTargetSeason(season);
     setNewSeasonName(
-      `${season.name.replace(/\d{4}/, (y) => (parseInt(y, 10) + 1).toString())}`
+      `${season.name.replace(/\d{4}/g, (y) => (parseInt(y, 10) + 1).toString())}`
     );
     setIncludeRoster(false);
     setCloneSuccess(false);
@@ -255,6 +275,11 @@ export function SeasonManagerView({
     setCloneError(null);
     try {
       let createdId = `draft-${Date.now()}`;
+      let returnedTracks: SeasonTrackSummary[] | undefined;
+      let returnedCommitteeCount: number | undefined;
+      if (onCreateSeason === undefined && onCloneSeason) {
+        // noop branch avoided
+      }
       if (onCloneSeason) {
         const res = await onCloneSeason(
           cloneTargetSeason.id,
@@ -268,6 +293,12 @@ export function SeasonManagerView({
         if (res && res.seasonId) {
           createdId = res.seasonId;
         }
+        if (res && res.tracks) {
+          returnedTracks = res.tracks;
+        }
+        if (res && typeof res.committeeCount === "number") {
+          returnedCommitteeCount = res.committeeCount;
+        }
       }
       const clonedItem: SeasonItem = {
         id: createdId,
@@ -275,22 +306,25 @@ export function SeasonManagerView({
         status: "draft",
         startDate: cloneTargetSeason.startDate,
         endDate: cloneTargetSeason.endDate,
-        committeeCount: cloneTargetSeason.committeeCount,
+        committeeCount:
+          returnedCommitteeCount ?? cloneTargetSeason.committeeCount,
         memberCount: includeRoster ? cloneTargetSeason.memberCount : 0,
         settings: normalizeSeasonSettings(cloneTargetSeason.settings),
-        tracks: (cloneTargetSeason.tracks ?? []).map((t) => ({
-          ...t,
-          directorNames: includeRoster ? t.directorNames : [],
-        })),
+        tracks:
+          returnedTracks ??
+          (cloneTargetSeason.tracks ?? []).map((t) => ({
+            ...t,
+            directorNames: includeRoster ? t.directorNames : [],
+          })),
         rubrics: cloneTargetSeason.rubrics ?? [],
       };
-      setSeasons((prev) => [clonedItem, ...prev]);
+      setSeasons((prev) => [
+        clonedItem,
+        ...prev.filter((s) => s.id !== clonedItem.id),
+      ]);
+      setCloneModalOpen(false);
+      setCloneSuccess(false);
       selectSeasonForSettings(clonedItem);
-      setCloneSuccess(true);
-      setTimeout(() => {
-        setCloneModalOpen(false);
-        setCloneSuccess(false);
-      }, 900);
     } catch (err: unknown) {
       setCloneError(
         err instanceof Error ? err.message : "Error cloning season"
@@ -307,6 +341,8 @@ export function SeasonManagerView({
     setCreateError(null);
     try {
       let createdId = `season-${Date.now()}`;
+      let returnedTracks: SeasonTrackSummary[] | undefined;
+      let returnedCommitteeCount: number | undefined;
       if (onCreateSeason) {
         const res = await onCreateSeason({
           name: createName.trim(),
@@ -320,6 +356,12 @@ export function SeasonManagerView({
         if (res && res.seasonId) {
           createdId = res.seasonId;
         }
+        if (res && res.tracks) {
+          returnedTracks = res.tracks;
+        }
+        if (res && typeof res.committeeCount === "number") {
+          returnedCommitteeCount = res.committeeCount;
+        }
       }
       const newItem: SeasonItem = {
         id: createdId,
@@ -327,10 +369,10 @@ export function SeasonManagerView({
         status: "draft",
         startDate: new Date(createStartDate),
         endDate: createEndDate ? new Date(createEndDate) : null,
-        committeeCount: 0,
+        committeeCount: returnedCommitteeCount ?? 1,
         memberCount: 0,
         settings: normalizeSeasonSettings(DEFAULT_SEASON_SETTINGS),
-        tracks: [
+        tracks: returnedTracks ?? [
           {
             id: `trk-tech-${Date.now()}`,
             name: "Technical",
@@ -352,13 +394,13 @@ export function SeasonManagerView({
             name: "Operations",
             slug: "operations",
             description: "HR, PR, logistics, fundraising, and chapter ops.",
-            committeeCount: 0,
+            committeeCount: 1,
             directorNames: [],
           },
         ],
         rubrics: [],
       };
-      setSeasons((prev) => [newItem, ...prev]);
+      setSeasons((prev) => [newItem, ...prev.filter((s) => s.id !== newItem.id)]);
       selectSeasonForSettings(newItem);
       setCreateModalOpen(false);
       setCreateName("");
@@ -702,6 +744,7 @@ export function SeasonManagerView({
                   </Badge>
                   <span className="text-xs text-muted-foreground tabular-nums">
                     {new Date(season.startDate).toLocaleDateString("en-US", {
+                      timeZone: "UTC",
                       month: "short",
                       year: "numeric",
                     })}
@@ -1126,18 +1169,32 @@ export function SeasonManagerView({
                         min={1}
                         max={1000}
                         disabled={settingsReadOnly}
-                        value={draftSettings.tasks.defaultTaskPoints}
-                        onChange={(e) =>
-                          setDraftSettings((prev) => ({
+                        value={
+                          numericDrafts.defaultTaskPoints ??
+                          String(draftSettings.tasks.defaultTaskPoints)
+                        }
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          setNumericDrafts((prev) => ({
                             ...prev,
-                            tasks: {
-                              ...prev.tasks,
-                              defaultTaskPoints: parseNonNegativeInt(
-                                e.target.value,
-                                1
-                              ),
-                            },
-                          }))
+                            defaultTaskPoints: raw,
+                          }));
+                          if (raw !== "") {
+                            setDraftSettings((prev) => ({
+                              ...prev,
+                              tasks: {
+                                ...prev.tasks,
+                                defaultTaskPoints: parseNonNegativeInt(raw, 1),
+                              },
+                            }));
+                          }
+                        }}
+                        onBlur={() =>
+                          setNumericDrafts((prev) => {
+                            const next = { ...prev };
+                            delete next.defaultTaskPoints;
+                            return next;
+                          })
                         }
                         className="mt-1 h-9 bg-white text-xs font-semibold tabular-nums"
                       />
@@ -1287,18 +1344,32 @@ export function SeasonManagerView({
                         min={1}
                         max={1000}
                         disabled={settingsReadOnly}
-                        value={draftSettings.grading.defaultMaxPoints}
-                        onChange={(e) =>
-                          setDraftSettings((prev) => ({
+                        value={
+                          numericDrafts.defaultMaxPoints ??
+                          String(draftSettings.grading.defaultMaxPoints)
+                        }
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          setNumericDrafts((prev) => ({
                             ...prev,
-                            grading: {
-                              ...prev.grading,
-                              defaultMaxPoints: parseNonNegativeInt(
-                                e.target.value,
-                                1
-                              ),
-                            },
-                          }))
+                            defaultMaxPoints: raw,
+                          }));
+                          if (raw !== "") {
+                            setDraftSettings((prev) => ({
+                              ...prev,
+                              grading: {
+                                ...prev.grading,
+                                defaultMaxPoints: parseNonNegativeInt(raw, 1),
+                              },
+                            }));
+                          }
+                        }}
+                        onBlur={() =>
+                          setNumericDrafts((prev) => {
+                            const next = { ...prev };
+                            delete next.defaultMaxPoints;
+                            return next;
+                          })
                         }
                         className="mt-1 h-9 text-xs font-semibold tabular-nums"
                       />
@@ -1428,18 +1499,32 @@ export function SeasonManagerView({
                         min={3}
                         max={50}
                         disabled={settingsReadOnly}
-                        value={draftSettings.leaderboard.publicTopN}
-                        onChange={(e) =>
-                          setDraftSettings((prev) => ({
+                        value={
+                          numericDrafts.publicTopN ??
+                          String(draftSettings.leaderboard.publicTopN)
+                        }
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          setNumericDrafts((prev) => ({
                             ...prev,
-                            leaderboard: {
-                              ...prev.leaderboard,
-                              publicTopN: parseNonNegativeInt(
-                                e.target.value,
-                                3
-                              ),
-                            },
-                          }))
+                            publicTopN: raw,
+                          }));
+                          if (raw !== "") {
+                            setDraftSettings((prev) => ({
+                              ...prev,
+                              leaderboard: {
+                                ...prev.leaderboard,
+                                publicTopN: parseNonNegativeInt(raw, 3),
+                              },
+                            }));
+                          }
+                        }}
+                        onBlur={() =>
+                          setNumericDrafts((prev) => {
+                            const next = { ...prev };
+                            delete next.publicTopN;
+                            return next;
+                          })
                         }
                         className="mt-1 h-9 text-xs font-semibold tabular-nums"
                       />
