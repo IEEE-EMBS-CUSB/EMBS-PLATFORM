@@ -636,4 +636,101 @@ describe("RosterManagerView Component", () => {
       within(modalCommSelect).queryByRole("option", { name: "Human Resources" })
     ).not.toBeInTheDocument();
   });
+
+  it("clears incompatible fields on role switch, clears CSV preview on edit, shows partial import errors, and clears stale committee on inline role demotion", async () => {
+    const user = userEvent.setup();
+    const onAddMember = vi.fn().mockResolvedValue({ ok: true, memberId: "m-new" });
+    const onBulkImport = vi.fn().mockResolvedValue({
+      ok: true,
+      importedCount: 1,
+      skippedCount: 1,
+      errors: ["Line 2: Invalid phone number"],
+      imported: [
+        {
+          id: "m-imp-hr",
+          personId: "p-imp-hr",
+          fullName: "Nour HR",
+          email: "nour.hr@cu.edu.eg",
+          role: "hr_member",
+          committeeId: "comm-hr",
+          trackedCommitteeId: "comm-ai-ml",
+          trackedCommitteeIds: ["comm-ai-ml"],
+        },
+      ],
+    });
+    const onAssignRole = vi.fn().mockResolvedValue({ ok: true });
+
+    render(
+      <RosterManagerView
+        members={[
+          {
+            id: "m-salma",
+            fullName: "Salma AI",
+            email: "salma@cu.edu.eg",
+            committeeId: "comm-ai-ml",
+            committeeName: "AI and Machine Learning",
+            role: "member",
+            isActive: true,
+          },
+        ]}
+        currentUserRole="master_admin"
+        onAddMember={onAddMember}
+        onBulkImport={onBulkImport}
+        onAssignRole={onAssignRole}
+      />
+    );
+
+    // 1. Add Member modal clears previously selected fields when role switches
+    await user.click(screen.getByRole("button", { name: /add member/i }));
+    const addDialog = screen.getByRole("dialog", { name: /add member to roster/i });
+    await user.type(within(addDialog).getByLabelText(/full name/i), "Tariq Master");
+    await user.type(within(addDialog).getByLabelText(/email address/i), "tariq@cu.edu.eg");
+    await user.selectOptions(within(addDialog).getByLabelText(/^committee$/i), "comm-ai-ml");
+    await user.selectOptions(within(addDialog).getByLabelText(/member role/i), "master_admin");
+    await user.click(within(addDialog).getByRole("button", { name: /^add to roster$/i }));
+
+    expect(onAddMember).toHaveBeenCalledWith(
+      expect.objectContaining({
+        role: "master_admin",
+        committeeId: null,
+      })
+    );
+
+    // 2. Switching back to member starts with empty committee instead of leftover selection
+    await user.click(screen.getByRole("button", { name: /add member/i }));
+    const addDialog2 = screen.getByRole("dialog", { name: /add member to roster/i });
+    const commSel2 = within(addDialog2).getByLabelText(/^committee$/i) as HTMLSelectElement;
+    expect(commSel2.value).toBe("");
+    await user.click(within(addDialog2).getByRole("button", { name: /cancel/i }));
+
+    // 3. Editing CSV textarea clears preview & disables Confirm Import; partial errors display; imported hr_member shows "Tracks ..."
+    await user.click(screen.getByRole("button", { name: /csv bulk import/i }));
+    const importDialog = screen.getByRole("dialog", { name: /csv bulk import/i });
+    const textarea = within(importDialog).getByLabelText(/csv roster content/i);
+    await user.type(textarea, "Nour HR,nour.hr@cu.edu.eg,ai-and-machine-learning,hr_member");
+    await user.click(within(importDialog).getByRole("button", { name: /validate & preview/i }));
+    expect(within(importDialog).getByRole("button", { name: /confirm import \(1\)/i })).toBeEnabled();
+
+    await user.type(textarea, "\nExtra,extra@cu.edu.eg,ai-ml,member");
+    expect(within(importDialog).getByRole("button", { name: /confirm import \(0\)/i })).toBeDisabled();
+
+    await user.click(within(importDialog).getByRole("button", { name: /validate & preview/i }));
+    await user.click(within(importDialog).getByRole("button", { name: /confirm import/i }));
+
+    expect(await screen.findByText(/Line 2: Invalid phone number/i)).toBeInTheDocument();
+    const table = screen.getByRole("table");
+    const nourCommSelect = within(table).getByLabelText(
+      "Assign committee for Nour HR"
+    ) as HTMLSelectElement;
+    expect(nourCommSelect.value).toBe("comm-ai-ml");
+
+    // 4. Inline role change to master_admin clears stale committee column to Unassigned
+    const salmaRoleSelect = screen.getByLabelText("Assign role for Salma AI");
+    await user.selectOptions(salmaRoleSelect, "master_admin");
+    const salmaCommitteeAndRole = salmaRoleSelect.parentElement?.parentElement;
+    expect(salmaCommitteeAndRole).not.toBeNull();
+    expect(
+      within(salmaCommitteeAndRole as HTMLElement).getByText("Unassigned")
+    ).toBeInTheDocument();
+  });
 });

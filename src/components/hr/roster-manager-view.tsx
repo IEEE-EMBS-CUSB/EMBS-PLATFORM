@@ -78,6 +78,8 @@ interface BulkImportResult {
     phoneNumber?: string | null;
     role: MembershipRole;
     committeeId: string | null;
+    trackedCommitteeId?: string | null;
+    trackedCommitteeIds?: string[];
     tempPassword?: string;
   }>;
   errors?: string[];
@@ -697,6 +699,15 @@ export function RosterManagerView({
             const comm = item.committeeId
               ? committeeById.get(item.committeeId)
               : undefined;
+            const trackedIds =
+              item.trackedCommitteeIds ??
+              (item.trackedCommitteeId ? [item.trackedCommitteeId] : undefined);
+            const trackedNames = (trackedIds ?? [])
+              .map((cid) => committeeById.get(cid)?.name)
+              .filter((name): name is string => Boolean(name));
+            const primaryTrackedComm = trackedIds?.[0]
+              ? committeeById.get(trackedIds[0])
+              : undefined;
             return {
               id: item.id,
               personId: item.personId,
@@ -704,13 +715,30 @@ export function RosterManagerView({
               email: item.email,
               phoneNumber: item.phoneNumber ?? null,
               role: item.role,
-              committeeId: item.committeeId,
-              committeeName: comm?.name ?? "Unassigned",
-              trackId: comm?.trackId ?? null,
+              ...(item.role === "hr_member"
+                ? {
+                    committeeId: trackedIds?.[0] ?? null,
+                    trackedCommitteeIds: trackedIds,
+                    committeeName:
+                      trackedNames.length > 0
+                        ? `Tracks ${trackedNames.join(", ")}`
+                        : "Unassigned",
+                    trackId: primaryTrackedComm?.trackId ?? null,
+                  }
+                : {
+                    committeeId: item.committeeId,
+                    committeeName: comm?.name ?? "Unassigned",
+                    trackId: comm?.trackId ?? null,
+                  }),
               isActive: true,
             };
           });
           setMembers((prev) => [...added, ...prev]);
+        }
+        if (res.errors && res.errors.length > 0) {
+          setActionError(
+            `Import completed with ${res.errors.length} skipped row(s): ${res.errors.slice(0, 3).join("; ")}`
+          );
         }
         setActionNotice(
           `Imported ${res.importedCount ?? 0} member(s)${
@@ -741,6 +769,16 @@ export function RosterManagerView({
           m.role === "hr_admin" ||
           m.role === "hr_member" ||
           (hrCommittee && m.committeeId === hrCommittee.id);
+        const preservedTrackedId =
+          newRole === "hr_member"
+            ? (m.trackedCommitteeIds?.[0] ??
+              (m.committeeId && m.committeeId !== hrCommittee?.id
+                ? m.committeeId
+                : null))
+            : null;
+        const preservedTrackedName = preservedTrackedId
+          ? committeeById.get(preservedTrackedId)?.name
+          : undefined;
         return {
           ...m,
           role: newRole,
@@ -751,15 +789,37 @@ export function RosterManagerView({
                 trackedCommitteeIds: undefined,
                 trackId: hrCommittee?.trackId ?? null,
               }
-            : (newRole === "member" || newRole === "committee_head") &&
-                wasHrScoped
+            : newRole === "hr_member"
               ? {
-                  committeeId: null,
-                  committeeName: "Unassigned",
-                  trackedCommitteeIds: undefined,
-                  trackId: null,
+                  committeeId: preservedTrackedId ?? null,
+                  trackedCommitteeIds: preservedTrackedId
+                    ? [preservedTrackedId]
+                    : undefined,
+                  committeeName: preservedTrackedName
+                    ? `Tracks ${preservedTrackedName}`
+                    : "Unassigned",
+                  trackId: preservedTrackedId
+                    ? (committeeById.get(preservedTrackedId)?.trackId ?? null)
+                    : null,
                 }
-              : {}),
+              : newRole === "director" ||
+                  newRole === "master_admin" ||
+                  newRole === "attendee"
+                ? {
+                    committeeId: null,
+                    committeeName: "Unassigned",
+                    trackedCommitteeIds: undefined,
+                    trackId: null,
+                  }
+                : (newRole === "member" || newRole === "committee_head") &&
+                    wasHrScoped
+                  ? {
+                      committeeId: null,
+                      committeeName: "Unassigned",
+                      trackedCommitteeIds: undefined,
+                      trackId: null,
+                    }
+                  : { trackedCommitteeIds: undefined }),
           ...(newRole !== "director"
             ? { managedTrackId: null, managedTrackName: null }
             : {}),
@@ -1039,16 +1099,18 @@ export function RosterManagerView({
       const isDirectorRole = addRole === "director";
       const isHrRole = addRole === "hr_member";
       const isHrAdminRole = addRole === "hr_admin";
+      const isMasterRole = addRole === "master_admin";
       const submittedTrackedIds = isHrRole
         ? Array.from(new Set(addTrackedCommitteeIds))
         : [];
-      const submittedCommitteeId = isDirectorRole
-        ? null
-        : isHrAdminRole
-          ? (hrCommittee?.id ?? null)
-          : isHrRole
-            ? (submittedTrackedIds[0] ?? null)
-            : addCommitteeId || null;
+      const submittedCommitteeId =
+        isDirectorRole || isMasterRole
+          ? null
+          : isHrAdminRole
+            ? (hrCommittee?.id ?? null)
+            : isHrRole
+              ? (submittedTrackedIds[0] ?? null)
+              : addCommitteeId || null;
       const submittedTrackId = isDirectorRole
         ? addManagedTrackId || null
         : null;
@@ -2363,9 +2425,12 @@ export function RosterManagerView({
                 <select
                   id="add-member-role"
                   value={addRole}
-                  onChange={(e) =>
-                    setAddRole(e.target.value as MembershipRole)
-                  }
+                  onChange={(e) => {
+                    setAddRole(e.target.value as MembershipRole);
+                    setAddCommitteeId("");
+                    setAddTrackedCommitteeIds([]);
+                    setAddManagedTrackId("");
+                  }}
                   className="mt-1 flex h-10 w-full rounded-lg border border-border bg-white px-3 text-xs font-semibold text-[#002855] focus:outline-2 focus:outline-[#772583]"
                 >
                   <option value="member">Member</option>
@@ -2544,7 +2609,11 @@ export function RosterManagerView({
               id="csv-roster-input"
               rows={6}
               value={csvText}
-              onChange={(e) => setCsvText(e.target.value)}
+              onChange={(e) => {
+                setCsvText(e.target.value);
+                setImportResult(null);
+                setImportError(null);
+              }}
               placeholder={`full_name,email,committee_slug,role\nOmar Tarek,omar.tarek@cu.edu.eg,robotics-and-automation,member`}
               className="mt-4 w-full rounded-lg border border-border bg-[#f8f9fb] p-3 font-mono text-xs focus:outline-2 focus:outline-[#772583]"
             />

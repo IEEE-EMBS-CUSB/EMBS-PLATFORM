@@ -1,6 +1,6 @@
 import { db } from "@/db";
 import * as schema from "@/db/schema";
-import { asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import type { MembershipRole, SeasonStatus } from "@/lib/auth-helpers";
 import type { ContextPickerOption } from "@/lib/context-picker";
 
@@ -344,7 +344,13 @@ export async function listEligibleContextsForPerson(
           eq(schema.hrMemberTrackedCommittees.committeeId, schema.committees.id)
         )
         .where(
-          inArray(schema.hrMemberTrackedCommittees.membershipId, hrMembershipIds)
+          and(
+            inArray(
+              schema.hrMemberTrackedCommittees.membershipId,
+              hrMembershipIds
+            ),
+            eq(schema.committees.isActive, true)
+          )
         )
         .orderBy(asc(schema.committees.name));
 
@@ -374,7 +380,12 @@ export async function listEligibleContextsForPerson(
       const trackedRows = await db
         .select({ id: schema.committees.id, name: schema.committees.name })
         .from(schema.committees)
-        .where(inArray(schema.committees.id, legacyTrackedIds));
+        .where(
+          and(
+            inArray(schema.committees.id, legacyTrackedIds),
+            eq(schema.committees.isActive, true)
+          )
+        );
       for (const tc of trackedRows) {
         legacyTrackedNameById.set(tc.id, tc.name);
       }
@@ -386,13 +397,12 @@ export async function listEligibleContextsForPerson(
         const resolvedTracked: TrackedCommitteeRef[] =
           joinTracked.length > 0
             ? joinTracked
-            : r.trackedCommitteeId
+            : r.trackedCommitteeId &&
+                legacyTrackedNameById.has(r.trackedCommitteeId)
               ? [
                   {
                     id: r.trackedCommitteeId,
-                    name:
-                      legacyTrackedNameById.get(r.trackedCommitteeId) ??
-                      "Committee",
+                    name: legacyTrackedNameById.get(r.trackedCommitteeId)!,
                   },
                 ]
               : [];

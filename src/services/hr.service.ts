@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { normalizeEmail, type MembershipRole } from "@/lib/auth-helpers";
+import { normalizePhoneNumber } from "@/lib/phone";
 import {
   computeMonthlyBoards,
   type LedgerPostingScope,
@@ -111,14 +112,25 @@ export function parseRosterCsv(csvContent: string): CsvRosterParseResult {
       return;
     }
 
+    let phoneNumber: string | undefined;
+    if (rawPhone && rawPhone.trim().length > 0) {
+      const normalizedPhone = normalizePhoneNumber(rawPhone.trim());
+      if (!normalizedPhone) {
+        errors.push({
+          line: lineNum,
+          message: `Invalid phone number "${rawPhone.trim()}". Use an Egyptian mobile (e.g. 01012345678) or international E.164 format (+20...).`,
+        });
+        return;
+      }
+      phoneNumber = normalizedPhone;
+    }
+
     validRecords.push({
       fullName,
       email: normalizeEmail(rawEmail),
       committeeSlug: rawSlug && rawSlug.length > 0 ? rawSlug.toLowerCase() : null,
       role,
-      ...(rawPhone && rawPhone.trim().length > 0
-        ? { phoneNumber: rawPhone.trim() }
-        : {}),
+      ...(phoneNumber ? { phoneNumber } : {}),
     });
   });
 

@@ -422,6 +422,8 @@ export async function bulkImportRosterAsActor(
     phoneNumber?: string | null;
     role: MembershipRole;
     committeeId: string | null;
+    trackedCommitteeId?: string | null;
+    trackedCommitteeIds?: string[];
     tempPassword?: string;
   }>;
   errors?: string[];
@@ -471,10 +473,14 @@ export async function bulkImportRosterAsActor(
     phoneNumber?: string | null;
     role: MembershipRole;
     committeeId: string | null;
+    trackedCommitteeId?: string | null;
+    trackedCommitteeIds?: string[];
     tempPassword?: string;
   }> = [];
-  const rowErrors: string[] = [];
-  let skippedCount = 0;
+  const rowErrors: string[] = parsed.errors.map(
+    (e) => `Line ${e.line}: ${e.message}`
+  );
+  let skippedCount = parsed.errors.length;
 
   for (const rec of parsed.validRecords) {
     const committeeId = rec.committeeSlug
@@ -535,7 +541,10 @@ export async function bulkImportRosterAsActor(
           personPhoneNumber = createdPerson.phoneNumber ?? null;
         }
 
-        let membershipCommitteeId = rec.role === "director" ? null : committeeId;
+        let membershipCommitteeId =
+          rec.role === "director" || rec.role === "master_admin"
+            ? null
+            : committeeId;
         let membershipTrackedCommitteeId: string | null = null;
         if (rec.role === "hr_admin") {
           const hrComm = await ensureHrCommitteeForSeason(seasonId, tx);
@@ -586,6 +595,10 @@ export async function bulkImportRosterAsActor(
           phoneNumber: personPhoneNumber,
           role: inserted.role as MembershipRole,
           committeeId: inserted.committeeId,
+          trackedCommitteeId: inserted.trackedCommitteeId,
+          ...(inserted.trackedCommitteeId
+            ? { trackedCommitteeIds: [inserted.trackedCommitteeId] }
+            : {}),
           ...(tempPassword ? { tempPassword } : {}),
         };
       });
@@ -882,7 +895,9 @@ export async function assignMemberRoleAsActor(
           trackedCommitteeId: null,
           ...(newRole === "director"
             ? { committeeId: null }
-            : { committeeId: nextCommitteeId, managedTrackId: null }),
+            : newRole === "master_admin" || newRole === "attendee"
+              ? { committeeId: null, managedTrackId: null }
+              : { committeeId: nextCommitteeId, managedTrackId: null }),
         })
         .where(eq(schema.rosterMemberships.id, memberId));
 

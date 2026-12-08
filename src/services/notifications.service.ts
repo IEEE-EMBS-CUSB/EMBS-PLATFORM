@@ -11,6 +11,7 @@ import {
   notInArray,
   or,
 } from "drizzle-orm";
+import type { MembershipRole } from "@/lib/auth-helpers";
 import {
   canAccessHrModule,
   canManageWorkItem,
@@ -59,6 +60,7 @@ export interface HrSubmissionCandidate {
   submissionId: string;
   membershipId: string;
   personId?: string | null;
+  memberRole?: MembershipRole | null;
   workType: WorkItemType;
   completionMode: "self_report" | "hr_only";
   taskCommitteeId: string | null;
@@ -94,6 +96,14 @@ export function computeHrActionableWorkCount(input: {
 
     // Never count another hat owned by the same human as gradeable/verifiable
     if (actor.personId && sub.personId && actor.personId === sub.personId) {
+      continue;
+    }
+
+    if (
+      (actor.role === "committee_head" || actor.role === "hr_member") &&
+      sub.memberRole &&
+      sub.memberRole !== "member"
+    ) {
       continue;
     }
 
@@ -572,6 +582,7 @@ export async function getHrNavNotifications(
           submissionId: s.submissionId,
           membershipId: s.membershipId,
           personId: s.personId,
+          memberRole: s.memberRole as MembershipRole,
           workType: s.workType === "task" ? "task" : "assignment",
           completionMode:
             s.completionMode === "hr_only" ? "hr_only" : "self_report",
@@ -680,7 +691,10 @@ export async function getHrNavNotifications(
               and(
                 eq(schema.rosterMemberships.seasonId, seasonId),
                 eq(schema.rosterMemberships.committeeId, operationalCommitteeId),
-                eq(schema.rosterMemberships.isActive, true)
+                eq(schema.rosterMemberships.isActive, true),
+                ...(profile.role === "committee_head"
+                  ? [eq(schema.rosterMemberships.role, "member")]
+                  : [])
               )
             );
           scopedMemberIds = rows.map((r) => r.id);
@@ -740,7 +754,10 @@ export async function getHrNavNotifications(
           badges["/hr/feedback"] = {
             count: recentItemDates.length,
             tone: recentWarningDates.length > 0 ? "red" : "purple",
-            seenKey: `hr_feedback:${profile.id}`,
+            seenKey:
+              profile.role === "hr_member" && operationalCommitteeId
+                ? `hr_feedback:${profile.id}:${operationalCommitteeId}`
+                : `hr_feedback:${profile.id}`,
             recentItemDates,
             recentWarningDates,
             label: "New feedback or warnings logged in your scope",

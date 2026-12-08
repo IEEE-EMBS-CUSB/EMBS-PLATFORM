@@ -449,7 +449,12 @@ export async function getOperationalUserProfile(
             schema.committees,
             eq(schema.hrMemberTrackedCommittees.committeeId, schema.committees.id)
           )
-          .where(eq(schema.hrMemberTrackedCommittees.membershipId, member.id))
+          .where(
+            and(
+              eq(schema.hrMemberTrackedCommittees.membershipId, member.id),
+              eq(schema.committees.isActive, true)
+            )
+          )
           .orderBy(asc(schema.committees.name));
 
         if (joinRows.length > 0) {
@@ -458,7 +463,12 @@ export async function getOperationalUserProfile(
           const [tracked] = await db
             .select({ id: schema.committees.id, name: schema.committees.name })
             .from(schema.committees)
-            .where(eq(schema.committees.id, member.trackedCommitteeId))
+            .where(
+              and(
+                eq(schema.committees.id, member.trackedCommitteeId),
+                eq(schema.committees.isActive, true)
+              )
+            )
             .limit(1);
           if (tracked) {
             trackedCommittees = [tracked];
@@ -475,7 +485,12 @@ export async function getOperationalUserProfile(
         const [tracked] = await db
           .select({ name: schema.committees.name })
           .from(schema.committees)
-          .where(eq(schema.committees.id, member.trackedCommitteeId))
+          .where(
+            and(
+              eq(schema.committees.id, member.trackedCommitteeId),
+              eq(schema.committees.isActive, true)
+            )
+          )
           .limit(1);
         trackedCommitteeName = tracked?.name;
       }
