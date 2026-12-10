@@ -215,6 +215,7 @@ export const campaignSessions = pgTable(
     durationMinutes: integer("duration_minutes").notNull().default(0),
     description: text("description"),
     location: text("location"),
+    instructorName: text("instructor_name"),
     bookingLimit: integer("booking_limit").notNull().default(0),
     // 0 = plain capacity session; > 0 (e.g., 15) = time-slot grid session
     slotDurationMinutes: integer("slot_duration_minutes").notNull().default(0),

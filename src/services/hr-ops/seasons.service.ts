@@ -495,6 +495,7 @@ export async function cloneSeasonAsActor(
                 durationMinutes: s.durationMinutes,
                 description: s.description,
                 location: s.location,
+                instructorName: s.instructorName,
                 bookingLimit: s.bookingLimit,
                 slotDurationMinutes: s.slotDurationMinutes,
                 parallelCapacity: s.parallelCapacity,

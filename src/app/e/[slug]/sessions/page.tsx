@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { ArrowRight, Calendar, Clock, MapPin, Users } from "lucide-react";
+import { ArrowRight, Calendar, Clock, MapPin, User, Users } from "lucide-react";
 import { PublicEventShell } from "@/components/events/public-event-shell";
 import { buttonVariants } from "@/components/ui/button";
 import type { CampaignBrandingConfig } from "@/db/schema/events";
@@ -146,6 +146,12 @@ export default async function EventSessionsListPage({
                   </h3>
 
                   <div className="space-y-1 text-xs text-muted-foreground">
+                    {session.instructorName && (
+                      <p className="flex items-center gap-1.5 font-medium text-[#002855]">
+                        <User className="h-3.5 w-3.5 text-[#772583]" aria-hidden="true" />
+                        <span>Instructor: {session.instructorName}</span>
+                      </p>
+                    )}
                     <p className="flex items-center gap-1.5">
                       <Calendar className="h-3.5 w-3.5 text-[#772583]" aria-hidden="true" />
                       <span>{formatCairoEventDateTime(new Date(session.date))}</span>

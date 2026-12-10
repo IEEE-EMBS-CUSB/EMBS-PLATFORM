@@ -444,6 +444,7 @@ export async function createCampaignSessionAsPerson(
     durationMinutes: number;
     description?: string | null;
     location?: string | null;
+    instructorName?: string | null;
     bookingLimit: number;
     slotDurationMinutes?: number;
     parallelCapacity?: number;
@@ -491,6 +492,7 @@ export async function createCampaignSessionAsPerson(
         durationMinutes,
         description: input.description?.trim() || null,
         location: input.location?.trim() || null,
+        instructorName: input.instructorName?.trim() || null,
         bookingLimit: effectiveLimit,
         slotDurationMinutes,
         parallelCapacity,
@@ -534,6 +536,7 @@ export async function updateCampaignSessionAsPerson(
     durationMinutes?: number;
     description?: string | null;
     location?: string | null;
+    instructorName?: string | null;
     bookingLimit?: number;
     slotDurationMinutes?: number;
     parallelCapacity?: number;
@@ -611,6 +614,10 @@ export async function updateCampaignSessionAsPerson(
           input.location !== undefined
             ? input.location?.trim() || null
             : existing.location,
+        instructorName:
+          input.instructorName !== undefined
+            ? input.instructorName?.trim() || null
+            : existing.instructorName,
         bookingLimit: effectiveLimit,
         slotDurationMinutes,
         parallelCapacity,
@@ -1450,6 +1457,7 @@ export async function getAdminCampaignSessions(personId: string, slug: string) {
       durationMinutes: s.durationMinutes,
       description: s.description,
       location: s.location,
+      instructorName: s.instructorName,
       bookingLimit: capacity,
       slotDurationMinutes: s.slotDurationMinutes,
       parallelCapacity: s.parallelCapacity,

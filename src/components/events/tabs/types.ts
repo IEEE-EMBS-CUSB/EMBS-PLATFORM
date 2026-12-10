@@ -68,6 +68,7 @@ export interface AdminSessionRow {
   durationMinutes: number;
   description: string | null;
   location: string | null;
+  instructorName: string | null;
   bookingLimit: number;
   slotDurationMinutes: number;
   parallelCapacity: number;

@@ -168,6 +168,7 @@ describe("Events UI Components", () => {
           id: "sess-1",
           name: "CV Review",
           category: "Career",
+          instructorName: "Dr. Tarek Mansour",
           date: "2026-09-19T07:00:00.000Z",
           durationMinutes: 30,
           description: "1-on-1 review",
@@ -194,6 +195,11 @@ describe("Events UI Components", () => {
         }}
       />
     );
+
+    // Instructor name renders cleanly
+    expect(
+      screen.getByText(/Instructor: Dr\. Tarek Mansour/i)
+    ).toBeInTheDocument();
 
     // Full slot button is disabled
     expect(screen.getByRole("button", { name: /10:00 AM/i })).toBeDisabled();

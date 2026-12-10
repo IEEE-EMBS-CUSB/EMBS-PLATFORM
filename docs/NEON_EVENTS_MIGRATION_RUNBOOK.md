@@ -31,7 +31,7 @@ Add these variables **only** when ready to deploy `feat/event-management`. Exist
 
 1. **Pre-flight backup / Neon branch check**
    - Create a point-in-time snapshot or disposable staging branch in Neon before applying the migrations.
-   - Verify both `drizzle/0021_event_management.sql` and `drizzle/0022_event_location_and_email_status.sql` contain **only** additive `CREATE TYPE`, `CREATE TABLE IF NOT EXISTS`, `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`, and idempotent `INSERT ... ON CONFLICT DO NOTHING` statements for `universities` and `faculties`.
+   - Verify `drizzle/0021_event_management.sql`, `drizzle/0022_event_location_and_email_status.sql`, and `drizzle/0023_session_instructor.sql` contain **only** additive `CREATE TYPE`, `CREATE TABLE IF NOT EXISTS`, `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`, and idempotent `INSERT ... ON CONFLICT DO NOTHING` statements for `universities` and `faculties`.
 2. **Test locally first**
    ```bash
    pnpm test
@@ -41,7 +41,7 @@ Add these variables **only** when ready to deploy `feat/event-management`. Exist
    ```bash
    pnpm db:migrate
    ```
-   Expected output: `2 applied, 21 already up to date.`
+   Expected output: `3 applied, 21 already up to date.`
 4. **Post-migration smoke check**
    - Verify existing `/hr`, `/member`, `/attendee`, and `/leaderboards` pages load identically.
    - Sign in as `master_admin`, click **Events** in the top header bar, create a `draft` test campaign, verify `/e/<slug>/register` returns `404` while `draft`, then publish/verify, test mobile camera Quick QR Check-In over HTTPS (`/events-admin/<slug>/checkin`), and archive/clean up.

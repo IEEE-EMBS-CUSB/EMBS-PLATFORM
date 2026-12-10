@@ -104,6 +104,7 @@ export interface PublicCampaignAvailability {
     durationMinutes: number;
     description: string | null;
     location: string | null;
+    instructorName?: string | null;
     slotDurationMinutes: number;
     parallelCapacity: number;
     bookingLimit: number;
@@ -244,6 +245,7 @@ export async function getPublicCampaignAvailability(
       durationMinutes: s.durationMinutes,
       description: s.description,
       location: s.location,
+      instructorName: s.instructorName,
       slotDurationMinutes: s.slotDurationMinutes,
       parallelCapacity: s.parallelCapacity,
       bookingLimit: totalCapacity,
@@ -1229,6 +1231,7 @@ export interface AttendeeSelfServiceTicketData {
     date: string;
     durationMinutes: number;
     location: string | null;
+    instructorName?: string | null;
     slotStart: string | null;
     confirmedAt: string | null;
   }>;
@@ -1296,6 +1299,7 @@ export async function getAttendeeSelfServiceTicket(
         date: schema.campaignSessions.date,
         durationMinutes: schema.campaignSessions.durationMinutes,
         location: schema.campaignSessions.location,
+        instructorName: schema.campaignSessions.instructorName,
         slotStart: schema.eventBookings.slotStart,
         confirmedAt: schema.eventBookings.confirmedAt,
       })
@@ -1348,6 +1352,7 @@ export async function getAttendeeSelfServiceTicket(
         date: b.date.toISOString(),
         durationMinutes: b.durationMinutes,
         location: b.location,
+        instructorName: b.instructorName,
         slotStart: b.slotStart ? b.slotStart.toISOString() : null,
         confirmedAt: b.confirmedAt ? b.confirmedAt.toISOString() : null,
       })),

@@ -126,6 +126,7 @@ export async function createCampaignSessionAction(
     durationMinutes: number;
     description?: string | null;
     location?: string | null;
+    instructorName?: string | null;
     bookingLimit: number;
     slotDurationMinutes?: number;
     parallelCapacity?: number;
@@ -149,6 +150,7 @@ export async function updateCampaignSessionAction(
     durationMinutes?: number;
     description?: string | null;
     location?: string | null;
+    instructorName?: string | null;
     bookingLimit?: number;
     slotDurationMinutes?: number;
     parallelCapacity?: number;

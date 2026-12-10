@@ -4,11 +4,13 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
+  Clock,
   Loader2,
   MapPin,
   RotateCcw,
   Search,
   Trash2,
+  User,
   Users,
 } from "lucide-react";
 import {
@@ -46,6 +48,7 @@ export function SessionsTab({
   const [selectedSessionId, setSelectedSessionId] = useState<string>(
     sessions[0]?.id ?? ""
   );
+  const [selectedSlotFilter, setSelectedSlotFilter] = useState<string>("all");
   const [search, setSearch] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
@@ -65,6 +68,13 @@ export function SessionsTab({
     null;
 
   const filteredBookings = (activeSession?.bookings ?? []).filter((b) => {
+    if (
+      activeSession?.slotDurationMinutes &&
+      selectedSlotFilter !== "all" &&
+      b.slotStart !== selectedSlotFilter
+    ) {
+      return false;
+    }
     const q = search.trim().toLowerCase();
     if (!q) return true;
     return (
@@ -146,6 +156,7 @@ export function SessionsTab({
             value={categoryFilter}
             onChange={(e) => {
               setCategoryFilter(e.target.value);
+              setSelectedSlotFilter("all");
               const first =
                 e.target.value === "all"
                   ? sessions[0]
@@ -166,7 +177,10 @@ export function SessionsTab({
         <select
           aria-label="Select session"
           value={activeSession?.id ?? ""}
-          onChange={(e) => setSelectedSessionId(e.target.value)}
+          onChange={(e) => {
+            setSelectedSessionId(e.target.value);
+            setSelectedSlotFilter("all");
+          }}
           className="h-10 w-full rounded-md border border-input bg-background pl-3 pr-8 text-sm font-medium sm:flex-1"
         >
           {visibleSessions.map((s) => (
@@ -212,6 +226,12 @@ export function SessionsTab({
               <p className="font-heading text-sm font-bold text-[#002855]">
                 {activeSession.name}
               </p>
+              {activeSession.instructorName && (
+                <p className="mt-0.5 flex items-center gap-1 font-medium text-[#002855]">
+                  <User className="h-3.5 w-3.5 text-[#772583]" aria-hidden="true" />
+                  <span>Instructor: {activeSession.instructorName}</span>
+                </p>
+              )}
               <p className="text-muted-foreground">
                 {formatCairoEventDateTime(new Date(activeSession.date))} (Cairo) ·{" "}
                 {activeSession.durationMinutes} min
@@ -236,6 +256,69 @@ export function SessionsTab({
               </span>
             </div>
           </div>
+
+          {/* Interactive Time-Slot Schedule Filter (for multi-timeslot sessions) */}
+          {isSlotBased && activeSession.slots && activeSession.slots.length > 0 && (
+            <div className="space-y-2 rounded-xl border border-border bg-white p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="flex items-center gap-1.5 text-xs font-bold text-[#002855]">
+                  <Clock className="h-3.5 w-3.5 text-[#772583]" aria-hidden="true" />
+                  <span>Filter by Time Slot (Cairo Time)</span>
+                </p>
+                <span className="text-[11px] text-muted-foreground">
+                  {activeSession.slots.length} slots &middot;{" "}
+                  {activeSession.parallelCapacity} per slot
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setSelectedSlotFilter("all")}
+                  className={cn(
+                    "rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors",
+                    selectedSlotFilter === "all"
+                      ? "border-[#772583] bg-[#772583] text-white"
+                      : "border-border bg-[#f8f9fb] text-[#002855] hover:bg-[#f5edf7]"
+                  )}
+                >
+                  All Slots ({activeSession.bookedCount}/{activeSession.bookingLimit})
+                </button>
+                {activeSession.slots.map((slot) => {
+                  const active = selectedSlotFilter === slot.start;
+                  const full = slot.remaining <= 0;
+                  return (
+                    <button
+                      key={slot.start}
+                      type="button"
+                      onClick={() => setSelectedSlotFilter(slot.start)}
+                      className={cn(
+                        "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors",
+                        active
+                          ? "border-[#772583] bg-[#772583] text-white"
+                          : full
+                            ? "border-[#772583]/30 bg-[#f5edf7] text-[#5a1b63] hover:bg-[#ead8ef]"
+                            : slot.booked > 0
+                              ? "border-[#00629b]/30 bg-[#ebf3f8] text-[#00629b] hover:bg-[#dcebf4]"
+                              : "border-border bg-white text-muted-foreground hover:border-[#772583]/40 hover:text-[#002855]"
+                      )}
+                    >
+                      <span>{slot.label}</span>
+                      <span
+                        className={cn(
+                          "rounded px-1 text-[10px] font-bold",
+                          active
+                            ? "bg-white/20 text-white"
+                            : "bg-black/5 text-current"
+                        )}
+                      >
+                        {slot.booked}/{slot.capacity}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           <div className="overflow-x-auto rounded-xl border border-border bg-white">
             <table className="w-full min-w-[600px] text-left text-sm">

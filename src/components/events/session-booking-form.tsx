@@ -10,6 +10,7 @@ import {
   Loader2,
   MapPin,
   Ticket,
+  User,
   Users,
 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -31,6 +32,7 @@ export interface PublicSessionDetail {
   durationMinutes: number;
   description: string | null;
   location?: string | null;
+  instructorName?: string | null;
   slotDurationMinutes: number;
   bookingLimit: number;
   remainingSlots: number;
@@ -186,6 +188,12 @@ export function SessionBookingForm({
         </h2>
 
         <div className="flex flex-wrap gap-4 text-xs text-muted-foreground">
+          {session.instructorName && (
+            <span className="inline-flex items-center gap-1.5 font-semibold text-[#002855]">
+              <User className="h-3.5 w-3.5 text-[#772583]" aria-hidden="true" />
+              Instructor: {session.instructorName}
+            </span>
+          )}
           <span className="inline-flex items-center gap-1.5">
             <Calendar className="h-3.5 w-3.5 text-[#772583]" aria-hidden="true" />
             {formatCairoEventDateTime(sessionDate)} (Cairo)

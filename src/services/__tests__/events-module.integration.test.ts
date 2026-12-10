@@ -210,6 +210,7 @@ describe("Events Module Real PostgreSQL Integration", () => {
     const sess1 = await createCampaignSessionAsPerson(leadPersonId, slug, {
       name: "CV Review",
       category: "Career",
+      instructorName: "Dr. Tarek Mansour",
       date: sessStart.toISOString(),
       durationMinutes: 30,
       bookingLimit: 10,
@@ -456,10 +457,13 @@ describe("Events Module Real PostgreSQL Integration", () => {
     expect(orgRes.ok).toBe(true);
     if (orgRes.ok) expect(orgRes.created).toBe(1);
 
-    // Public availability returns accurate remaining registrations & sessions
+    // Public availability returns accurate remaining registrations, sessions, and instructor name
     const avail = await getPublicCampaignAvailability(slug);
     expect(avail?.remainingRegistrations).toBe(1);
     expect(avail?.sessions).toHaveLength(2);
+    expect(
+      avail?.sessions.find((s) => s.name === "CV Review")?.instructorName
+    ).toBe("Dr. Tarek Mansour");
 
     // Statistics & audit log accurately reflect funnel, rejected count, and staff actions
     const stats = await getCampaignStatisticsAndAudit(leadPersonId, slug);

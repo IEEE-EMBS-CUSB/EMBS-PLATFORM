@@ -14,6 +14,7 @@ import {
   QrCode,
   Ticket,
   Trash2,
+  User,
   Users,
 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -375,6 +376,12 @@ export function AttendeeTicketView({
                         {b.sessionName}
                       </p>
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                        {b.instructorName && (
+                          <span className="inline-flex items-center gap-1 font-medium text-[#002855]">
+                            <User className="h-3.5 w-3.5 text-[#772583]" aria-hidden="true" />
+                            {b.instructorName}
+                          </span>
+                        )}
                         <span className="inline-flex items-center gap-1">
                           <Calendar className="h-3.5 w-3.5 text-[#772583]" aria-hidden="true" />
                           {formatCairoEventDateTime(new Date(b.date))}
@@ -490,6 +497,12 @@ export function AttendeeTicketView({
                       </h4>
 
                       <div className="space-y-1 text-xs text-muted-foreground">
+                        {session.instructorName && (
+                          <p className="flex items-center gap-1.5 font-medium text-[#002855]">
+                            <User className="h-3.5 w-3.5 shrink-0 text-[#772583]" aria-hidden="true" />
+                            <span>Instructor: {session.instructorName}</span>
+                          </p>
+                        )}
                         <p className="flex items-center gap-1.5">
                           <Calendar className="h-3.5 w-3.5 shrink-0 text-[#772583]" aria-hidden="true" />
                           <span>{formatCairoEventDateTime(new Date(session.date))}</span>
