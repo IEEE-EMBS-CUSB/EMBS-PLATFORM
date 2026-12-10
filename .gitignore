@@ -43,3 +43,6 @@ next-env.d.ts
 
 # local roster / member PII exports (never commit live member data)
 *.csv
+
+# local Docker-less PGlite dev database
+/.pglite-dev/

@@ -585,11 +585,25 @@ export function SettingsTab({
                 <Download className="h-3 w-3" /> Banner SVG
               </a>
               <a
+                href="/design-templates/campaign-logo-horizontal-template-800x320.png"
+                download
+                className="inline-flex items-center gap-1 rounded border border-border bg-white px-2 py-0.5 font-medium text-[#00629b] hover:bg-[#ebf3f8]"
+              >
+                <Download className="h-3 w-3" /> Logo Horiz PNG
+              </a>
+              <a
                 href="/design-templates/campaign-logo-horizontal-template-800x320.svg"
                 download
                 className="inline-flex items-center gap-1 rounded border border-border bg-white px-2 py-0.5 font-medium text-[#00629b] hover:bg-[#ebf3f8]"
               >
                 <Download className="h-3 w-3" /> Logo Horiz SVG
+              </a>
+              <a
+                href="/design-templates/campaign-logo-square-template-512x512.png"
+                download
+                className="inline-flex items-center gap-1 rounded border border-border bg-white px-2 py-0.5 font-medium text-[#00629b] hover:bg-[#ebf3f8]"
+              >
+                <Download className="h-3 w-3" /> Logo Square PNG
               </a>
               <a
                 href="/design-templates/campaign-logo-square-template-512x512.svg"
@@ -995,6 +1009,44 @@ export function SettingsTab({
                   />
                 </div>
               )}
+
+              {cf.validator === "regex" && (
+                <div className="sm:col-span-6">
+                  <Input
+                    disabled={readOnly}
+                    value={cf.pattern ?? ""}
+                    onChange={(e) =>
+                      setCustomFields((prev) =>
+                        prev.map((item, i) =>
+                          i === idx
+                            ? { ...item, pattern: e.target.value || undefined }
+                            : item
+                        )
+                      )
+                    }
+                    placeholder="Regex pattern (e.g. ^EMBS-\d{3}$)"
+                    className="h-8 font-mono text-xs"
+                  />
+                </div>
+              )}
+
+              <div className="sm:col-span-6">
+                <Input
+                  disabled={readOnly}
+                  value={cf.helpText ?? ""}
+                  onChange={(e) =>
+                    setCustomFields((prev) =>
+                      prev.map((item, i) =>
+                        i === idx
+                          ? { ...item, helpText: e.target.value || undefined }
+                          : item
+                      )
+                    )
+                  }
+                  placeholder="Optional help text shown below this field on the registration form"
+                  className="h-8 text-xs"
+                />
+              </div>
             </div>
           ))}
         </div>

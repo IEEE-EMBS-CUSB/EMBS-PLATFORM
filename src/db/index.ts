@@ -25,6 +25,29 @@ export function setTestDatabaseOverride(override: AppDatabase | null): void {
 export function getDb(): AppDatabase {
   if (cachedDb) return cachedDb;
 
+  // Opt-in local Docker-less PGlite mode (strictly dev-only, never active in production).
+  if (
+    process.env.LOCAL_PGLITE_DEV === "true" &&
+    process.env.NODE_ENV !== "production"
+  ) {
+    const g = globalThis as unknown as {
+      __embsPgliteDb?: AppDatabase;
+    };
+    if (!g.__embsPgliteDb) {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { PGlite } = require("@electric-sql/pglite") as typeof import("@electric-sql/pglite");
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { drizzle: drizzlePglite } = require("drizzle-orm/pglite") as typeof import("drizzle-orm/pglite");
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const path = require("node:path") as typeof import("node:path");
+      const dataDir = path.resolve(process.cwd(), ".pglite-dev");
+      const pg = new PGlite(dataDir);
+      g.__embsPgliteDb = drizzlePglite(pg, { schema }) as unknown as AppDatabase;
+    }
+    cachedDb = g.__embsPgliteDb;
+    return cachedDb;
+  }
+
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) {
     throw new Error(
