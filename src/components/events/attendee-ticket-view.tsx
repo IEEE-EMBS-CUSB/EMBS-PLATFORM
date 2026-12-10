@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
@@ -21,6 +21,10 @@ import {
   formatCairoEventDateTime,
   formatCairoSlotTime,
 } from "@/lib/events-slots";
+import {
+  clearStoredEventTicket,
+  saveStoredEventTicket,
+} from "@/lib/event-ticket-storage";
 import { cn } from "@/lib/utils";
 import type { AttendeeSelfServiceTicketData } from "@/services/events";
 
@@ -42,8 +46,33 @@ export function AttendeeTicketView({
     type: "success" | "error";
     text: string;
   } | null>(null);
+  const [rememberedOnDevice, setRememberedOnDevice] = useState(true);
 
   const { campaign, attendee, bookings, sessions } = data;
+
+  // Automatically save this ticket to localStorage so returning visits show
+  // live attendance status and allow booking sessions without entering an ID.
+  useEffect(() => {
+    if (!rememberedOnDevice) return;
+    saveStoredEventTicket({
+      slug: campaign.slug,
+      registrationId: attendee.id,
+      token,
+      attendeeName: attendee.name,
+      isApproved: attendee.isApproved,
+      isConfirmed: attendee.isConfirmed,
+      confirmedAt: attendee.confirmedAt,
+    });
+  }, [
+    rememberedOnDevice,
+    campaign.slug,
+    attendee.id,
+    token,
+    attendee.name,
+    attendee.isApproved,
+    attendee.isConfirmed,
+    attendee.confirmedAt,
+  ]);
   const bookedSessionIds = new Set(bookings.map((b) => b.sessionId));
   const availableSessions = sessions.filter((s) => !bookedSessionIds.has(s.id));
 
@@ -160,6 +189,22 @@ export function AttendeeTicketView({
               {attendee.isConfirmed && (
                 <span className="rounded-full bg-[#00629b]/15 px-2.5 py-0.5 text-xs font-semibold text-[#00629b]">
                   Checked In at Event
+                </span>
+              )}
+              {rememberedOnDevice ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearStoredEventTicket(campaign.slug);
+                    setRememberedOnDevice(false);
+                  }}
+                  className="text-[11px] font-medium text-muted-foreground underline-offset-2 hover:text-[#ba0c2f] hover:underline"
+                >
+                  Saved on this device · Forget
+                </button>
+              ) : (
+                <span className="text-[11px] text-muted-foreground">
+                  Not saved on this device
                 </span>
               )}
             </div>

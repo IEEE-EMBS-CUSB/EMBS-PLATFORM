@@ -5,6 +5,11 @@ import { EventRegisterForm } from "@/components/events/event-register-form";
 import { SessionBookingForm } from "@/components/events/session-booking-form";
 import { AttendeeQrCheckInView } from "@/components/events/attendee-qr-checkin-view";
 import { AttendeeTicketView } from "@/components/events/attendee-ticket-view";
+import { SavedTicketBanner } from "@/components/events/saved-ticket-banner";
+import {
+  loadStoredEventTicket,
+  saveStoredEventTicket,
+} from "@/lib/event-ticket-storage";
 
 const mockRefresh = vi.fn();
 vi.mock("next/navigation", () => ({
@@ -36,6 +41,7 @@ vi.mock("@/app/events-admin/actions", () => ({
 describe("Events UI Components", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.localStorage.clear();
   });
 
   it("EventRegisterForm enforces mandatory fields, toggles 'Other' university input, and shows payment fees & custom fields", async () => {
@@ -415,6 +421,111 @@ describe("Events UI Components", () => {
         expect.objectContaining({ method: "POST" })
       );
     });
+
+    // Opening My Ticket automatically saves to localStorage for returning visits
+    const stored = loadStoredEventTicket("cubes-2026");
+    expect(stored).not.toBeNull();
+    expect(stored?.registrationId).toBe("reg-1");
+    expect(stored?.token).toBe("signed-token-123");
+    expect(stored?.attendeeName).toBe("Mariam El-Sayed");
+
+    vi.unstubAllGlobals();
+  });
+
+  it("SavedTicketBanner displays live attendance status and SessionBookingForm books without requiring ID when ticket is saved", async () => {
+    const user = userEvent.setup();
+    saveStoredEventTicket({
+      slug: "cubes-2026",
+      registrationId: "reg-99",
+      token: "tok-abc",
+      attendeeName: "Mariam El-Sayed",
+      isApproved: true,
+      isConfirmed: false,
+    });
+
+    const mockFetch = vi.fn().mockImplementation(async (url: string) => {
+      if (url.includes("/ticket/reg-99/book")) {
+        return {
+          ok: true,
+          status: 201,
+          json: async () => ({ ok: true, message: "Booked via saved ticket!" }),
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          ok: true,
+          attendee: {
+            id: "reg-99",
+            name: "Mariam El-Sayed",
+            email: "mariam@cu.edu.eg",
+            isApproved: true,
+            isConfirmed: true,
+            confirmedAt: "2026-12-20T09:15:00Z",
+          },
+          bookingsCount: 2,
+          bookedSessionIds: ["s-1", "s-2"],
+        }),
+      };
+    });
+    vi.stubGlobal("fetch", mockFetch);
+
+    render(
+      <>
+        <SavedTicketBanner slug="cubes-2026" />
+        <SessionBookingForm
+          slug="cubes-2026"
+          isBookingOpen={true}
+          requiresNationalId={true}
+          session={{
+            id: "sess-3",
+            name: "Biosignal Processing Lab",
+            category: "Workshop",
+            date: "2026-12-20T12:00:00Z",
+            durationMinutes: 60,
+            description: "Hands-on lab",
+            slotDurationMinutes: 0,
+            bookingLimit: 25,
+            remainingSlots: 10,
+            isFull: false,
+          }}
+        />
+      </>
+    );
+
+    // Banner loads live attendance status ("Checked In" + "2 sessions booked")
+    await waitFor(() => {
+      expect(screen.getByText(/Welcome back, Mariam El-Sayed/i)).toBeTruthy();
+      expect(screen.getByText(/Checked In/i)).toBeTruthy();
+      expect(screen.getByText(/2 sessions booked/i)).toBeTruthy();
+    });
+
+    // SessionBookingForm hides National ID input and books directly using saved token
+    expect(screen.queryByLabelText(/National ID/i)).toBeNull();
+    expect(screen.getByText(/Booking as Mariam El-Sayed/i)).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: /Confirm Booking/i }));
+    await waitFor(() => {
+      expect(mockFetch).toHaveBeenCalledWith(
+        "/api/public/events/cubes-2026/ticket/reg-99/book",
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({
+            token: "tok-abc",
+            sessionId: "sess-3",
+            slotStart: null,
+          }),
+        })
+      );
+    });
+    expect(screen.getByText(/Booked via saved ticket!/i)).toBeTruthy();
+
+    // Clicking Forget clears localStorage
+    await user.click(
+      screen.getByRole("button", { name: /Forget saved ticket on this device/i })
+    );
+    expect(loadStoredEventTicket("cubes-2026")).toBeNull();
 
     vi.unstubAllGlobals();
   });

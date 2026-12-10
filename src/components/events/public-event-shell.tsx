@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { ArrowLeft, Calendar, ExternalLink, MapPin } from "lucide-react";
 import { EmbsMark } from "@/components/brand/embs-mark";
+import { SavedTicketBanner } from "@/components/events/saved-ticket-banner";
 import type { CampaignBrandingConfig } from "@/db/schema/events";
 import { formatCairoEventDateTime } from "@/lib/events-slots";
 import { cn } from "@/lib/utils";
@@ -186,6 +187,8 @@ export function PublicEventShell({
             )}
           </div>
         </div>
+
+        {activeSection !== "ticket" && <SavedTicketBanner slug={slug} />}
 
         {children}
       </main>

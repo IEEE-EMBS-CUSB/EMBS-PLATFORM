@@ -9,13 +9,19 @@ import {
   Clock,
   Loader2,
   MapPin,
+  Ticket,
   Users,
 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  buildStoredTicketPath,
+  clearStoredEventTicket,
+} from "@/lib/event-ticket-storage";
 import { formatCairoEventDateTime, type SessionSlotInfo } from "@/lib/events-slots";
 import { cn } from "@/lib/utils";
+import { useStoredEventTicket } from "./use-stored-event-ticket";
 
 export interface PublicSessionDetail {
   id: string;
@@ -45,12 +51,15 @@ export function SessionBookingForm({
   isBookingOpen,
   requiresNationalId,
 }: SessionBookingFormProps) {
+  const savedTicket = useStoredEventTicket(slug);
+  const [useManualId, setUseManualId] = useState(false);
   const [identifier, setIdentifier] = useState("");
   const [selectedSlot, setSelectedSlot] = useState<string>("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
+  const usingSavedTicket = Boolean(savedTicket && !useManualId);
   const isSlotBased = session.slotDurationMinutes > 0;
   const sessionDate = new Date(session.date);
 
@@ -67,7 +76,18 @@ export function SessionBookingForm({
         <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
           {successMsg}
         </p>
-        <div className="mt-6">
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
+          {savedTicket && (
+            <Link
+              href={buildStoredTicketPath(savedTicket)}
+              className={cn(
+                buttonVariants(),
+                "bg-[#772583] text-white hover:bg-[#5a1b63]"
+              )}
+            >
+              View My Ticket &amp; Sessions
+            </Link>
+          )}
           <Link
             href={`/e/${encodeURIComponent(slug)}/sessions`}
             className={cn(
@@ -93,15 +113,28 @@ export function SessionBookingForm({
 
     setSubmitting(true);
     try {
-      const res = await fetch(`/api/public/events/${encodeURIComponent(slug)}/book`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          sessionId: session.id,
-          identifier: identifier.trim(),
-          slotStart: isSlotBased ? selectedSlot : null,
-        }),
-      });
+      const res = usingSavedTicket && savedTicket
+        ? await fetch(
+            `/api/public/events/${encodeURIComponent(slug)}/ticket/${encodeURIComponent(savedTicket.registrationId)}/book`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                token: savedTicket.token,
+                sessionId: session.id,
+                slotStart: isSlotBased ? selectedSlot : null,
+              }),
+            }
+          )
+        : await fetch(`/api/public/events/${encodeURIComponent(slug)}/book`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              sessionId: session.id,
+              identifier: identifier.trim(),
+              slotStart: isSlotBased ? selectedSlot : null,
+            }),
+          });
 
       const data = (await res.json()) as {
         ok?: boolean;
@@ -110,6 +143,10 @@ export function SessionBookingForm({
       };
 
       if (!res.ok || !data.ok) {
+        if (usingSavedTicket && (res.status === 403 || res.status === 404)) {
+          clearStoredEventTicket(slug);
+          setUseManualId(true);
+        }
         setError(data.error || "Unable to complete booking.");
         return;
       }
@@ -233,36 +270,71 @@ export function SessionBookingForm({
             </div>
           )}
 
-          <div className="min-w-0 space-y-1.5">
-            <Label htmlFor="book-identifier">
-              {requiresNationalId
-                ? "Registered 14-Digit National ID *"
-                : "Registered Email Address *"}
-            </Label>
-            <Input
-              id="book-identifier"
-              required
-              type={requiresNationalId ? "text" : "email"}
-              inputMode={requiresNationalId ? "numeric" : "email"}
-              maxLength={requiresNationalId ? 14 : undefined}
-              value={identifier}
-              onChange={(e) =>
-                setIdentifier(
+          {usingSavedTicket && savedTicket ? (
+            <div className="flex flex-col gap-2 rounded-lg border border-[#772583]/30 bg-[#f5edf7]/50 p-3.5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0">
+                <p className="flex items-center gap-1.5 text-sm font-semibold text-[#5a1b63]">
+                  <Ticket className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span className="truncate">
+                    Booking as {savedTicket.attendeeName}
+                  </span>
+                </p>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  Using your saved ticket on this device — no{" "}
+                  {requiresNationalId ? "National ID" : "email"} needed.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setUseManualId(true)}
+                className="shrink-0 text-left text-xs font-semibold text-[#00629b] hover:underline sm:text-right"
+              >
+                Book for someone else
+              </button>
+            </div>
+          ) : (
+            <div className="min-w-0 space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Label htmlFor="book-identifier">
+                  {requiresNationalId
+                    ? "Registered 14-Digit National ID *"
+                    : "Registered Email Address *"}
+                </Label>
+                {savedTicket && (
+                  <button
+                    type="button"
+                    onClick={() => setUseManualId(false)}
+                    className="text-xs font-semibold text-[#772583] hover:underline"
+                  >
+                    Use saved ticket ({savedTicket.attendeeName})
+                  </button>
+                )}
+              </div>
+              <Input
+                id="book-identifier"
+                required
+                type={requiresNationalId ? "text" : "email"}
+                inputMode={requiresNationalId ? "numeric" : "email"}
+                maxLength={requiresNationalId ? 14 : undefined}
+                value={identifier}
+                onChange={(e) =>
+                  setIdentifier(
+                    requiresNationalId
+                      ? e.target.value.replace(/\D/g, "")
+                      : e.target.value
+                  )
+                }
+                placeholder={
                   requiresNationalId
-                    ? e.target.value.replace(/\D/g, "")
-                    : e.target.value
-                )
-              }
-              placeholder={
-                requiresNationalId
-                  ? "Enter your 14-digit National ID"
-                  : "Enter the email you registered with"
-              }
-            />
-            <p className="text-xs text-muted-foreground">
-              Only approved registrants for this event can reserve a seat.
-            </p>
-          </div>
+                    ? "Enter your 14-digit National ID"
+                    : "Enter the email you registered with"
+                }
+              />
+              <p className="text-xs text-muted-foreground">
+                Only approved registrants for this event can reserve a seat.
+              </p>
+            </div>
+          )}
 
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
             <Link
