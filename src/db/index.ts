@@ -11,6 +11,17 @@ let cachedDb: AppDatabase | null = null;
 let cachedPgClient: ReturnType<typeof postgres> | null = null;
 let cachedNeonPool: Pool | null = null;
 
+/**
+ * Test-only hook allowing Vitest suites to inject an in-memory PGlite Drizzle
+ * instance when local Docker Postgres is unavailable.
+ */
+export function setTestDatabaseOverride(override: AppDatabase | null): void {
+  if (process.env.VITEST !== "true" && process.env.NODE_ENV !== "test") {
+    throw new Error("setTestDatabaseOverride can only be called in test environments.");
+  }
+  cachedDb = override;
+}
+
 export function getDb(): AppDatabase {
   if (cachedDb) return cachedDb;
 

@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import ExcelJS from "exceljs";
@@ -17,36 +18,36 @@ import {
   createCampaignSessionAsPerson,
   getCampaignStatisticsAndAudit,
   getPublicCampaignAvailability,
+  getRegistrationLookupOptions,
   importCampaignOrganizersAsPerson,
   registerForCampaign,
   rejectAndDeleteRegistrationAsPerson,
   setRegistrationCateringAsPerson,
   updateCampaignSettingsAsPerson,
 } from "@/services/events";
+import {
+  isLocalPortOpen,
+  startMigratedPgliteDb,
+  type EphemeralPostgresHandle,
+} from "@/test/pglite-server";
 
 const RUN_ID = `evt-${Date.now()}`;
 
-async function isLocalPostgresAvailable(): Promise<boolean> {
-  try {
-    await db.select({ id: schema.seasons.id }).from(schema.seasons).limit(1);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-describe("Events Module Integration (embs_portal_test)", () => {
-  let dbReady = false;
+describe("Events Module Real PostgreSQL Integration", () => {
+  let pgliteHandle: EphemeralPostgresHandle | null = null;
   let masterPersonId = "";
   let leadPersonId = "";
+  let checkinPersonId = "";
   let seasonId = "";
   const createdSeasonIds: string[] = [];
   const createdPersonIds: string[] = [];
   const createdCampaignIds: string[] = [];
 
   beforeAll(async () => {
-    dbReady = await isLocalPostgresAvailable();
-    if (!dbReady) return;
+    const dockerPgUp = await isLocalPortOpen(5432, "127.0.0.1");
+    if (!dockerPgUp) {
+      pgliteHandle = await startMigratedPgliteDb();
+    }
 
     const passwordHash = await hashPassword("TestPass123!");
     const [master] = await db
@@ -74,6 +75,19 @@ describe("Events Module Integration (embs_portal_test)", () => {
       .returning();
     leadPersonId = lead.id;
     createdPersonIds.push(lead.id);
+
+    const [checkin] = await db
+      .insert(schema.persons)
+      .values({
+        email: `${RUN_ID}-checkin@embs.test`,
+        fullName: "Events CheckIn Member",
+        passwordHash,
+        mustChangePassword: false,
+        isActive: true,
+      })
+      .returning();
+    checkinPersonId = checkin.id;
+    createdPersonIds.push(checkin.id);
 
     const [activeSeason] = await db
       .select()
@@ -109,11 +123,20 @@ describe("Events Module Integration (embs_portal_test)", () => {
         role: "member",
         isActive: true,
       },
+      {
+        seasonId,
+        personId: checkinPersonId,
+        role: "member",
+        isActive: true,
+      },
     ]);
-  });
+  }, 30_000);
 
   afterAll(async () => {
-    if (!dbReady) return;
+    if (pgliteHandle) {
+      await pgliteHandle.stop();
+      return;
+    }
     for (const cid of createdCampaignIds) {
       await db.delete(schema.campaigns).where(eq(schema.campaigns.id, cid));
     }
@@ -125,12 +148,15 @@ describe("Events Module Integration (embs_portal_test)", () => {
     }
   });
 
-  it("covers full lifecycle: create, publish, register with rollback safety, approve/reject, slot book, check-in, catering, xlsx import, stats/audit, and season clone", async () => {
-    if (!dbReady) {
-      // Local Docker Postgres is not running in this environment — pure unit tests cover logic
-      return;
-    }
+  it("verifies migration seeded 43 universities and 21 faculties idempotently", async () => {
+    const lookups = await getRegistrationLookupOptions();
+    expect(lookups.universities.length).toBeGreaterThanOrEqual(43);
+    expect(lookups.faculties.length).toBeGreaterThanOrEqual(21);
+    expect(lookups.universities.some((u) => u.name === "Cairo University")).toBe(true);
+    expect(lookups.faculties.some((f) => f.name === "Engineering")).toBe(true);
+  });
 
+  it("covers full lifecycle: create, draft isolation, staff delegation, registration + duplicate/cap guards, approval/rejection + Cloudinary rollback, atomic slot booking, check-in, catering, xlsx import, stats/audit, archiving, and season draft cloning", async () => {
     const slug = `cubes-${RUN_ID}`;
     const created = await createCampaignAsPerson(masterPersonId, {
       title: "CUBES Integration",
@@ -151,24 +177,33 @@ describe("Events Module Integration (embs_portal_test)", () => {
     // Draft is hidden publicly
     expect(await getPublicCampaignAvailability(slug)).toBeNull();
 
-    // Assign lead and publish
-    const staffRes = await assignCampaignStaffAsPerson(
-      masterPersonId,
-      slug,
-      leadPersonId,
-      "lead"
-    );
-    expect(staffRes.ok).toBe(true);
+    // Assign lead (master_admin succeeds) and checkin (lead succeeds; lead cannot assign another lead)
+    expect(
+      (await assignCampaignStaffAsPerson(masterPersonId, slug, leadPersonId, "lead")).ok
+    ).toBe(true);
+    expect(
+      (await assignCampaignStaffAsPerson(leadPersonId, slug, checkinPersonId, "lead")).ok
+    ).toBe(false);
+    expect(
+      (await assignCampaignStaffAsPerson(leadPersonId, slug, checkinPersonId, "checkin")).ok
+    ).toBe(true);
 
-    await updateCampaignSettingsAsPerson(leadPersonId, slug, {
+    // Configure per-category cap + open registration & booking + publish
+    const settingsRes = await updateCampaignSettingsAsPerson(leadPersonId, slug, {
       isRegistrationOpen: true,
       isBookingOpen: true,
+      brandingJson: {
+        categoryBookingCaps: { Career: 1 },
+      },
     });
-    await changeCampaignStatusAsPerson(leadPersonId, slug, "published");
+    expect(settingsRes.ok).toBe(true);
+    expect(
+      (await changeCampaignStatusAsPerson(leadPersonId, slug, "published")).ok
+    ).toBe(true);
 
-    // Create slot-based session
+    // Create two Career sessions (one slot-based, one plain)
     const sessStart = new Date("2026-09-19T07:00:00.000Z");
-    const sess = await createCampaignSessionAsPerson(leadPersonId, slug, {
+    const sess1 = await createCampaignSessionAsPerson(leadPersonId, slug, {
       name: "CV Review",
       category: "Career",
       date: sessStart.toISOString(),
@@ -177,13 +212,25 @@ describe("Events Module Integration (embs_portal_test)", () => {
       slotDurationMinutes: 15,
       parallelCapacity: 1,
     });
-    expect(sess.ok).toBe(true);
-    if (!sess.ok) return;
+    const sess2 = await createCampaignSessionAsPerson(leadPersonId, slug, {
+      name: "Mock Interview",
+      category: "Career",
+      date: sessStart.toISOString(),
+      durationMinutes: 60,
+      bookingLimit: 5,
+      slotDurationMinutes: 0,
+      parallelCapacity: 1,
+    });
+    expect(sess1.ok && sess2.ok).toBe(true);
+    if (!sess1.ok || !sess2.ok) return;
 
-    const [uni] = await db.select().from(schema.universities).limit(1);
-    const [fac] = await db.select().from(schema.faculties).limit(1);
+    const lookups = await getRegistrationLookupOptions();
+    const uni = lookups.universities[0];
+    const fac = lookups.faculties[0];
 
-    const mockMx = vi.fn().mockResolvedValue([{ exchange: "mx.cu.edu.eg", priority: 10 }]);
+    const mockMx = vi
+      .fn()
+      .mockResolvedValue([{ exchange: "mx.cu.edu.eg", priority: 10 }]);
     const mockUpload = vi
       .fn()
       .mockResolvedValue("https://res.cloudinary.com/demo/image/upload/v1/nid.jpg");
@@ -222,7 +269,50 @@ describe("Events Module Integration (embs_portal_test)", () => {
     if (!reg1.ok) return;
     expect(mockEmail).not.toHaveBeenCalled(); // requiresApproval = true
 
-    // Approve attendee 1 -> emails inline CID QR
+    // Duplicate email rejected with 409
+    const dupEmail = await registerForCampaign(
+      {
+        slug,
+        name: "Duplicate Email",
+        email: `${RUN_ID}-a1@cu.edu.eg`,
+        phone: "01012345679",
+        nationalId: "30205120109999",
+        isMale: true,
+        universityId: uni.id,
+        facultyId: fac.id,
+        major: "SBME",
+        files: [
+          {
+            fieldName: "nationalIdImg",
+            buffer: Buffer.from("fakeimg"),
+            mimeType: "image/jpeg",
+            size: 1024,
+          },
+        ],
+      },
+      { resolveMx: mockMx, uploadAsset: mockUpload, removeAsset: mockRemove }
+    );
+    expect(dupEmail.ok).toBe(false);
+    if (!dupEmail.ok) expect(dupEmail.status).toBe(409);
+
+    // Unapproved attendee cannot book yet (403)
+    const unapprovedBook = await bookCampaignSession(
+      {
+        slug,
+        sessionId: sess1.sessionId,
+        identifier: "30205120101234",
+        slotStart: sessStart.toISOString(),
+      },
+      { sendEmail: mockEmail }
+    );
+    expect(unapprovedBook.ok).toBe(false);
+    if (!unapprovedBook.ok) expect(unapprovedBook.status).toBe(403);
+
+    // Check-in role cannot approve; lead can approve -> sends inline CID QR email
+    expect(
+      (await approveRegistrationAsPerson(checkinPersonId, slug, reg1.registrationId)).ok
+    ).toBe(false);
+
     const app1 = await approveRegistrationAsPerson(
       leadPersonId,
       slug,
@@ -236,7 +326,7 @@ describe("Events Module Integration (embs_portal_test)", () => {
     const book1 = await bookCampaignSession(
       {
         slug,
-        sessionId: sess.sessionId,
+        sessionId: sess1.sessionId,
         identifier: "30205120101234",
         slotStart: sessStart.toISOString(),
       },
@@ -245,21 +335,38 @@ describe("Events Module Integration (embs_portal_test)", () => {
     expect(book1.ok).toBe(true);
     if (!book1.ok) return;
 
-    // Confirm arrival, session attendance, catering
+    // Per-category cap (Career = 1) blocks booking second Career session
+    const capBlocked = await bookCampaignSession(
+      {
+        slug,
+        sessionId: sess2.sessionId,
+        identifier: "30205120101234",
+      },
+      { sendEmail: mockEmail }
+    );
+    expect(capBlocked.ok).toBe(false);
+    if (!capBlocked.ok) expect(capBlocked.error).toContain("Career");
+
+    // Check-in staff confirms arrival, session attendance, and catering
     expect(
-      (await confirmRegistrationArrivalAsPerson(leadPersonId, slug, reg1.registrationId)).ok
+      (await confirmRegistrationArrivalAsPerson(checkinPersonId, slug, reg1.registrationId)).ok
     ).toBe(true);
     expect(
-      (await confirmBookingAttendanceAsPerson(leadPersonId, slug, book1.bookingId)).ok
+      (await confirmBookingAttendanceAsPerson(checkinPersonId, slug, book1.bookingId)).ok
     ).toBe(true);
     expect(
-      (await setRegistrationCateringAsPerson(leadPersonId, slug, reg1.registrationId, true)).ok
+      (await setRegistrationCateringAsPerson(checkinPersonId, slug, reg1.registrationId, true)).ok
     ).toBe(true);
 
-    // Cancel booking works
-    expect((await cancelBookingAsPerson(leadPersonId, slug, book1.bookingId)).ok).toBe(true);
+    // Check-in staff cannot cancel booking; lead can cancel booking
+    expect(
+      (await cancelBookingAsPerson(checkinPersonId, slug, book1.bookingId)).ok
+    ).toBe(false);
+    expect(
+      (await cancelBookingAsPerson(leadPersonId, slug, book1.bookingId)).ok
+    ).toBe(true);
 
-    // Register attendee 2 then reject & delete (logs audit + cleans Cloudinary)
+    // Register attendee 2 with "Other" university, hitting maxRegistrations=2, then 3rd fails
     const reg2 = await registerForCampaign(
       {
         slug,
@@ -291,6 +398,31 @@ describe("Events Module Integration (embs_portal_test)", () => {
     expect(reg2.ok).toBe(true);
     if (!reg2.ok) return;
 
+    const reg3Cap = await registerForCampaign(
+      {
+        slug,
+        name: "Over Capacity",
+        email: `${RUN_ID}-a3@cu.edu.eg`,
+        phone: "01212345678",
+        nationalId: "30406150101234",
+        isMale: true,
+        universityId: uni.id,
+        facultyId: fac.id,
+        major: "SBME",
+        files: [
+          {
+            fieldName: "nationalIdImg",
+            buffer: Buffer.from("fakeimg3"),
+            mimeType: "image/png",
+            size: 1024,
+          },
+        ],
+      },
+      { resolveMx: mockMx, uploadAsset: mockUpload, removeAsset: mockRemove }
+    );
+    expect(reg3Cap.ok).toBe(false);
+
+    // Reject & delete attendee 2 -> frees slot, cleans Cloudinary, logs rejection audit
     const rej = await rejectAndDeleteRegistrationAsPerson(
       leadPersonId,
       slug,
@@ -312,19 +444,30 @@ describe("Events Module Integration (embs_portal_test)", () => {
       Buffer.from(await wb.xlsx.writeBuffer())
     );
     expect(orgRes.ok).toBe(true);
+    if (orgRes.ok) expect(orgRes.created).toBe(1);
 
-    // Statistics & audit log accurately reflect funnel, rejected count, and actor trail
+    // Public availability returns accurate remaining registrations & sessions
+    const avail = await getPublicCampaignAvailability(slug);
+    expect(avail?.remainingRegistrations).toBe(1);
+    expect(avail?.sessions).toHaveLength(2);
+
+    // Statistics & audit log accurately reflect funnel, rejected count, and staff actions
     const stats = await getCampaignStatisticsAndAudit(leadPersonId, slug);
     expect(stats?.funnel.totalRegistered).toBe(1);
     expect(stats?.funnel.rejectedCount).toBe(1);
     expect(stats?.funnel.checkedInCount).toBe(1);
+    expect(stats?.funnel.attendeeCateringCount).toBe(1);
     expect(stats?.auditLogs.some((l) => l.action === "registration.rejected")).toBe(true);
+    expect(stats?.staffAccountability.length).toBeGreaterThanOrEqual(2);
 
-    // Season cloning copies campaign into a draft in the new season
+    // Season cloning copies campaign + its 2 sessions into a draft in the new season
     const cloneRes = await cloneSeasonAsActor(
       seasonId,
       `Next ${RUN_ID}`,
-      { personId: masterPersonId, profile: { role: "master_admin", personId: masterPersonId } },
+      {
+        personId: masterPersonId,
+        profile: { role: "master_admin", personId: masterPersonId },
+      },
       { includeRoster: false }
     );
     expect(cloneRes.ok).toBe(true);
@@ -334,10 +477,152 @@ describe("Events Module Integration (embs_portal_test)", () => {
         .select()
         .from(schema.campaigns)
         .where(eq(schema.campaigns.seasonId, cloneRes.seasonId));
-      const match = clonedCampaigns.find((c) => c.clonedFromCampaignId === created.campaignId);
+      const match = clonedCampaigns.find(
+        (c) => c.clonedFromCampaignId === created.campaignId
+      );
       expect(match).toBeDefined();
       expect(match?.status).toBe("draft");
       expect(match?.isRegistrationOpen).toBe(false);
+      if (match) {
+        const clonedSessions = await db
+          .select()
+          .from(schema.campaignSessions)
+          .where(eq(schema.campaignSessions.campaignId, match.id));
+        expect(clonedSessions).toHaveLength(2);
+      }
     }
-  });
+
+    // Archiving locks campaign read-only (lead cannot archive; master_admin can)
+    expect(
+      (await changeCampaignStatusAsPerson(leadPersonId, slug, "archived")).ok
+    ).toBe(false);
+    expect(
+      (await changeCampaignStatusAsPerson(masterPersonId, slug, "archived")).ok
+    ).toBe(true);
+    expect(
+      (await updateCampaignSettingsAsPerson(leadPersonId, slug, { title: "Blocked" })).ok
+    ).toBe(false);
+  }, 30_000);
+
+  it("supports auto-approval (requiresApproval=false) with email lookup booking and cleans up Cloudinary uploads on DB failure", async () => {
+    const slug = `auto-${RUN_ID}`;
+    const created = await createCampaignAsPerson(masterPersonId, {
+      title: "Open Talk Auto-Approve",
+      slug,
+      seasonId,
+      requiresNationalId: false,
+      requiresPayment: false,
+      requiresApproval: false,
+      hasSessions: true,
+      hasCatering: false,
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    createdCampaignIds.push(created.campaignId);
+
+    await updateCampaignSettingsAsPerson(masterPersonId, slug, {
+      isRegistrationOpen: true,
+      isBookingOpen: true,
+      customFieldsJson: [
+        {
+          key: "portfolio",
+          label: "Portfolio PDF",
+          type: "pdf",
+          required: false,
+        },
+      ],
+    });
+    await changeCampaignStatusAsPerson(masterPersonId, slug, "published");
+
+    const sess = await createCampaignSessionAsPerson(masterPersonId, slug, {
+      name: "Hands-On Lab",
+      category: "Lab",
+      date: new Date("2026-10-01T08:00:00.000Z").toISOString(),
+      durationMinutes: 60,
+      bookingLimit: 10,
+    });
+    expect(sess.ok).toBe(true);
+    if (!sess.ok) return;
+
+    const lookups = await getRegistrationLookupOptions();
+    const uni = lookups.universities[0];
+    const fac = lookups.faculties[0];
+
+    const mockMx = vi
+      .fn()
+      .mockResolvedValue([{ exchange: "mx.cu.edu.eg", priority: 10 }]);
+    const mockUpload = vi
+      .fn()
+      .mockResolvedValue("https://res.cloudinary.com/demo/raw/upload/v1/portfolio.pdf");
+    const mockRemove = vi.fn().mockResolvedValue(undefined);
+    const mockEmail = vi.fn().mockResolvedValue({ skipped: false });
+
+    // 1. DB failure (invalid universityId=999999) triggers automatic Cloudinary rollback cleanup
+    const failedReg = await registerForCampaign(
+      {
+        slug,
+        name: "Rollback Test",
+        email: `${RUN_ID}-rb@cu.edu.eg`,
+        phone: "01099887766",
+        isMale: true,
+        universityId: 999999,
+        facultyId: fac.id,
+        major: "SBME",
+        files: [
+          {
+            fieldName: "custom_portfolio",
+            buffer: Buffer.from("%PDF-1.4"),
+            mimeType: "application/pdf",
+            size: 512,
+          },
+        ],
+      },
+      {
+        resolveMx: mockMx,
+        uploadAsset: mockUpload,
+        removeAsset: mockRemove,
+        sendEmail: mockEmail,
+      }
+    );
+    expect(failedReg.ok).toBe(false);
+    expect(mockRemove).toHaveBeenCalledWith(
+      "https://res.cloudinary.com/demo/raw/upload/v1/portfolio.pdf"
+    );
+    expect(mockEmail).not.toHaveBeenCalled();
+
+    // 2. Valid registration auto-approves & emails QR immediately, then books using email identifier
+    const okReg = await registerForCampaign(
+      {
+        slug,
+        name: "Auto Approved Student",
+        email: `${RUN_ID}-auto@cu.edu.eg`,
+        phone: "01055443322",
+        isMale: false,
+        universityId: uni.id,
+        facultyId: fac.id,
+        major: "SBME",
+      },
+      {
+        resolveMx: mockMx,
+        uploadAsset: mockUpload,
+        removeAsset: mockRemove,
+        sendEmail: mockEmail,
+      }
+    );
+    expect(okReg.ok).toBe(true);
+    if (!okReg.ok) return;
+    expect(okReg.autoApproved).toBe(true);
+    expect(mockEmail).toHaveBeenCalledTimes(1);
+
+    const emailBook = await bookCampaignSession(
+      {
+        slug,
+        sessionId: sess.sessionId,
+        identifier: `${RUN_ID}-AUTO@CU.EDU.EG`, // case-insensitive email lookup
+      },
+      { sendEmail: mockEmail }
+    );
+    expect(emailBook.ok).toBe(true);
+    expect(mockEmail).toHaveBeenCalledTimes(2);
+  }, 30_000);
 });
