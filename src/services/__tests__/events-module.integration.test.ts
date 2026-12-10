@@ -271,7 +271,10 @@ describe("Events Module Real PostgreSQL Integration", () => {
     );
     expect(reg1.ok).toBe(true);
     if (!reg1.ok) return;
-    expect(mockEmail).not.toHaveBeenCalled(); // requiresApproval = true
+    // requiresApproval = true -> sends "Registration Received" email WITHOUT QR attachment
+    expect(mockEmail).toHaveBeenCalledTimes(1);
+    expect(mockEmail.mock.calls[0][0].subject).toContain("Registration Received");
+    expect(mockEmail.mock.calls[0][0].attachments).toEqual([]);
 
     // Duplicate email rejected with 409
     const dupEmail = await registerForCampaign(
@@ -324,7 +327,10 @@ describe("Events Module Real PostgreSQL Integration", () => {
       { sendEmail: mockEmail }
     );
     expect(app1.ok).toBe(true);
-    expect(mockEmail).toHaveBeenCalledTimes(1);
+    // 2nd email: Registration Confirmed WITH inline CID QR attachment
+    expect(mockEmail).toHaveBeenCalledTimes(2);
+    expect(mockEmail.mock.calls[1][0].subject).toContain("Registration Confirmed");
+    expect(mockEmail.mock.calls[1][0].attachments).toHaveLength(1);
 
     // Book aligned slot atomically
     const book1 = await bookCampaignSession(

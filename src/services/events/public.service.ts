@@ -14,6 +14,7 @@ import {
 import {
   buildBookingConfirmationEmail,
   buildRegistrationConfirmationEmail,
+  buildRegistrationReceivedEmail,
 } from "@/lib/event-email-templates";
 import {
   buildAttendeeTicketUrl,
@@ -765,67 +766,76 @@ export async function registerForCampaign(
     };
   }
 
-  // If auto-approved, email confirmation with inline CID QR immediately & persist delivery status
-  if (autoApproved) {
-    try {
-      const checkInUrl = buildAttendeeCheckInUrl(
-        campaign.slug,
-        createdRegistration.id
-      );
-      const manageTicketUrl = buildAttendeeTicketUrl(
-        resolvePortalOrigin(),
-        campaign.slug,
-        campaign.id,
-        createdRegistration.id
-      );
-      const emailPayload = await buildRegistrationConfirmationEmail({
-        attendeeName: createdRegistration.name,
-        campaignTitle: campaign.title,
-        campaignDateLabel: campaign.startsAt
-          ? formatCairoEventDateTime(campaign.startsAt)
-          : null,
-        locationName: campaign.locationName,
-        manageTicketUrl,
-        checkInUrl,
-        branding: (campaign.brandingJson ?? {}) as CampaignBrandingConfig,
-      });
-      const sendRes = await (deps.sendEmail ?? sendEventEmail)({
-        to: createdRegistration.email,
-        subject: emailPayload.subject,
-        html: emailPayload.html,
-        text: emailPayload.text,
-        attachments: emailPayload.attachments,
-      });
-      await db
-        .update(schema.eventRegistrations)
-        .set({
-          lastEmailStatus: sendRes.skipped ? "skipped_testing" : "sent",
-          lastEmailAt: new Date(),
-          lastEmailError: null,
+  const manageTicketUrl = buildAttendeeTicketUrl(
+    resolvePortalOrigin(),
+    campaign.slug,
+    campaign.id,
+    createdRegistration.id
+  );
+
+  // Send either immediate confirmation (with inline CID QR) when auto-approved,
+  // or a "Registration Received" acknowledgment (without QR) while awaiting approval.
+  try {
+    const emailPayload = autoApproved
+      ? await buildRegistrationConfirmationEmail({
+          attendeeName: createdRegistration.name,
+          campaignTitle: campaign.title,
+          campaignDateLabel: campaign.startsAt
+            ? formatCairoEventDateTime(campaign.startsAt)
+            : null,
+          locationName: campaign.locationName,
+          manageTicketUrl,
+          checkInUrl: buildAttendeeCheckInUrl(
+            campaign.slug,
+            createdRegistration.id
+          ),
+          branding: (campaign.brandingJson ?? {}) as CampaignBrandingConfig,
         })
-        .where(eq(schema.eventRegistrations.id, createdRegistration.id));
-    } catch (emailErr) {
-      console.error("Auto-approval confirmation email failed:", emailErr);
-      await db
-        .update(schema.eventRegistrations)
-        .set({
-          lastEmailStatus: "failed",
-          lastEmailAt: new Date(),
-          lastEmailError:
-            emailErr instanceof Error ? emailErr.message : "Failed to send email.",
-        })
-        .where(eq(schema.eventRegistrations.id, createdRegistration.id));
-    }
+      : buildRegistrationReceivedEmail({
+          attendeeName: createdRegistration.name,
+          campaignTitle: campaign.title,
+          campaignDateLabel: campaign.startsAt
+            ? formatCairoEventDateTime(campaign.startsAt)
+            : null,
+          locationName: campaign.locationName,
+          manageTicketUrl,
+          branding: (campaign.brandingJson ?? {}) as CampaignBrandingConfig,
+        });
+
+    const sendRes = await (deps.sendEmail ?? sendEventEmail)({
+      to: createdRegistration.email,
+      subject: emailPayload.subject,
+      html: emailPayload.html,
+      text: emailPayload.text,
+      attachments: emailPayload.attachments,
+    });
+    await db
+      .update(schema.eventRegistrations)
+      .set({
+        lastEmailStatus: sendRes.skipped ? "skipped_testing" : "sent",
+        lastEmailAt: new Date(),
+        lastEmailError: null,
+      })
+      .where(eq(schema.eventRegistrations.id, createdRegistration.id));
+  } catch (emailErr) {
+    console.error(
+      autoApproved
+        ? "Auto-approval confirmation email failed:"
+        : "Registration received email failed:",
+      emailErr
+    );
+    await db
+      .update(schema.eventRegistrations)
+      .set({
+        lastEmailStatus: "failed",
+        lastEmailAt: new Date(),
+        lastEmailError:
+          emailErr instanceof Error ? emailErr.message : "Failed to send email.",
+      })
+      .where(eq(schema.eventRegistrations.id, createdRegistration.id));
   }
 
-  const ticketUrl = autoApproved
-    ? buildAttendeeTicketUrl(
-        resolvePortalOrigin(),
-        campaign.slug,
-        campaign.id,
-        createdRegistration.id
-      )
-    : undefined;
+  const ticketUrl = autoApproved ? manageTicketUrl : undefined;
 
   return {
     ok: true,
@@ -834,7 +844,7 @@ export async function registerForCampaign(
     ...(ticketUrl ? { ticketUrl } : {}),
     message: autoApproved
       ? "Registration confirmed! Check your email for your attendance QR code."
-      : "Registration submitted! You will receive your confirmation email with QR code once an organizer reviews and approves your application.",
+      : "Registration received! Check your email for confirmation — we'll send your attendance QR code once an organizer accepts your application.",
   };
 }
 
@@ -1112,9 +1122,8 @@ export async function bookCampaignSession(
     };
   }
 
-  // Send booking confirmation email with inline CID QR
+  // Send lightweight booking confirmation email (no duplicate QR attachment)
   try {
-    const checkInUrl = buildAttendeeCheckInUrl(campaign.slug, registration.id);
     const manageTicketUrl = buildAttendeeTicketUrl(
       resolvePortalOrigin(),
       campaign.slug,
@@ -1129,7 +1138,6 @@ export async function bookCampaignSession(
       sessionLocation: bookedSession.location || campaign.locationName,
       slotTimeLabel: slotDate ? formatCairoSlotTime(slotDate) : null,
       manageTicketUrl,
-      checkInUrl,
       branding: (campaign.brandingJson ?? {}) as CampaignBrandingConfig,
     });
     await (deps.sendEmail ?? sendEventEmail)({

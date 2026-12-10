@@ -3,6 +3,7 @@ import {
   ATTENDANCE_QR_CID,
   buildBookingConfirmationEmail,
   buildRegistrationConfirmationEmail,
+  buildRegistrationReceivedEmail,
   buildRegistrationRejectionEmail,
 } from "@/lib/event-email-templates";
 
@@ -31,14 +32,32 @@ describe("event-email-templates", () => {
     );
   });
 
-  it("includes campaign header image, logo, and Cairo slot time for slot-based session booking", async () => {
+  it("builds a Registration Received email without QR attachment while awaiting approval", () => {
+    const email = buildRegistrationReceivedEmail({
+      attendeeName: "Hana",
+      campaignTitle: "CUBES 2026",
+      campaignDateLabel: "September 19, 2026",
+      locationName: "Cairo University",
+      manageTicketUrl: "https://portal.embs.ieeecusb.org/e/cubes-2026/ticket/reg-1?t=abc",
+      branding: {},
+    });
+
+    expect(email.subject).toBe("Registration Received — CUBES 2026");
+    expect(email.html).toContain("received your application");
+    expect(email.html).toContain("Cairo University");
+    expect(email.html).toContain("https://portal.embs.ieeecusb.org/e/cubes-2026/ticket/reg-1?t=abc");
+    expect(email.html).not.toContain(`cid:${ATTENDANCE_QR_CID}`);
+    expect(email.attachments).toEqual([]);
+  });
+
+  it("includes campaign header image, logo, and Cairo slot time for slot-based session booking without re-attaching QR", async () => {
     const email = await buildBookingConfirmationEmail({
       attendeeName: "Omar",
       campaignTitle: "CUBES 2026",
       sessionName: "CV Review",
       sessionDateLabel: "September 19, 2026, 10:00 AM",
       slotTimeLabel: "10:15 AM",
-      checkInUrl: "https://portal.embs.ieeecusb.org/events-admin/cubes-2026/attendees/reg-1",
+      manageTicketUrl: "https://portal.embs.ieeecusb.org/e/cubes-2026/ticket/reg-1?t=abc",
       branding: {
         headerImageUrl: "https://res.cloudinary.com/demo/image/upload/header.jpg",
         logoUrl: "https://res.cloudinary.com/demo/image/upload/logo.png",
@@ -49,8 +68,9 @@ describe("event-email-templates", () => {
     expect(email.html).toContain("https://res.cloudinary.com/demo/image/upload/header.jpg");
     expect(email.html).toContain("https://res.cloudinary.com/demo/image/upload/logo.png");
     expect(email.html).toContain("10:15 AM");
-    expect(email.html).toContain(`cid:${ATTENDANCE_QR_CID}`);
-    expect(email.attachments).toHaveLength(1);
+    expect(email.html).toContain("https://portal.embs.ieeecusb.org/e/cubes-2026/ticket/reg-1?t=abc");
+    expect(email.html).not.toContain(`cid:${ATTENDANCE_QR_CID}`);
+    expect(email.attachments).toEqual([]);
   });
 
   it("builds a clean rejection notice with escaped reason and no QR attachment", () => {
