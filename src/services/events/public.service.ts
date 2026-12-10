@@ -42,11 +42,28 @@ import { recordEventAudit } from "./access.service";
 const OTHER_SENTINEL_NAME = "Other";
 
 export function resolvePortalOrigin(): string {
-  const raw =
-    process.env.FRONTEND_URL ||
-    process.env.NEXT_PUBLIC_SITE_URL ||
-    "http://localhost:3000";
-  return raw.replace(/\/+$/, "");
+  const explicit =
+    process.env.FRONTEND_URL?.trim() ||
+    process.env.NEXT_PUBLIC_SITE_URL?.trim();
+  if (explicit) {
+    return explicit.replace(/\/+$/, "");
+  }
+
+  const vercelHost =
+    process.env.VERCEL_ENV === "production"
+      ? process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim() ||
+        process.env.VERCEL_URL?.trim()
+      : process.env.VERCEL_BRANCH_URL?.trim() ||
+        process.env.VERCEL_URL?.trim();
+
+  if (vercelHost) {
+    const withProtocol = /^https?:\/\//i.test(vercelHost)
+      ? vercelHost
+      : `https://${vercelHost}`;
+    return withProtocol.replace(/\/+$/, "");
+  }
+
+  return "http://localhost:3000";
 }
 
 export function buildAttendeeCheckInUrl(slug: string, registrationId: string): string {
