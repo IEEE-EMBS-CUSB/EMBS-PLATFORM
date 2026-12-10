@@ -66,6 +66,8 @@ export default async function CampaignAdminPage({
         slug: c.slug,
         title: c.title,
         description: c.description,
+        locationName: c.locationName,
+        locationUrl: c.locationUrl,
         status: c.status,
         startsAt: c.startsAt?.toISOString() ?? null,
         endsAt: c.endsAt?.toISOString() ?? null,

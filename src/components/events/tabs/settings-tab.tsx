@@ -70,6 +70,8 @@ export function SettingsTab({
   // Campaign settings state
   const [title, setTitle] = useState(campaign.title);
   const [description, setDescription] = useState(campaign.description ?? "");
+  const [locationName, setLocationName] = useState(campaign.locationName ?? "");
+  const [locationUrl, setLocationUrl] = useState(campaign.locationUrl ?? "");
   const [startsAt, setStartsAt] = useState(
     campaign.startsAt ? formatCairoDateTimeLocal(campaign.startsAt) : ""
   );
@@ -155,6 +157,7 @@ export function SettingsTab({
     bookingLimit: string;
     slotDurationMinutes: string;
     parallelCapacity: string;
+    location: string;
     description: string;
   } | null>(null);
   const [savingEditSession, setSavingEditSession] = useState(false);
@@ -167,6 +170,7 @@ export function SettingsTab({
   const [sessLimit, setSessLimit] = useState("30");
   const [sessSlotDuration, setSessSlotDuration] = useState("0");
   const [sessParallel, setSessParallel] = useState("1");
+  const [sessLocation, setSessLocation] = useState("");
   const [sessDesc, setSessDesc] = useState("");
   const [addingSession, setAddingSession] = useState(false);
 
@@ -270,6 +274,8 @@ export function SettingsTab({
       const res = await updateCampaignSettingsAction(campaign.slug, {
         title: title.trim(),
         description: description.trim() || null,
+        locationName: locationName.trim() || null,
+        locationUrl: locationUrl.trim() || null,
         startsAt: toCairoIso(startsAt),
         endsAt: toCairoIso(endsAt),
         registrationDeadline: toCairoIso(registrationDeadline),
@@ -328,6 +334,7 @@ export function SettingsTab({
         bookingLimit: Number(sessLimit) || 0,
         slotDurationMinutes: Number(sessSlotDuration) || 0,
         parallelCapacity: Number(sessParallel) || 1,
+        location: sessLocation.trim() || null,
         description: sessDesc.trim() || null,
       });
       if (!res.ok) {
@@ -335,6 +342,7 @@ export function SettingsTab({
         return;
       }
       setSessName("");
+      setSessLocation("");
       setSessDesc("");
       setFeedback({ type: "ok", text: "Session created." });
       router.refresh();
@@ -470,6 +478,27 @@ export function SettingsTab({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="set-loc-name">Venue / Location Name</Label>
+            <Input
+              id="set-loc-name"
+              disabled={readOnly}
+              value={locationName}
+              onChange={(e) => setLocationName(e.target.value)}
+              placeholder="e.g. Faculty of Engineering, Cairo University"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="set-loc-url">Google Maps URL (optional)</Label>
+            <Input
+              id="set-loc-url"
+              type="url"
+              disabled={readOnly}
+              value={locationUrl}
+              onChange={(e) => setLocationUrl(e.target.value)}
+              placeholder="https://maps.google.com/..."
             />
           </div>
           <div className="space-y-1.5">
@@ -1114,6 +1143,7 @@ export function SettingsTab({
                       {s.slotDurationMinutes > 0
                         ? ` · ${s.slotDurationMinutes}m slots × ${s.parallelCapacity}`
                         : ""}
+                      {s.location ? ` · ${s.location}` : ""}
                     </p>
                   </div>
 
@@ -1148,6 +1178,7 @@ export function SettingsTab({
                               bookingLimit: String(s.bookingLimit),
                               slotDurationMinutes: String(s.slotDurationMinutes),
                               parallelCapacity: String(s.parallelCapacity),
+                              location: s.location ?? "",
                               description: s.description ?? "",
                             })
                           }
@@ -1277,6 +1308,15 @@ export function SettingsTab({
                 onChange={(e) => setSessParallel(e.target.value)}
               />
             </div>
+            <div className="space-y-1">
+              <Label htmlFor="ns-loc">Room / Hall Location</Label>
+              <Input
+                id="ns-loc"
+                value={sessLocation}
+                onChange={(e) => setSessLocation(e.target.value)}
+                placeholder="e.g. Hall 3201 or SBME Lab 2"
+              />
+            </div>
             <div className="space-y-1 sm:col-span-3">
               <Label htmlFor="ns-desc">Description</Label>
               <Input
@@ -1350,6 +1390,7 @@ export function SettingsTab({
                         Number(editingSession.slotDurationMinutes) || 0,
                       parallelCapacity:
                         Number(editingSession.parallelCapacity) || 1,
+                      location: editingSession.location.trim() || null,
                       description: editingSession.description.trim() || null,
                     }
                   );
@@ -1467,6 +1508,19 @@ export function SettingsTab({
                         : null
                     )
                   }
+                />
+              </div>
+              <div className="space-y-1 sm:col-span-2">
+                <Label htmlFor="es-loc">Room / Hall Location</Label>
+                <Input
+                  id="es-loc"
+                  value={editingSession.location}
+                  onChange={(e) =>
+                    setEditingSession((prev) =>
+                      prev ? { ...prev, location: e.target.value } : null
+                    )
+                  }
+                  placeholder="e.g. Hall 3201 or SBME Lab 2"
                 />
               </div>
               <div className="space-y-1 sm:col-span-2">

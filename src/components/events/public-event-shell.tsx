@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ArrowLeft, Calendar, ExternalLink } from "lucide-react";
+import { ArrowLeft, Calendar, ExternalLink, MapPin } from "lucide-react";
 import { EmbsMark } from "@/components/brand/embs-mark";
 import type { CampaignBrandingConfig } from "@/db/schema/events";
 import { formatCairoEventDateTime } from "@/lib/events-slots";
@@ -10,6 +10,8 @@ interface PublicEventShellProps {
   slug: string;
   title: string;
   description?: string | null;
+  locationName?: string | null;
+  locationUrl?: string | null;
   startsAt?: Date | string | null;
   hasSessions: boolean;
   branding?: CampaignBrandingConfig;
@@ -21,6 +23,8 @@ export function PublicEventShell({
   slug,
   title,
   description,
+  locationName,
+  locationUrl,
   startsAt,
   hasSessions,
   branding,
@@ -116,8 +120,26 @@ export function PublicEventShell({
                   )}
                   {startDate && !Number.isNaN(startDate.getTime()) && (
                     <p className="mt-0.5 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                      <Calendar className="h-3.5 w-3.5 text-[#772583]" aria-hidden="true" />
+                      <Calendar className="h-3.5 w-3.5 shrink-0 text-[#772583]" aria-hidden="true" />
                       <span>{formatCairoEventDateTime(startDate)} (Cairo)</span>
+                    </p>
+                  )}
+                  {locationName && (
+                    <p className="mt-0.5 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                      <MapPin className="h-3.5 w-3.5 shrink-0 text-[#772583]" aria-hidden="true" />
+                      {locationUrl ? (
+                        <a
+                          href={locationUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-[#00629b] hover:underline"
+                        >
+                          <span>{locationName}</span>
+                          <ExternalLink className="h-3 w-3 shrink-0" />
+                        </a>
+                      ) : (
+                        <span>{locationName}</span>
+                      )}
                     </p>
                   )}
                 </div>

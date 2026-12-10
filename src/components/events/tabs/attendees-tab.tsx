@@ -12,6 +12,7 @@ import {
   Loader2,
   Mail,
   MessageCircle,
+  RotateCcw,
   Search,
   Trash2,
   Utensils,
@@ -22,6 +23,7 @@ import {
   confirmRegistrationArrivalAction,
   rejectRegistrationAction,
   resendRegistrationQrAction,
+  resetRegistrationArrivalAction,
   setRegistrationCateringAction,
   verifyRegistrationFieldAction,
 } from "@/app/events-admin/actions";
@@ -378,6 +380,34 @@ export function AttendeesTab({
                         >
                           {att.isApproved ? "Approved" : "Pending"}
                         </span>
+                        {att.isApproved && (
+                          <span
+                            title={
+                              att.lastEmailStatus === "failed"
+                                ? `Last email error: ${att.lastEmailError || "Unknown error"}`
+                                : att.lastEmailAt
+                                  ? `Last email attempt: ${formatDisplayDateTime(att.lastEmailAt)}`
+                                  : "Not emailed yet"
+                            }
+                            className={cn(
+                              "inline-flex w-fit items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold",
+                              att.lastEmailStatus === "sent"
+                                ? "bg-[#78be20]/15 text-[#1e6b0a]"
+                                : att.lastEmailStatus === "failed"
+                                  ? "bg-[#ba0c2f]/10 text-[#ba0c2f]"
+                                  : "bg-slate-100 text-slate-600"
+                            )}
+                          >
+                            <Mail className="h-3 w-3" />
+                            {att.lastEmailStatus === "sent"
+                              ? "Emailed ✓"
+                              : att.lastEmailStatus === "failed"
+                                ? "Email Failed ⚠"
+                                : att.lastEmailStatus === "skipped_testing"
+                                  ? "Email Skipped (Test)"
+                                  : "Not Emailed"}
+                          </span>
+                        )}
                         {att.isConfirmed && (
                           <span className="inline-flex w-fit items-center rounded-full bg-[#ebf3f8] px-2 py-0.5 font-semibold text-[#00629b]">
                             Checked In
@@ -424,47 +454,77 @@ export function AttendeesTab({
                           </>
                         )}
 
-                        {att.isApproved && permissions.canApprove && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={isBusy}
-                            onClick={() =>
-                              runAction(
-                                att.id,
-                                () => resendRegistrationQrAction(campaign.slug, att.id),
-                                `Resent QR confirmation email to ${att.email}.`
-                              )
-                            }
-                            className="h-8 px-2 text-xs"
-                            title="Resend QR Confirmation Email"
-                          >
-                            <Mail className="h-3.5 w-3.5" />
-                          </Button>
-                        )}
+                        {att.isApproved &&
+                          att.lastEmailStatus === "failed" &&
+                          permissions.canApprove && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={isBusy}
+                              onClick={() =>
+                                runAction(
+                                  att.id,
+                                  () =>
+                                    resendRegistrationQrAction(
+                                      campaign.slug,
+                                      att.id
+                                    ),
+                                  `Retried QR confirmation email to ${att.email}.`
+                                )
+                              }
+                              className="h-8 border-[#ba0c2f]/40 px-2.5 text-xs text-[#ba0c2f] hover:bg-[#ba0c2f]/10"
+                              title={att.lastEmailError || "Retry failed email"}
+                            >
+                              <Mail className="mr-1 h-3.5 w-3.5" />
+                              Retry Email
+                            </Button>
+                          )}
 
-                        {!att.isConfirmed && permissions.canCheckIn && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={isBusy}
-                            onClick={() =>
-                              runAction(
-                                att.id,
-                                () =>
-                                  confirmRegistrationArrivalAction(
-                                    campaign.slug,
-                                    att.id
-                                  ),
-                                `Confirmed arrival for ${att.name}.`
-                              )
-                            }
-                            className="h-8 border-[#1e6b0a]/40 px-2.5 text-xs text-[#1e6b0a] hover:bg-[#78be20]/10"
-                          >
-                            <CheckCircle2 className="mr-1 h-3.5 w-3.5" />
-                            Check In
-                          </Button>
-                        )}
+                        {permissions.canCheckIn &&
+                          (att.isConfirmed ? (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={isBusy}
+                              onClick={() =>
+                                runAction(
+                                  att.id,
+                                  () =>
+                                    resetRegistrationArrivalAction(
+                                      campaign.slug,
+                                      att.id
+                                    ),
+                                  `Reset check-in for ${att.name}.`
+                                )
+                              }
+                              className="h-8 px-2.5 text-xs text-muted-foreground"
+                              title="Undo arrival check-in"
+                            >
+                              <RotateCcw className="mr-1 h-3.5 w-3.5" />
+                              Reset Check-In
+                            </Button>
+                          ) : (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={isBusy}
+                              onClick={() =>
+                                runAction(
+                                  att.id,
+                                  () =>
+                                    confirmRegistrationArrivalAction(
+                                      campaign.slug,
+                                      att.id
+                                    ),
+                                  `Confirmed arrival for ${att.name}.`
+                                )
+                              }
+                              className="h-8 border-[#1e6b0a]/40 px-2.5 text-xs text-[#1e6b0a] hover:bg-[#78be20]/10"
+                            >
+                              <CheckCircle2 className="mr-1 h-3.5 w-3.5" />
+                              Check In
+                            </Button>
+                          ))}
 
                         {campaign.hasCatering && permissions.canManageCatering && (
                           <Button
@@ -662,9 +722,31 @@ export function AttendeesTab({
                   href={`/events-admin/${encodeURIComponent(campaign.slug)}/attendees/${encodeURIComponent(inspecting.id)}`}
                   className="text-xs font-semibold text-[#00629b] hover:underline"
                 >
-                  Open Check-In Profile &rarr;
+                  Open QR Check-In Page &rarr;
                 </Link>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
+                  {inspecting.isApproved && permissions.canApprove && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={busyId === inspecting.id}
+                      onClick={() =>
+                        runAction(
+                          inspecting.id,
+                          () =>
+                            resendRegistrationQrAction(
+                              campaign.slug,
+                              inspecting.id
+                            ),
+                          `Resent QR email to ${inspecting.email}.`
+                        )
+                      }
+                      className="gap-1 text-xs"
+                    >
+                      <Mail className="h-3.5 w-3.5" />
+                      Resend QR Email
+                    </Button>
+                  )}
                   {!inspecting.isApproved && permissions.canApprove && (
                     <Button
                       size="sm"

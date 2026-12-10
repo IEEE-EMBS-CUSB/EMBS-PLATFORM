@@ -1,14 +1,16 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
   CheckCircle2,
   CreditCard,
+  FileUp,
   Loader2,
   Upload,
 } from "lucide-react";
+import { SearchableComboSelect } from "@/components/events/searchable-combo-select";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -43,6 +45,15 @@ interface EventRegisterFormProps {
   faculties: LookupOption[];
 }
 
+const FILE_INPUT_CLASS =
+  "block w-full cursor-pointer rounded-lg border border-dashed border-[#772583]/45 bg-[#f8f9fb] px-3 py-2 text-xs text-foreground transition-colors hover:border-[#772583] hover:bg-[#f5edf7]/50 file:mr-3 file:cursor-pointer file:rounded-md file:border-0 file:bg-[#772583] file:px-3.5 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-[#5a1b63]";
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
 export function EventRegisterForm({
   slug,
   title,
@@ -58,6 +69,8 @@ export function EventRegisterForm({
   universities,
   faculties,
 }: EventRegisterFormProps) {
+  const errorRef = useRef<HTMLDivElement>(null);
+
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -81,6 +94,13 @@ export function EventRegisterForm({
     autoApproved: boolean;
   } | null>(null);
 
+  useEffect(() => {
+    if (error && errorRef.current) {
+      errorRef.current.scrollIntoView({ behavior: "smooth", block: "center" });
+      errorRef.current.focus();
+    }
+  }, [error]);
+
   if (!isRegistrationOpen) {
     return (
       <div className="rounded-xl border border-border bg-white p-6 text-center shadow-xs sm:p-8">
@@ -92,8 +112,7 @@ export function EventRegisterForm({
           Registration Closed
         </h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          {closedReason ||
-            `Registration for ${title} is currently closed.`}
+          {closedReason || `Registration for ${title} is currently closed.`}
         </p>
         {hasSessions && (
           <div className="mt-5">
@@ -145,6 +164,15 @@ export function EventRegisterForm({
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
+
+    if (!universityId) {
+      setError("Please select or enter your University.");
+      return;
+    }
+    if (!facultyId) {
+      setError("Please select or enter your Faculty.");
+      return;
+    }
 
     // Client-side upload size pre-check (2 MiB / file, 4 MiB total)
     const allFiles: File[] = [];
@@ -252,16 +280,6 @@ export function EventRegisterForm({
         )}
       </div>
 
-      {error && (
-        <div
-          role="alert"
-          className="flex items-start gap-2.5 rounded-lg border border-[#ba0c2f]/30 bg-[#ba0c2f]/10 p-3.5 text-sm font-medium text-[#ba0c2f]"
-        >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{error}</span>
-        </div>
-      )}
-
       {/* Personal Information */}
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="min-w-0 space-y-1.5 sm:col-span-2">
@@ -271,7 +289,6 @@ export function EventRegisterForm({
             required
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="e.g. Mariam Ahmed Hassan"
           />
         </div>
 
@@ -330,71 +347,33 @@ export function EventRegisterForm({
         )}
       </div>
 
-      {/* Academic Information (Always Mandatory) */}
+      {/* Academic Information (Always Mandatory, Searchable with Auto-Other) */}
       <div className="grid gap-4 border-t border-border pt-5 sm:grid-cols-2">
-        <div className="min-w-0 space-y-1.5">
-          <Label htmlFor="reg-university">University *</Label>
-          <select
-            id="reg-university"
-            required
-            value={universityId}
-            onChange={(e) => setUniversityId(e.target.value)}
-            className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00629b]"
-          >
-            <option value="">Select university...</option>
-            {universities.map((u) => (
-              <option key={u.id} value={String(u.id)}>
-                {u.name}
-              </option>
-            ))}
-            <option value="other">Other</option>
-          </select>
-        </div>
+        <SearchableComboSelect
+          id="reg-university"
+          label="University *"
+          placeholder="Search or type your university..."
+          options={universities}
+          selectedId={universityId}
+          otherText={otherUniversityName}
+          onChange={({ selectedId, otherText }) => {
+            setUniversityId(selectedId);
+            setOtherUniversityName(otherText);
+          }}
+        />
 
-        {universityId === "other" && (
-          <div className="min-w-0 space-y-1.5">
-            <Label htmlFor="reg-other-uni">Enter University Name *</Label>
-            <Input
-              id="reg-other-uni"
-              required
-              value={otherUniversityName}
-              onChange={(e) => setOtherUniversityName(e.target.value)}
-              placeholder="Your university name"
-            />
-          </div>
-        )}
-
-        <div className="min-w-0 space-y-1.5">
-          <Label htmlFor="reg-faculty">Faculty *</Label>
-          <select
-            id="reg-faculty"
-            required
-            value={facultyId}
-            onChange={(e) => setFacultyId(e.target.value)}
-            className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00629b]"
-          >
-            <option value="">Select faculty...</option>
-            {faculties.map((f) => (
-              <option key={f.id} value={String(f.id)}>
-                {f.name}
-              </option>
-            ))}
-            <option value="other">Other</option>
-          </select>
-        </div>
-
-        {facultyId === "other" && (
-          <div className="min-w-0 space-y-1.5">
-            <Label htmlFor="reg-other-fac">Enter Faculty Name *</Label>
-            <Input
-              id="reg-other-fac"
-              required
-              value={otherFacultyName}
-              onChange={(e) => setOtherFacultyName(e.target.value)}
-              placeholder="Your faculty name"
-            />
-          </div>
-        )}
+        <SearchableComboSelect
+          id="reg-faculty"
+          label="Faculty *"
+          placeholder="Search or type your faculty..."
+          options={faculties}
+          selectedId={facultyId}
+          otherText={otherFacultyName}
+          onChange={({ selectedId, otherText }) => {
+            setFacultyId(selectedId);
+            setOtherFacultyName(otherText);
+          }}
+        />
 
         <div className="min-w-0 space-y-1.5 sm:col-span-2">
           <Label htmlFor="reg-major">Major / Department *</Label>
@@ -411,8 +390,9 @@ export function EventRegisterForm({
       {/* Conditional Verification Uploads */}
       {(requiresNationalId || requiresPayment) && (
         <div className="space-y-4 border-t border-border pt-5">
-          <h3 className="font-heading text-sm font-bold text-[#002855]">
-            Verification Documents
+          <h3 className="flex items-center gap-1.5 font-heading text-sm font-bold text-[#002855]">
+            <FileUp className="h-4 w-4 text-[#772583]" aria-hidden="true" />
+            <span>Verification Documents</span>
           </h3>
 
           {requiresPayment && fees && (
@@ -450,13 +430,19 @@ export function EventRegisterForm({
                 <Label htmlFor="reg-nid-img">
                   National ID Photo (JPG/PNG/WEBP, max 2 MB) *
                 </Label>
-                <Input
+                <input
                   id="reg-nid-img"
                   type="file"
                   required
                   accept="image/jpeg,image/png,image/webp"
                   onChange={(e) => setNationalIdFile(e.target.files?.[0] ?? null)}
+                  className={FILE_INPUT_CLASS}
                 />
+                {nationalIdFile && (
+                  <p className="truncate text-[11px] font-medium text-[#1e6b0a]">
+                    Selected: {nationalIdFile.name} ({formatFileSize(nationalIdFile.size)})
+                  </p>
+                )}
               </div>
             )}
 
@@ -465,13 +451,19 @@ export function EventRegisterForm({
                 <Label htmlFor="reg-pay-img">
                   Payment Receipt Screenshot (JPG/PNG/WEBP, max 2 MB) *
                 </Label>
-                <Input
+                <input
                   id="reg-pay-img"
                   type="file"
                   required
                   accept="image/jpeg,image/png,image/webp"
                   onChange={(e) => setPaymentFile(e.target.files?.[0] ?? null)}
+                  className={FILE_INPUT_CLASS}
                 />
+                {paymentFile && (
+                  <p className="truncate text-[11px] font-medium text-[#1e6b0a]">
+                    Selected: {paymentFile.name} ({formatFileSize(paymentFile.size)})
+                  </p>
+                )}
               </div>
             )}
           </div>
@@ -581,6 +573,7 @@ export function EventRegisterForm({
               }
 
               if (field.type === "image" || field.type === "pdf") {
+                const picked = customFiles[field.key];
                 return (
                   <div key={field.key} className="min-w-0 space-y-1.5">
                     <Label htmlFor={id}>
@@ -589,7 +582,7 @@ export function EventRegisterForm({
                         ({field.type === "pdf" ? "PDF/Image" : "JPG/PNG/WEBP"}, max 2 MB)
                       </span>
                     </Label>
-                    <Input
+                    <input
                       id={id}
                       type="file"
                       required={Boolean(field.required)}
@@ -604,7 +597,13 @@ export function EventRegisterForm({
                           [field.key]: e.target.files?.[0] ?? null,
                         }))
                       }
+                      className={FILE_INPUT_CLASS}
                     />
+                    {picked && (
+                      <p className="truncate text-[11px] font-medium text-[#1e6b0a]">
+                        Selected: {picked.name} ({formatFileSize(picked.size)})
+                      </p>
+                    )}
                     {field.helpText && (
                       <p className="text-xs text-muted-foreground">
                         {field.helpText}
@@ -637,6 +636,19 @@ export function EventRegisterForm({
               );
             })}
           </div>
+        </div>
+      )}
+
+      {/* Error banner positioned directly above Submit Registration & scrolled into focus */}
+      {error && (
+        <div
+          ref={errorRef}
+          tabIndex={-1}
+          role="alert"
+          className="flex items-start gap-2.5 rounded-lg border border-[#ba0c2f]/35 bg-[#ba0c2f]/10 p-3.5 text-sm font-medium text-[#ba0c2f] outline-none"
+        >
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{error}</span>
         </div>
       )}
 

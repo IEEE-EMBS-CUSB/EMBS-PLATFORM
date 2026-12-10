@@ -181,6 +181,13 @@ export function OrganizersTab({
 
   return (
     <div className="space-y-4">
+      <div className="rounded-lg border border-[#00629b]/25 bg-[#ebf3f8] px-4 py-2.5 text-xs text-[#002855]">
+        <strong>Organizers &amp; Volunteers (Catering Roster):</strong> On-site OC
+        members and external non-EMBS volunteers who receive event catering —
+        no portal account needed. To grant dashboard/check-in permissions, use
+        the <strong>Staff</strong> tab.
+      </div>
+
       <div className="flex flex-col gap-3 rounded-xl border border-border bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative min-w-0 flex-1">
           <Search

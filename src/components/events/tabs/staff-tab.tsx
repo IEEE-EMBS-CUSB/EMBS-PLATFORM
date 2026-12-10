@@ -91,6 +91,13 @@ export function StaffTab({ campaign, staff, permissions }: StaffTabProps) {
 
   return (
     <div className="space-y-6">
+      <div className="rounded-lg border border-[#772583]/25 bg-[#f5edf7] px-4 py-2.5 text-xs text-[#5a1b63]">
+        <strong>Event Staff (Portal Access Control):</strong> EMBS chapter
+        members authorized to sign into this dashboard (Event Lead, Approver, or
+        QR Check-In). For on-site volunteer/catering lists that do not require
+        portal access, use the <strong>Organizers</strong> tab.
+      </div>
+
       {feedback && (
         <div
           role="status"

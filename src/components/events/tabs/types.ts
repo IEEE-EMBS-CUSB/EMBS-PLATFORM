@@ -13,6 +13,8 @@ export interface AdminCampaignViewData {
   slug: string;
   title: string;
   description: string | null;
+  locationName: string | null;
+  locationUrl: string | null;
   status: CampaignStatus;
   startsAt: string | null;
   endsAt: string | null;
@@ -50,6 +52,9 @@ export interface AdminAttendeeRow {
   confirmedAt: string | null;
   isCateringReceived: boolean;
   cateringReceivedAt: string | null;
+  lastEmailStatus: "sent" | "skipped_testing" | "failed" | null;
+  lastEmailAt: string | null;
+  lastEmailError: string | null;
   createdAt: string;
 }
 
@@ -60,6 +65,7 @@ export interface AdminSessionRow {
   date: string;
   durationMinutes: number;
   description: string | null;
+  location: string | null;
   bookingLimit: number;
   slotDurationMinutes: number;
   parallelCapacity: number;

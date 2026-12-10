@@ -14,16 +14,22 @@ vi.mock("next/navigation", () => ({
 }));
 
 const mockConfirmArrival = vi.fn().mockResolvedValue({ ok: true });
+const mockResetArrival = vi.fn().mockResolvedValue({ ok: true });
 const mockSetCatering = vi.fn().mockResolvedValue({ ok: true });
 const mockConfirmBooking = vi.fn().mockResolvedValue({ ok: true });
+const mockResetBooking = vi.fn().mockResolvedValue({ ok: true });
 
 vi.mock("@/app/events-admin/actions", () => ({
   confirmRegistrationArrivalAction: (...args: unknown[]) =>
     mockConfirmArrival(...args),
+  resetRegistrationArrivalAction: (...args: unknown[]) =>
+    mockResetArrival(...args),
   setRegistrationCateringAction: (...args: unknown[]) =>
     mockSetCatering(...args),
   confirmBookingAttendanceAction: (...args: unknown[]) =>
     mockConfirmBooking(...args),
+  resetBookingAttendanceAction: (...args: unknown[]) =>
+    mockResetBooking(...args),
 }));
 
 describe("Events UI Components", () => {
@@ -65,6 +71,7 @@ describe("Events UI Components", () => {
     );
 
     expect(screen.getByText(/42 spots left/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Full Name \*/i)).not.toHaveAttribute("placeholder");
     expect(screen.getByLabelText(/Gender \*/i)).toBeRequired();
     expect(screen.getByLabelText(/University \*/i)).toBeRequired();
     expect(screen.getByLabelText(/Faculty \*/i)).toBeRequired();
@@ -72,10 +79,10 @@ describe("Events UI Components", () => {
     expect(screen.getByText(/150 EGP/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/T-Shirt Size \*/i)).toBeInTheDocument();
 
-    // Selecting "Other" reveals custom university name input
-    await user.selectOptions(screen.getByLabelText(/University \*/i), "other");
+    // Typing an unlisted university automatically marks it as custom (Other)
+    await user.type(screen.getByLabelText(/University \*/i), "My Custom Uni");
     expect(
-      screen.getByLabelText(/Enter University Name \*/i)
+      screen.getByText(/Will be saved as custom \(Other\):/i)
     ).toBeInTheDocument();
   });
 
@@ -233,5 +240,64 @@ describe("Events UI Components", () => {
       "b-1",
       "reg-1"
     );
+  });
+
+  it("AttendeeQrCheckInView renders QR auto-checkin banner and allows resetting arrival & session attendance", async () => {
+    const user = userEvent.setup();
+    render(
+      <AttendeeQrCheckInView
+        campaignSlug="cubes-2026"
+        campaignTitle="CUBES 2026"
+        campaignLocationName="Cairo University Main Hall"
+        hasCatering={false}
+        canCheckIn={true}
+        canManageCatering={false}
+        autoScanBanner="checked_in_now"
+        attendee={{
+          id: "reg-2",
+          name: "Omar Ali",
+          email: "omar@cu.edu.eg",
+          phone: "+201012345678",
+          nationalId: null,
+          isMale: true,
+          university: "Cairo University",
+          faculty: "Engineering",
+          major: "SBME",
+          nationalIdImg: null,
+          paymentImg: null,
+          isApproved: true,
+          approvedAt: "2026-09-10T10:00:00.000Z",
+          isConfirmed: true,
+          confirmedAt: "2026-09-19T08:00:00.000Z",
+          isCateringReceived: false,
+          cateringReceivedAt: null,
+          bookings: [
+            {
+              bookingId: "b-2",
+              sessionId: "s-1",
+              sessionName: "Medical Imaging",
+              category: "Workshop",
+              date: "2026-09-19T08:00:00.000Z",
+              location: "Hall 3201",
+              durationMinutes: 60,
+              slotDurationMinutes: 0,
+              slotStart: null,
+              confirmedAt: "2026-09-19T08:05:00.000Z",
+            },
+          ],
+        }}
+      />
+    );
+
+    expect(
+      screen.getByText(/Auto Checked In via QR Scan!/i)
+    ).toBeInTheDocument();
+    expect(screen.getByText("Hall 3201")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /Reset Check-In/i }));
+    expect(mockResetArrival).toHaveBeenCalledWith("cubes-2026", "reg-2");
+
+    await user.click(screen.getByRole("button", { name: /^Reset$/i }));
+    expect(mockResetBooking).toHaveBeenCalledWith("cubes-2026", "b-2", "reg-2");
   });
 });

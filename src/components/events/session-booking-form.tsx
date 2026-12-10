@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Clock,
   Loader2,
+  MapPin,
   Users,
 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -23,6 +24,7 @@ export interface PublicSessionDetail {
   date: string;
   durationMinutes: number;
   description: string | null;
+  location?: string | null;
   slotDurationMinutes: number;
   bookingLimit: number;
   remainingSlots: number;
@@ -156,6 +158,12 @@ export function SessionBookingForm({
               <Clock className="h-3.5 w-3.5 text-[#772583]" aria-hidden="true" />
               {session.durationMinutes} min
               {isSlotBased ? ` (${session.slotDurationMinutes}-min slots)` : ""}
+            </span>
+          )}
+          {session.location && (
+            <span className="inline-flex items-center gap-1.5">
+              <MapPin className="h-3.5 w-3.5 text-[#772583]" aria-hidden="true" />
+              {session.location}
             </span>
           )}
         </div>

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { ArrowRight, Calendar, Clock, Users } from "lucide-react";
+import { ArrowRight, Calendar, Clock, MapPin, Users } from "lucide-react";
 import { PublicEventShell } from "@/components/events/public-event-shell";
 import { buttonVariants } from "@/components/ui/button";
 import type { CampaignBrandingConfig } from "@/db/schema/events";
@@ -55,6 +55,8 @@ export default async function EventSessionsListPage({
       slug={campaign.slug}
       title={campaign.title}
       description={campaign.description}
+      locationName={campaign.locationName}
+      locationUrl={campaign.locationUrl}
       startsAt={campaign.startsAt}
       hasSessions={campaign.hasSessions}
       branding={branding}
@@ -157,6 +159,12 @@ export default async function EventSessionsListPage({
                             ? ` · ${session.slotDurationMinutes}-min time slots`
                             : ""}
                         </span>
+                      </p>
+                    )}
+                    {session.location && (
+                      <p className="flex items-center gap-1.5">
+                        <MapPin className="h-3.5 w-3.5 text-[#772583]" aria-hidden="true" />
+                        <span>{session.location}</span>
                       </p>
                     )}
                   </div>

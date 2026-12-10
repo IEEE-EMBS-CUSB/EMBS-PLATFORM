@@ -23,6 +23,8 @@ import {
   rejectAndDeleteRegistrationAsPerson,
   removeCampaignStaffAsPerson,
   resendRegistrationQrAsPerson,
+  resetBookingAttendanceAsPerson,
+  resetRegistrationArrivalAsPerson,
   setOrganizerCateringAsPerson,
   setRegistrationCateringAsPerson,
   updateCampaignSessionAsPerson,
@@ -52,6 +54,8 @@ export async function createCampaignAction(input: {
   title: string;
   slug: string;
   description?: string | null;
+  locationName?: string | null;
+  locationUrl?: string | null;
   seasonId?: string | null;
   startsAt?: string | null;
   endsAt?: string | null;
@@ -76,6 +80,8 @@ export async function updateCampaignSettingsAction(
   input: {
     title?: string;
     description?: string | null;
+    locationName?: string | null;
+    locationUrl?: string | null;
     startsAt?: string | null;
     endsAt?: string | null;
     registrationDeadline?: string | null;
@@ -118,6 +124,7 @@ export async function createCampaignSessionAction(
     date: string;
     durationMinutes: number;
     description?: string | null;
+    location?: string | null;
     bookingLimit: number;
     slotDurationMinutes?: number;
     parallelCapacity?: number;
@@ -140,6 +147,7 @@ export async function updateCampaignSessionAction(
     date?: string;
     durationMinutes?: number;
     description?: string | null;
+    location?: string | null;
     bookingLimit?: number;
     slotDurationMinutes?: number;
     parallelCapacity?: number;
@@ -253,6 +261,28 @@ export async function confirmRegistrationArrivalAction(
   return res;
 }
 
+export async function resetRegistrationArrivalAction(
+  slug: string,
+  registrationId: string
+) {
+  const personId = await requirePersonId();
+  if (!personId) return { ok: false as const, error: "Sign in required." };
+  const res = await resetRegistrationArrivalAsPerson(
+    personId,
+    slug,
+    registrationId
+  );
+  if (res.ok) {
+    safeRevalidate(slug);
+    try {
+      revalidatePath(`/events-admin/${slug}/attendees/${registrationId}`);
+    } catch {
+      // ignore
+    }
+  }
+  return res;
+}
+
 export async function setRegistrationCateringAction(
   slug: string,
   registrationId: string,
@@ -285,6 +315,27 @@ export async function confirmBookingAttendanceAction(
   const personId = await requirePersonId();
   if (!personId) return { ok: false as const, error: "Sign in required." };
   const res = await confirmBookingAttendanceAsPerson(personId, slug, bookingId);
+  if (res.ok) {
+    safeRevalidate(slug);
+    if (registrationId) {
+      try {
+        revalidatePath(`/events-admin/${slug}/attendees/${registrationId}`);
+      } catch {
+        // ignore
+      }
+    }
+  }
+  return res;
+}
+
+export async function resetBookingAttendanceAction(
+  slug: string,
+  bookingId: string,
+  registrationId?: string
+) {
+  const personId = await requirePersonId();
+  if (!personId) return { ok: false as const, error: "Sign in required." };
+  const res = await resetBookingAttendanceAsPerson(personId, slug, bookingId);
   if (res.ok) {
     safeRevalidate(slug);
     if (registrationId) {

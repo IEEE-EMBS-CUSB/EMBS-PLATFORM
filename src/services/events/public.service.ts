@@ -45,7 +45,7 @@ export function resolvePortalOrigin(): string {
 }
 
 export function buildAttendeeCheckInUrl(slug: string, registrationId: string): string {
-  return `${resolvePortalOrigin()}/events-admin/${encodeURIComponent(slug)}/attendees/${encodeURIComponent(registrationId)}`;
+  return `${resolvePortalOrigin()}/events-admin/${encodeURIComponent(slug)}/attendees/${encodeURIComponent(registrationId)}?scan=1`;
 }
 
 export interface UploadedRegistrationFile {
@@ -60,6 +60,8 @@ export interface PublicCampaignAvailability {
   slug: string;
   title: string;
   description: string | null;
+  locationName: string | null;
+  locationUrl: string | null;
   startsAt: string | null;
   endsAt: string | null;
   registrationDeadline: string | null;
@@ -79,6 +81,7 @@ export interface PublicCampaignAvailability {
     date: string;
     durationMinutes: number;
     description: string | null;
+    location: string | null;
     slotDurationMinutes: number;
     parallelCapacity: number;
     bookingLimit: number;
@@ -218,6 +221,7 @@ export async function getPublicCampaignAvailability(
       date: s.date.toISOString(),
       durationMinutes: s.durationMinutes,
       description: s.description,
+      location: s.location,
       slotDurationMinutes: s.slotDurationMinutes,
       parallelCapacity: s.parallelCapacity,
       bookingLimit: totalCapacity,
@@ -233,6 +237,8 @@ export async function getPublicCampaignAvailability(
     slug: campaign.slug,
     title: campaign.title,
     description: campaign.description,
+    locationName: campaign.locationName,
+    locationUrl: campaign.locationUrl,
     startsAt: campaign.startsAt?.toISOString() ?? null,
     endsAt: campaign.endsAt?.toISOString() ?? null,
     registrationDeadline: campaign.registrationDeadline?.toISOString() ?? null,
@@ -754,7 +760,7 @@ export async function registerForCampaign(
     };
   }
 
-  // If auto-approved, email confirmation with inline CID QR immediately
+  // If auto-approved, email confirmation with inline CID QR immediately & persist delivery status
   if (autoApproved) {
     try {
       const checkInUrl = buildAttendeeCheckInUrl(
@@ -767,18 +773,36 @@ export async function registerForCampaign(
         campaignDateLabel: campaign.startsAt
           ? formatCairoEventDateTime(campaign.startsAt)
           : null,
+        locationName: campaign.locationName,
         checkInUrl,
         branding: (campaign.brandingJson ?? {}) as CampaignBrandingConfig,
       });
-      await (deps.sendEmail ?? sendEventEmail)({
+      const sendRes = await (deps.sendEmail ?? sendEventEmail)({
         to: createdRegistration.email,
         subject: emailPayload.subject,
         html: emailPayload.html,
         text: emailPayload.text,
         attachments: emailPayload.attachments,
       });
+      await db
+        .update(schema.eventRegistrations)
+        .set({
+          lastEmailStatus: sendRes.skipped ? "skipped_testing" : "sent",
+          lastEmailAt: new Date(),
+          lastEmailError: null,
+        })
+        .where(eq(schema.eventRegistrations.id, createdRegistration.id));
     } catch (emailErr) {
       console.error("Auto-approval confirmation email failed:", emailErr);
+      await db
+        .update(schema.eventRegistrations)
+        .set({
+          lastEmailStatus: "failed",
+          lastEmailAt: new Date(),
+          lastEmailError:
+            emailErr instanceof Error ? emailErr.message : "Failed to send email.",
+        })
+        .where(eq(schema.eventRegistrations.id, createdRegistration.id));
     }
   }
 
@@ -1055,6 +1079,7 @@ export async function bookCampaignSession(
       campaignTitle: campaign.title,
       sessionName: bookedSession.name,
       sessionDateLabel: formatCairoEventDateTime(bookedSession.date),
+      sessionLocation: bookedSession.location || campaign.locationName,
       slotTimeLabel: slotDate ? formatCairoSlotTime(slotDate) : null,
       checkInUrl,
       branding: (campaign.brandingJson ?? {}) as CampaignBrandingConfig,

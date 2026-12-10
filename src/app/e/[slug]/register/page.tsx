@@ -37,6 +37,8 @@ export default async function EventRegisterPage({
       slug={campaign.slug}
       title={campaign.title}
       description={campaign.description}
+      locationName={campaign.locationName}
+      locationUrl={campaign.locationUrl}
       startsAt={campaign.startsAt}
       hasSessions={campaign.hasSessions}
       branding={branding}

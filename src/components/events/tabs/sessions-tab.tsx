@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
   Loader2,
+  MapPin,
+  RotateCcw,
   Search,
   Trash2,
   Users,
@@ -13,6 +15,7 @@ import {
 import {
   cancelBookingAction,
   confirmBookingAttendanceAction,
+  resetBookingAttendanceAction,
 } from "@/app/events-admin/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -82,6 +85,22 @@ export function SessionsTab({
         return;
       }
       setFeedback({ type: "ok", text: `Confirmed attendance for ${name}.` });
+      router.refresh();
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleResetAttendance(bookingId: string, name: string) {
+    setBusyId(bookingId);
+    setFeedback(null);
+    try {
+      const res = await resetBookingAttendanceAction(campaign.slug, bookingId);
+      if (!res.ok) {
+        setFeedback({ type: "err", text: res.error || "Failed to reset check-in." });
+        return;
+      }
+      setFeedback({ type: "ok", text: `Reset session attendance for ${name}.` });
       router.refresh();
     } finally {
       setBusyId(null);
@@ -201,6 +220,12 @@ export function SessionsTab({
                   ? ` · ${activeSession.slotDurationMinutes}-min slots (${activeSession.parallelCapacity} parallel)`
                   : ""}
               </p>
+              {activeSession.location && (
+                <p className="mt-0.5 flex items-center gap-1 text-muted-foreground">
+                  <MapPin className="h-3.5 w-3.5 text-[#772583]" />
+                  <span>{activeSession.location}</span>
+                </p>
+              )}
             </div>
             <div className="flex items-center gap-3">
               <span className="inline-flex items-center gap-1 font-semibold text-[#5a1b63]">
@@ -274,23 +299,43 @@ export function SessionsTab({
                         </td>
                         <td className="px-3.5 py-2.5 text-right">
                           <div className="flex justify-end gap-1.5">
-                            {!b.confirmedAt && permissions.canCheckIn && (
-                              <Button
-                                size="sm"
-                                disabled={isBusy}
-                                onClick={() => handleConfirm(b.bookingId, b.name)}
-                                className="h-8 bg-[#772583] px-2.5 text-xs text-white hover:bg-[#5a1b63]"
-                              >
-                                {isBusy ? (
-                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                ) : (
-                                  <>
-                                    <CheckCircle2 className="mr-1 h-3.5 w-3.5" />
-                                    Confirm
-                                  </>
-                                )}
-                              </Button>
-                            )}
+                            {permissions.canCheckIn &&
+                              (b.confirmedAt ? (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={isBusy}
+                                  onClick={() =>
+                                    handleResetAttendance(b.bookingId, b.name)
+                                  }
+                                  className="h-8 px-2.5 text-xs text-muted-foreground"
+                                >
+                                  {isBusy ? (
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                  ) : (
+                                    <>
+                                      <RotateCcw className="mr-1 h-3.5 w-3.5" />
+                                      Reset
+                                    </>
+                                  )}
+                                </Button>
+                              ) : (
+                                <Button
+                                  size="sm"
+                                  disabled={isBusy}
+                                  onClick={() => handleConfirm(b.bookingId, b.name)}
+                                  className="h-8 bg-[#772583] px-2.5 text-xs text-white hover:bg-[#5a1b63]"
+                                >
+                                  {isBusy ? (
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                  ) : (
+                                    <>
+                                      <CheckCircle2 className="mr-1 h-3.5 w-3.5" />
+                                      Confirm
+                                    </>
+                                  )}
+                                </Button>
+                              ))}
                             {permissions.canCancelBookings && (
                               <Button
                                 size="sm"

@@ -76,6 +76,8 @@ export function CampaignsDirectoryView({
   const [slug, setSlug] = useState("");
   const [slugTouched, setSlugTouched] = useState(false);
   const [description, setDescription] = useState("");
+  const [locationName, setLocationName] = useState("");
+  const [locationUrl, setLocationUrl] = useState("");
   const [seasonId, setSeasonId] = useState(activeSeasonId ?? "");
   const [maxRegistrations, setMaxRegistrations] = useState("");
   const [requiresNationalId, setRequiresNationalId] = useState(true);
@@ -110,6 +112,8 @@ export function CampaignsDirectoryView({
         title: title.trim(),
         slug: slug.trim() || normalizeCampaignSlug(title),
         description: description.trim() || null,
+        locationName: locationName.trim() || null,
+        locationUrl: locationUrl.trim() || null,
         seasonId: seasonId || null,
         maxRegistrations: maxRegistrations ? Number(maxRegistrations) : null,
         requiresNationalId,
@@ -426,6 +430,28 @@ export function CampaignsDirectoryView({
                   className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                   placeholder="Short event summary..."
                 />
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="min-w-0 space-y-1.5">
+                  <Label htmlFor="new-camp-loc">Venue / Location Name</Label>
+                  <Input
+                    id="new-camp-loc"
+                    value={locationName}
+                    onChange={(e) => setLocationName(e.target.value)}
+                    placeholder="e.g. Faculty of Engineering, Cairo University"
+                  />
+                </div>
+                <div className="min-w-0 space-y-1.5">
+                  <Label htmlFor="new-camp-loc-url">Google Maps URL (optional)</Label>
+                  <Input
+                    id="new-camp-loc-url"
+                    type="url"
+                    value={locationUrl}
+                    onChange={(e) => setLocationUrl(e.target.value)}
+                    placeholder="https://maps.google.com/..."
+                  />
+                </div>
               </div>
 
               <div className="space-y-2 rounded-lg border border-border bg-[#f8f9fb] p-3">

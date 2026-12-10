@@ -71,6 +71,8 @@ export async function createCampaignAsPerson(
     title: string;
     slug: string;
     description?: string | null;
+    locationName?: string | null;
+    locationUrl?: string | null;
     seasonId?: string | null;
     startsAt?: string | null;
     endsAt?: string | null;
@@ -129,6 +131,8 @@ export async function createCampaignAsPerson(
           slug,
           title,
           description: input.description?.trim() || null,
+          locationName: input.locationName?.trim() || null,
+          locationUrl: input.locationUrl?.trim() || null,
           status: "draft",
           startsAt: parseDateOpt(input.startsAt),
           endsAt: parseDateOpt(input.endsAt),
@@ -195,6 +199,8 @@ export async function updateCampaignSettingsAsPerson(
   input: {
     title?: string;
     description?: string | null;
+    locationName?: string | null;
+    locationUrl?: string | null;
     startsAt?: string | null;
     endsAt?: string | null;
     registrationDeadline?: string | null;
@@ -280,6 +286,14 @@ export async function updateCampaignSettingsAsPerson(
           input.description !== undefined
             ? input.description?.trim() || null
             : access.campaign.description,
+        locationName:
+          input.locationName !== undefined
+            ? input.locationName?.trim() || null
+            : access.campaign.locationName,
+        locationUrl:
+          input.locationUrl !== undefined
+            ? input.locationUrl?.trim() || null
+            : access.campaign.locationUrl,
         startsAt:
           input.startsAt !== undefined
             ? parseDateOpt(input.startsAt)
@@ -424,6 +438,7 @@ export async function createCampaignSessionAsPerson(
     date: string;
     durationMinutes: number;
     description?: string | null;
+    location?: string | null;
     bookingLimit: number;
     slotDurationMinutes?: number;
     parallelCapacity?: number;
@@ -470,6 +485,7 @@ export async function createCampaignSessionAsPerson(
         date,
         durationMinutes,
         description: input.description?.trim() || null,
+        location: input.location?.trim() || null,
         bookingLimit: effectiveLimit,
         slotDurationMinutes,
         parallelCapacity,
@@ -512,6 +528,7 @@ export async function updateCampaignSessionAsPerson(
     date?: string;
     durationMinutes?: number;
     description?: string | null;
+    location?: string | null;
     bookingLimit?: number;
     slotDurationMinutes?: number;
     parallelCapacity?: number;
@@ -585,6 +602,10 @@ export async function updateCampaignSessionAsPerson(
           input.description !== undefined
             ? input.description?.trim() || null
             : existing.description,
+        location:
+          input.location !== undefined
+            ? input.location?.trim() || null
+            : existing.location,
         bookingLimit: effectiveLimit,
         slotDurationMinutes,
         parallelCapacity,
@@ -707,6 +728,13 @@ export async function getAdminCampaignAttendees(personId: string, slug: string) 
     confirmedAt: reg.confirmedAt?.toISOString() ?? null,
     isCateringReceived: reg.cateringReceivedAt !== null,
     cateringReceivedAt: reg.cateringReceivedAt?.toISOString() ?? null,
+    lastEmailStatus: reg.lastEmailStatus as
+      | "sent"
+      | "skipped_testing"
+      | "failed"
+      | null,
+    lastEmailAt: reg.lastEmailAt?.toISOString() ?? null,
+    lastEmailError: reg.lastEmailError,
     createdAt: reg.createdAt.toISOString(),
   }));
 }
@@ -751,6 +779,7 @@ export async function getAdminAttendeeDetail(
       sessionName: schema.campaignSessions.name,
       category: schema.campaignSessions.category,
       date: schema.campaignSessions.date,
+      location: schema.campaignSessions.location,
       durationMinutes: schema.campaignSessions.durationMinutes,
       slotDurationMinutes: schema.campaignSessions.slotDurationMinutes,
       slotStart: schema.eventBookings.slotStart,
@@ -792,6 +821,13 @@ export async function getAdminAttendeeDetail(
       confirmedAt: reg.confirmedAt?.toISOString() ?? null,
       isCateringReceived: reg.cateringReceivedAt !== null,
       cateringReceivedAt: reg.cateringReceivedAt?.toISOString() ?? null,
+      lastEmailStatus: reg.lastEmailStatus as
+        | "sent"
+        | "skipped_testing"
+        | "failed"
+        | null,
+      lastEmailAt: reg.lastEmailAt?.toISOString() ?? null,
+      lastEmailError: reg.lastEmailError,
       createdAt: reg.createdAt.toISOString(),
       bookings: bookings.map((b) => ({
         bookingId: b.bookingId,
@@ -799,6 +835,7 @@ export async function getAdminAttendeeDetail(
         sessionName: b.sessionName,
         category: b.category,
         date: b.date.toISOString(),
+        location: b.location,
         durationMinutes: b.durationMinutes,
         slotDurationMinutes: b.slotDurationMinutes,
         slotStart: b.slotStart?.toISOString() ?? null,
@@ -923,7 +960,7 @@ export async function approveRegistrationAsPerson(
     );
   });
 
-  // Send confirmation email with inline CID QR attachment
+  // Send confirmation email with inline CID QR attachment & record delivery status
   try {
     const checkInUrl = buildAttendeeCheckInUrl(access.campaign.slug, reg.id);
     const emailPayload = await buildRegistrationConfirmationEmail({
@@ -932,18 +969,36 @@ export async function approveRegistrationAsPerson(
       campaignDateLabel: access.campaign.startsAt
         ? formatCairoEventDateTime(access.campaign.startsAt)
         : null,
+      locationName: access.campaign.locationName,
       checkInUrl,
       branding: (access.campaign.brandingJson ?? {}) as CampaignBrandingConfig,
     });
-    await (deps.sendEmail ?? sendEventEmail)({
+    const sendRes = await (deps.sendEmail ?? sendEventEmail)({
       to: reg.email,
       subject: emailPayload.subject,
       html: emailPayload.html,
       text: emailPayload.text,
       attachments: emailPayload.attachments,
     });
+    await db
+      .update(schema.eventRegistrations)
+      .set({
+        lastEmailStatus: sendRes.skipped ? "skipped_testing" : "sent",
+        lastEmailAt: new Date(),
+        lastEmailError: null,
+      })
+      .where(eq(schema.eventRegistrations.id, reg.id));
   } catch (err) {
     console.error("Failed to send approval confirmation email:", err);
+    await db
+      .update(schema.eventRegistrations)
+      .set({
+        lastEmailStatus: "failed",
+        lastEmailAt: new Date(),
+        lastEmailError:
+          err instanceof Error ? err.message : "Failed to send email.",
+      })
+      .where(eq(schema.eventRegistrations.id, reg.id));
   }
 
   return { ok: true, alreadyApproved: false, approvedAt: now.toISOString() };
@@ -987,17 +1042,40 @@ export async function resendRegistrationQrAsPerson(
     campaignDateLabel: access.campaign.startsAt
       ? formatCairoEventDateTime(access.campaign.startsAt)
       : null,
+    locationName: access.campaign.locationName,
     checkInUrl,
     branding: (access.campaign.brandingJson ?? {}) as CampaignBrandingConfig,
   });
 
-  await (deps.sendEmail ?? sendEventEmail)({
-    to: reg.email,
-    subject: emailPayload.subject,
-    html: emailPayload.html,
-    text: emailPayload.text,
-    attachments: emailPayload.attachments,
-  });
+  try {
+    const sendRes = await (deps.sendEmail ?? sendEventEmail)({
+      to: reg.email,
+      subject: emailPayload.subject,
+      html: emailPayload.html,
+      text: emailPayload.text,
+      attachments: emailPayload.attachments,
+    });
+
+    await db
+      .update(schema.eventRegistrations)
+      .set({
+        lastEmailStatus: sendRes.skipped ? "skipped_testing" : "sent",
+        lastEmailAt: new Date(),
+        lastEmailError: null,
+      })
+      .where(eq(schema.eventRegistrations.id, reg.id));
+  } catch (err) {
+    const errMsg = err instanceof Error ? err.message : "Failed to send email.";
+    await db
+      .update(schema.eventRegistrations)
+      .set({
+        lastEmailStatus: "failed",
+        lastEmailAt: new Date(),
+        lastEmailError: errMsg,
+      })
+      .where(eq(schema.eventRegistrations.id, reg.id));
+    return { ok: false, status: 500, error: `Email failed: ${errMsg}` };
+  }
 
   await recordEventAudit({
     campaignId: access.campaign.id,
@@ -1116,7 +1194,8 @@ export async function rejectAndDeleteRegistrationAsPerson(
 export async function confirmRegistrationArrivalAsPerson(
   personId: string,
   slug: string,
-  registrationId: string
+  registrationId: string,
+  options: { via?: "manual" | "qr_auto_scan" } = {}
 ): Promise<ServiceResult<{ alreadyConfirmed: boolean; confirmedAt: string }>> {
   const access = await resolveCampaignAccess(personId, { slug });
   if (!access || !canCheckInAttendees(access.permissions)) {
@@ -1161,12 +1240,62 @@ export async function confirmRegistrationArrivalAsPerson(
         targetType: "registration",
         targetId: reg.id,
         targetLabel: `${reg.name} (${reg.email})`,
+        metadataJson: { via: options.via ?? "manual" },
       },
       tx
     );
   });
 
   return { ok: true, alreadyConfirmed: false, confirmedAt: now.toISOString() };
+}
+
+export async function resetRegistrationArrivalAsPerson(
+  personId: string,
+  slug: string,
+  registrationId: string
+): Promise<ServiceResult> {
+  const access = await resolveCampaignAccess(personId, { slug });
+  if (!access || !canCheckInAttendees(access.permissions)) {
+    return { ok: false, status: 403, error: "Unauthorized or campaign archived." };
+  }
+
+  const [reg] = await db
+    .select()
+    .from(schema.eventRegistrations)
+    .where(
+      and(
+        eq(schema.eventRegistrations.id, registrationId),
+        eq(schema.eventRegistrations.campaignId, access.campaign.id)
+      )
+    )
+    .limit(1);
+
+  if (!reg) return { ok: false, status: 404, error: "Registration not found." };
+  if (!reg.confirmedAt) return { ok: true };
+
+  await withTransaction(async (tx) => {
+    await tx
+      .update(schema.eventRegistrations)
+      .set({
+        confirmedAt: null,
+        confirmedBy: null,
+      })
+      .where(eq(schema.eventRegistrations.id, reg.id));
+
+    await recordEventAudit(
+      {
+        campaignId: access.campaign.id,
+        actorPersonId: access.actor.personId,
+        action: "registration.checkin_reset",
+        targetType: "registration",
+        targetId: reg.id,
+        targetLabel: `${reg.name} (${reg.email})`,
+      },
+      tx
+    );
+  });
+
+  return { ok: true };
 }
 
 export async function setRegistrationCateringAsPerson(
@@ -1283,6 +1412,7 @@ export async function getAdminCampaignSessions(personId: string, slug: string) {
       date: s.date.toISOString(),
       durationMinutes: s.durationMinutes,
       description: s.description,
+      location: s.location,
       bookingLimit: capacity,
       slotDurationMinutes: s.slotDurationMinutes,
       parallelCapacity: s.parallelCapacity,
@@ -1384,6 +1514,67 @@ export async function confirmBookingAttendanceAsPerson(
   });
 
   return { ok: true, alreadyConfirmed: false, confirmedAt: now.toISOString() };
+}
+
+export async function resetBookingAttendanceAsPerson(
+  personId: string,
+  slug: string,
+  bookingId: string
+): Promise<ServiceResult> {
+  const access = await resolveCampaignAccess(personId, { slug });
+  if (!access || !canCheckInAttendees(access.permissions)) {
+    return { ok: false, status: 403, error: "Unauthorized or campaign archived." };
+  }
+
+  const [row] = await db
+    .select({
+      booking: schema.eventBookings,
+      sessionName: schema.campaignSessions.name,
+      attendeeName: schema.eventRegistrations.name,
+    })
+    .from(schema.eventBookings)
+    .innerJoin(
+      schema.campaignSessions,
+      eq(schema.eventBookings.sessionId, schema.campaignSessions.id)
+    )
+    .innerJoin(
+      schema.eventRegistrations,
+      eq(schema.eventBookings.registrationId, schema.eventRegistrations.id)
+    )
+    .where(
+      and(
+        eq(schema.eventBookings.id, bookingId),
+        eq(schema.campaignSessions.campaignId, access.campaign.id)
+      )
+    )
+    .limit(1);
+
+  if (!row) return { ok: false, status: 404, error: "Booking not found." };
+  if (!row.booking.confirmedAt) return { ok: true };
+
+  await withTransaction(async (tx) => {
+    await tx
+      .update(schema.eventBookings)
+      .set({
+        confirmedAt: null,
+        confirmedBy: null,
+      })
+      .where(eq(schema.eventBookings.id, row.booking.id));
+
+    await recordEventAudit(
+      {
+        campaignId: access.campaign.id,
+        actorPersonId: access.actor.personId,
+        action: "booking.checkin_reset",
+        targetType: "booking",
+        targetId: row.booking.id,
+        targetLabel: `${row.attendeeName} — ${row.sessionName}`,
+      },
+      tx
+    );
+  });
+
+  return { ok: true };
 }
 
 export async function cancelBookingAsPerson(

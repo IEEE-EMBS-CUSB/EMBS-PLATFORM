@@ -4,17 +4,23 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  AlertTriangle,
   ArrowLeft,
   Calendar,
   CheckCircle2,
   Clock,
   ExternalLink,
   Loader2,
+  MapPin,
+  QrCode,
+  RotateCcw,
   Utensils,
 } from "lucide-react";
 import {
   confirmBookingAttendanceAction,
   confirmRegistrationArrivalAction,
+  resetBookingAttendanceAction,
+  resetRegistrationArrivalAction,
   setRegistrationCateringAction,
 } from "@/app/events-admin/actions";
 import { Button } from "@/components/ui/button";
@@ -22,6 +28,7 @@ import {
   formatCairoEventDateTime,
   formatCairoSlotTime,
 } from "@/lib/events-slots";
+import { formatDisplayDateTime } from "@/lib/format";
 import { formatPhoneDisplay } from "@/lib/phone";
 import { cn } from "@/lib/utils";
 
@@ -31,6 +38,7 @@ interface AttendeeQrBooking {
   sessionName: string;
   category: string;
   date: string;
+  location?: string | null;
   durationMinutes: number;
   slotDurationMinutes: number;
   slotStart: string | null;
@@ -40,9 +48,11 @@ interface AttendeeQrBooking {
 interface AttendeeQrCheckInViewProps {
   campaignSlug: string;
   campaignTitle: string;
+  campaignLocationName?: string | null;
   hasCatering: boolean;
   canCheckIn: boolean;
   canManageCatering: boolean;
+  autoScanBanner?: "checked_in_now" | "already_checked_in" | "not_approved" | null;
   attendee: {
     id: string;
     name: string;
@@ -68,9 +78,11 @@ interface AttendeeQrCheckInViewProps {
 export function AttendeeQrCheckInView({
   campaignSlug,
   campaignTitle,
+  campaignLocationName,
   hasCatering,
   canCheckIn,
   canManageCatering,
+  autoScanBanner = null,
   attendee,
 }: AttendeeQrCheckInViewProps) {
   const router = useRouter();
@@ -110,10 +122,48 @@ export function AttendeeQrCheckInView({
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
           Back to {campaignTitle}
         </Link>
-        <span className="rounded-full bg-[#f5edf7] px-2.5 py-0.5 text-[11px] font-bold text-[#5a1b63]">
-          QR Check-In Card
+        <span className="inline-flex items-center gap-1 rounded-full bg-[#f5edf7] px-2.5 py-0.5 text-[11px] font-bold text-[#5a1b63]">
+          <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
+          QR Check-In Page
         </span>
       </div>
+
+      {/* Auto Check-In Status Banner (triggered when opening via ?scan=1 QR code) */}
+      {autoScanBanner === "checked_in_now" && (
+        <div
+          role="status"
+          className="flex items-center gap-2.5 rounded-xl border border-[#78be20]/50 bg-[#78be20]/15 px-4 py-3 text-sm font-bold text-[#1e6b0a]"
+        >
+          <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden="true" />
+          <span>Auto Checked In via QR Scan! Welcome {attendee.name}.</span>
+        </div>
+      )}
+      {autoScanBanner === "already_checked_in" && (
+        <div
+          role="status"
+          className="flex items-center gap-2.5 rounded-xl border border-[#00629b]/35 bg-[#ebf3f8] px-4 py-3 text-sm font-semibold text-[#00629b]"
+        >
+          <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden="true" />
+          <span>
+            Already checked in
+            {attendee.confirmedAt
+              ? ` at ${formatDisplayDateTime(attendee.confirmedAt)}`
+              : ""}
+            .
+          </span>
+        </div>
+      )}
+      {autoScanBanner === "not_approved" && (
+        <div
+          role="alert"
+          className="flex items-center gap-2.5 rounded-xl border border-[#ba0c2f]/35 bg-[#ba0c2f]/10 px-4 py-3 text-sm font-bold text-[#ba0c2f]"
+        >
+          <AlertTriangle className="h-5 w-5 shrink-0" aria-hidden="true" />
+          <span>
+            Registration is still Pending Approval — arrival was NOT auto-checked in.
+          </span>
+        </div>
+      )}
 
       {feedback && (
         <div
@@ -173,37 +223,64 @@ export function AttendeeQrCheckInView({
           <p className="text-sm text-muted-foreground">
             {attendee.email} · {formatPhoneDisplay(attendee.phone)}
           </p>
+          {campaignLocationName && (
+            <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <MapPin className="h-3.5 w-3.5 text-[#772583]" aria-hidden="true" />
+              <span>{campaignLocationName}</span>
+            </p>
+          )}
         </div>
 
-        {/* One-Tap Mobile Action Buttons */}
+        {/* One-Tap Mobile Action Buttons (with Reset / Undo) */}
         <div className="grid gap-2.5 sm:grid-cols-2">
-          {canCheckIn && (
-            <Button
-              type="button"
-              disabled={attendee.isConfirmed || busyKey === "arrival"}
-              onClick={() =>
-                run(
-                  "arrival",
-                  () =>
-                    confirmRegistrationArrivalAction(campaignSlug, attendee.id),
-                  "Arrival confirmed!"
-                )
-              }
-              className={cn(
-                "h-12 w-full gap-2 text-sm font-bold",
-                attendee.isConfirmed
-                  ? "bg-[#78be20]/20 text-[#1e6b0a] hover:bg-[#78be20]/20"
-                  : "bg-[#772583] text-white hover:bg-[#5a1b63]"
-              )}
-            >
-              {busyKey === "arrival" ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <CheckCircle2 className="h-5 w-5" />
-              )}
-              {attendee.isConfirmed ? "Arrival Confirmed ✓" : "Confirm Arrival"}
-            </Button>
-          )}
+          {canCheckIn &&
+            (attendee.isConfirmed ? (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busyKey === "arrival"}
+                onClick={() =>
+                  run(
+                    "arrival",
+                    () =>
+                      resetRegistrationArrivalAction(campaignSlug, attendee.id),
+                    "Arrival check-in reset."
+                  )
+                }
+                className="h-12 w-full gap-2 border-border text-sm font-bold text-[#002855]"
+              >
+                {busyKey === "arrival" ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <RotateCcw className="h-4 w-4" />
+                )}
+                Reset Check-In
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                disabled={busyKey === "arrival"}
+                onClick={() =>
+                  run(
+                    "arrival",
+                    () =>
+                      confirmRegistrationArrivalAction(
+                        campaignSlug,
+                        attendee.id
+                      ),
+                    "Arrival confirmed!"
+                  )
+                }
+                className="h-12 w-full gap-2 bg-[#772583] text-sm font-bold text-white hover:bg-[#5a1b63]"
+              >
+                {busyKey === "arrival" ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <CheckCircle2 className="h-5 w-5" />
+                )}
+                Confirm Arrival
+              </Button>
+            ))}
 
           {hasCatering && canManageCatering && (
             <Button
@@ -315,6 +392,12 @@ export function AttendeeQrCheckInView({
                         <Calendar className="h-3.5 w-3.5 text-[#772583]" />
                         {formatCairoEventDateTime(new Date(b.date))}
                       </span>
+                      {b.location && (
+                        <span className="inline-flex items-center gap-1">
+                          <MapPin className="h-3.5 w-3.5 text-[#772583]" />
+                          {b.location}
+                        </span>
+                      )}
                       {b.slotStart && (
                         <span className="inline-flex items-center gap-1 font-bold text-[#5a1b63]">
                           <Clock className="h-3.5 w-3.5" />
@@ -324,39 +407,62 @@ export function AttendeeQrCheckInView({
                     </div>
                   </div>
 
-                  {canCheckIn && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      disabled={attended || isBusy}
-                      onClick={() =>
-                        run(
-                          b.bookingId,
-                          () =>
-                            confirmBookingAttendanceAction(
-                              campaignSlug,
-                              b.bookingId,
-                              attendee.id
-                            ),
-                          `Confirmed attendance for ${b.sessionName}.`
-                        )
-                      }
-                      className={cn(
-                        "h-10 shrink-0 px-4 text-xs font-bold",
-                        attended
-                          ? "bg-[#78be20]/20 text-[#1e6b0a] hover:bg-[#78be20]/20"
-                          : "bg-[#772583] text-white hover:bg-[#5a1b63]"
-                      )}
-                    >
-                      {isBusy ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : attended ? (
-                        "Attended ✓"
-                      ) : (
-                        "Confirm Attendance"
-                      )}
-                    </Button>
-                  )}
+                  {canCheckIn &&
+                    (attended ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={isBusy}
+                        onClick={() =>
+                          run(
+                            b.bookingId,
+                            () =>
+                              resetBookingAttendanceAction(
+                                campaignSlug,
+                                b.bookingId,
+                                attendee.id
+                              ),
+                            `Reset attendance for ${b.sessionName}.`
+                          )
+                        }
+                        className="h-10 shrink-0 gap-1.5 px-3 text-xs font-semibold text-muted-foreground"
+                      >
+                        {isBusy ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <>
+                            <RotateCcw className="h-3.5 w-3.5" />
+                            Reset
+                          </>
+                        )}
+                      </Button>
+                    ) : (
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={isBusy}
+                        onClick={() =>
+                          run(
+                            b.bookingId,
+                            () =>
+                              confirmBookingAttendanceAction(
+                                campaignSlug,
+                                b.bookingId,
+                                attendee.id
+                              ),
+                            `Confirmed attendance for ${b.sessionName}.`
+                          )
+                        }
+                        className="h-10 shrink-0 bg-[#772583] px-4 text-xs font-bold text-white hover:bg-[#5a1b63]"
+                      >
+                        {isBusy ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          "Confirm Attendance"
+                        )}
+                      </Button>
+                    ))}
                 </div>
               );
             })}

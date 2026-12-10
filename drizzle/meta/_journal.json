@@ -155,6 +155,13 @@
       "when": 1796073600000,
       "tag": "0021_event_management",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796160000000,
+      "tag": "0022_event_location_and_email_status",
+      "breakpoints": true
     }
   ]
 }

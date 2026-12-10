@@ -88,9 +88,11 @@ export type EventAuditAction =
   | "registration.qr_resent"
   | "registration.field_verified"
   | "registration.checked_in"
+  | "registration.checkin_reset"
   | "registration.catering_marked"
   | "registration.catering_reset"
   | "booking.confirmed"
+  | "booking.checkin_reset"
   | "booking.cancelled"
   | "session.created"
   | "session.updated"
@@ -143,6 +145,8 @@ export const campaigns = pgTable(
     slug: text("slug").notNull(),
     title: text("title").notNull(),
     description: text("description"),
+    locationName: text("location_name"),
+    locationUrl: text("location_url"),
     status: campaignStatusEnum("status").notNull().default("draft"),
     startsAt: timestamp("starts_at", { withTimezone: true, mode: "date" }),
     endsAt: timestamp("ends_at", { withTimezone: true, mode: "date" }),
@@ -210,6 +214,7 @@ export const campaignSessions = pgTable(
     date: timestamp("date", { withTimezone: true, mode: "date" }).notNull(),
     durationMinutes: integer("duration_minutes").notNull().default(0),
     description: text("description"),
+    location: text("location"),
     bookingLimit: integer("booking_limit").notNull().default(0),
     // 0 = plain capacity session; > 0 (e.g., 15) = time-slot grid session
     slotDurationMinutes: integer("slot_duration_minutes").notNull().default(0),
@@ -308,6 +313,10 @@ export const eventRegistrations = pgTable(
       () => persons.id,
       { onDelete: "set null" }
     ),
+    // Email delivery tracking (replaces blind resend button)
+    lastEmailStatus: text("last_email_status"), // "sent" | "skipped_testing" | "failed"
+    lastEmailAt: timestamp("last_email_at", { withTimezone: true, mode: "date" }),
+    lastEmailError: text("last_email_error"),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
       .defaultNow()
       .notNull(),
