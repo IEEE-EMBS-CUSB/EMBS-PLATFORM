@@ -7,6 +7,7 @@ import {
   BarChart3,
   CalendarClock,
   ExternalLink,
+  QrCode,
   Settings,
   Shield,
   Users,
@@ -133,34 +134,48 @@ export function CampaignAdminWorkspace({
           )}
         </div>
 
-        {campaign.status === "published" && (
-          <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2">
+          {permissions.canCheckIn && (
             <Link
-              href={`/e/${encodeURIComponent(campaign.slug)}/register`}
-              target="_blank"
+              href={`/events-admin/${encodeURIComponent(campaign.slug)}/checkin`}
               className={cn(
-                buttonVariants({ variant: "outline", size: "sm" }),
-                "gap-1.5 text-xs"
+                buttonVariants({ size: "sm" }),
+                "gap-1.5 bg-[#772583] text-xs font-semibold text-white hover:bg-[#5a1b63]"
               )}
             >
-              <span>Public Register</span>
-              <ExternalLink className="h-3.5 w-3.5" />
+              <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Quick QR Check-In</span>
             </Link>
-            {campaign.hasSessions && (
+          )}
+          {campaign.status === "published" && (
+            <>
               <Link
-                href={`/e/${encodeURIComponent(campaign.slug)}/sessions`}
+                href={`/e/${encodeURIComponent(campaign.slug)}/register`}
                 target="_blank"
                 className={cn(
                   buttonVariants({ variant: "outline", size: "sm" }),
                   "gap-1.5 text-xs"
                 )}
               >
-                <span>Public Sessions</span>
+                <span>Public Register</span>
                 <ExternalLink className="h-3.5 w-3.5" />
               </Link>
-            )}
-          </div>
-        )}
+              {campaign.hasSessions && (
+                <Link
+                  href={`/e/${encodeURIComponent(campaign.slug)}/sessions`}
+                  target="_blank"
+                  className={cn(
+                    buttonVariants({ variant: "outline", size: "sm" }),
+                    "gap-1.5 text-xs"
+                  )}
+                >
+                  <span>Public Sessions</span>
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </Link>
+              )}
+            </>
+          )}
+        </div>
       </div>
 
       {/* Horizontal Scrollable Tab Bar (mobile-first down to 360px) */}

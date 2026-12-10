@@ -8,6 +8,7 @@ import {
   ExternalLink,
   Loader2,
   Plus,
+  QrCode,
   Settings2,
   Users,
   X,
@@ -294,6 +295,18 @@ export function CampaignsDirectoryView({
                 </span>
 
                 <div className="flex items-center gap-2">
+                  {camp.status !== "archived" && (
+                    <Link
+                      href={`/events-admin/${encodeURIComponent(camp.slug)}/checkin`}
+                      className={cn(
+                        buttonVariants({ variant: "outline", size: "sm" }),
+                        "gap-1 border-[#772583]/40 text-xs font-semibold text-[#772583] hover:bg-[#f5edf7]"
+                      )}
+                    >
+                      <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>QR Scan</span>
+                    </Link>
+                  )}
                   {camp.status === "published" && (
                     <Link
                       href={`/e/${encodeURIComponent(camp.slug)}/register`}

@@ -20,6 +20,7 @@ import {
   createCampaignSessionAsPerson,
   deleteCampaignOrganizerAsPerson,
   deleteCampaignSessionAsPerson,
+  quickScanCheckInAsPerson,
   rejectAndDeleteRegistrationAsPerson,
   removeCampaignStaffAsPerson,
   resendRegistrationQrAsPerson,
@@ -346,6 +347,21 @@ export async function resetBookingAttendanceAction(
       }
     }
   }
+  return res;
+}
+
+export async function quickScanCheckInAction(
+  slug: string,
+  input: {
+    scannedValue: string;
+    mode: "arrival" | "session";
+    sessionId?: string | null;
+  }
+) {
+  const personId = await requirePersonId();
+  if (!personId) return { ok: false as const, error: "Sign in required." };
+  const res = await quickScanCheckInAsPerson(personId, slug, input);
+  if (res.ok) safeRevalidate(slug);
   return res;
 }
 
