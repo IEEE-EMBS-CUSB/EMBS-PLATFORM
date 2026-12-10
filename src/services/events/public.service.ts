@@ -16,6 +16,10 @@ import {
   buildRegistrationConfirmationEmail,
 } from "@/lib/event-email-templates";
 import {
+  buildAttendeeTicketUrl,
+  verifyAttendeeTicketToken,
+} from "@/lib/event-ticket-token";
+import {
   buildSessionSlots,
   computeSessionCapacity,
   formatCairoEventDateTime,
@@ -346,6 +350,7 @@ export async function registerForCampaign(
       ok: true;
       registrationId: string;
       autoApproved: boolean;
+      ticketUrl?: string;
       message: string;
     }
   | { ok: false; status: number; error: string }
@@ -767,6 +772,12 @@ export async function registerForCampaign(
         campaign.slug,
         createdRegistration.id
       );
+      const manageTicketUrl = buildAttendeeTicketUrl(
+        resolvePortalOrigin(),
+        campaign.slug,
+        campaign.id,
+        createdRegistration.id
+      );
       const emailPayload = await buildRegistrationConfirmationEmail({
         attendeeName: createdRegistration.name,
         campaignTitle: campaign.title,
@@ -774,6 +785,7 @@ export async function registerForCampaign(
           ? formatCairoEventDateTime(campaign.startsAt)
           : null,
         locationName: campaign.locationName,
+        manageTicketUrl,
         checkInUrl,
         branding: (campaign.brandingJson ?? {}) as CampaignBrandingConfig,
       });
@@ -806,10 +818,20 @@ export async function registerForCampaign(
     }
   }
 
+  const ticketUrl = autoApproved
+    ? buildAttendeeTicketUrl(
+        resolvePortalOrigin(),
+        campaign.slug,
+        campaign.id,
+        createdRegistration.id
+      )
+    : undefined;
+
   return {
     ok: true,
     registrationId: createdRegistration.id,
     autoApproved,
+    ...(ticketUrl ? { ticketUrl } : {}),
     message: autoApproved
       ? "Registration confirmed! Check your email for your attendance QR code."
       : "Registration submitted! You will receive your confirmation email with QR code once an organizer reviews and approves your application.",
@@ -822,6 +844,8 @@ export async function bookCampaignSession(
     sessionId: string;
     identifier: string; // National ID when campaign.requiresNationalId, otherwise email
     slotStart?: string | null;
+    /** Internal-only: verified via HMAC ticket token by bookSessionWithTicketToken */
+    verifiedRegistrationId?: string;
   },
   deps: { sendEmail?: typeof sendEventEmail } = {}
 ): Promise<
@@ -840,32 +864,49 @@ export async function bookCampaignSession(
     };
   }
 
-  const rawId = (input.identifier ?? "").trim();
-  if (!rawId) {
-    return {
-      ok: false,
-      status: 400,
-      error: campaign.requiresNationalId
-        ? "Please enter your 14-digit National ID."
-        : "Please enter the email address you registered with.",
-    };
-  }
+  let registration: typeof schema.eventRegistrations.$inferSelect | undefined;
 
-  const [registration] = await db
-    .select()
-    .from(schema.eventRegistrations)
-    .where(
-      campaign.requiresNationalId
-        ? and(
-            eq(schema.eventRegistrations.campaignId, campaign.id),
-            eq(schema.eventRegistrations.nationalId, rawId)
-          )
-        : and(
-            eq(schema.eventRegistrations.campaignId, campaign.id),
-            sql`lower(${schema.eventRegistrations.email}) = ${rawId.toLowerCase()}`
-          )
-    )
-    .limit(1);
+  if (input.verifiedRegistrationId) {
+    const [found] = await db
+      .select()
+      .from(schema.eventRegistrations)
+      .where(
+        and(
+          eq(schema.eventRegistrations.campaignId, campaign.id),
+          eq(schema.eventRegistrations.id, input.verifiedRegistrationId)
+        )
+      )
+      .limit(1);
+    registration = found;
+  } else {
+    const rawId = (input.identifier ?? "").trim();
+    if (!rawId) {
+      return {
+        ok: false,
+        status: 400,
+        error: campaign.requiresNationalId
+          ? "Please enter your 14-digit National ID."
+          : "Please enter the email address you registered with.",
+      };
+    }
+
+    const [found] = await db
+      .select()
+      .from(schema.eventRegistrations)
+      .where(
+        campaign.requiresNationalId
+          ? and(
+              eq(schema.eventRegistrations.campaignId, campaign.id),
+              eq(schema.eventRegistrations.nationalId, rawId)
+            )
+          : and(
+              eq(schema.eventRegistrations.campaignId, campaign.id),
+              sql`lower(${schema.eventRegistrations.email}) = ${rawId.toLowerCase()}`
+            )
+      )
+      .limit(1);
+    registration = found;
+  }
 
   if (!registration) {
     return {
@@ -1074,6 +1115,12 @@ export async function bookCampaignSession(
   // Send booking confirmation email with inline CID QR
   try {
     const checkInUrl = buildAttendeeCheckInUrl(campaign.slug, registration.id);
+    const manageTicketUrl = buildAttendeeTicketUrl(
+      resolvePortalOrigin(),
+      campaign.slug,
+      campaign.id,
+      registration.id
+    );
     const emailPayload = await buildBookingConfirmationEmail({
       attendeeName: registration.name,
       campaignTitle: campaign.title,
@@ -1081,6 +1128,7 @@ export async function bookCampaignSession(
       sessionDateLabel: formatCairoEventDateTime(bookedSession.date),
       sessionLocation: bookedSession.location || campaign.locationName,
       slotTimeLabel: slotDate ? formatCairoSlotTime(slotDate) : null,
+      manageTicketUrl,
       checkInUrl,
       branding: (campaign.brandingJson ?? {}) as CampaignBrandingConfig,
     });
@@ -1099,5 +1147,320 @@ export async function bookCampaignSession(
     ok: true,
     bookingId,
     message: `Booking confirmed for ${bookedSession.name}! Check your email for confirmation.`,
+  };
+}
+
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export interface AttendeeSelfServiceTicketData {
+  campaign: {
+    id: string;
+    slug: string;
+    title: string;
+    description: string | null;
+    locationName: string | null;
+    locationUrl: string | null;
+    startsAt: string | null;
+    endsAt: string | null;
+    isBookingOpen: boolean;
+    hasSessions: boolean;
+    maxSessionsPerAttendee: number | null;
+    brandingJson: CampaignBrandingConfig;
+  };
+  attendee: {
+    id: string;
+    name: string;
+    email: string;
+    isApproved: boolean;
+    isConfirmed: boolean;
+    confirmedAt: string | null;
+  };
+  checkInUrl: string;
+  bookings: Array<{
+    bookingId: string;
+    sessionId: string;
+    sessionName: string;
+    category: string;
+    date: string;
+    durationMinutes: number;
+    location: string | null;
+    slotStart: string | null;
+    confirmedAt: string | null;
+  }>;
+  sessions: PublicCampaignAvailability["sessions"];
+}
+
+export async function getAttendeeSelfServiceTicket(
+  slug: string,
+  registrationId: string,
+  token: string | null | undefined
+): Promise<
+  | { ok: true; data: AttendeeSelfServiceTicketData }
+  | { ok: false; status: number; error: string }
+> {
+  if (!UUID_REGEX.test(registrationId)) {
+    return { ok: false, status: 404, error: "Invalid ticket link." };
+  }
+
+  const [campaign] = await db
+    .select()
+    .from(schema.campaigns)
+    .where(eq(schema.campaigns.slug, slug.trim().toLowerCase()))
+    .limit(1);
+
+  if (!campaign) {
+    return { ok: false, status: 404, error: "Event not found." };
+  }
+
+  if (!verifyAttendeeTicketToken(campaign.id, registrationId, token)) {
+    return {
+      ok: false,
+      status: 403,
+      error: "This ticket link is invalid or has expired.",
+    };
+  }
+
+  const [registration] = await db
+    .select({
+      id: schema.eventRegistrations.id,
+      name: schema.eventRegistrations.name,
+      email: schema.eventRegistrations.email,
+      approvedAt: schema.eventRegistrations.approvedAt,
+      confirmedAt: schema.eventRegistrations.confirmedAt,
+    })
+    .from(schema.eventRegistrations)
+    .where(
+      and(
+        eq(schema.eventRegistrations.id, registrationId),
+        eq(schema.eventRegistrations.campaignId, campaign.id)
+      )
+    )
+    .limit(1);
+
+  if (!registration) {
+    return { ok: false, status: 404, error: "Registration not found." };
+  }
+
+  const [bookingRows, availability] = await Promise.all([
+    db
+      .select({
+        bookingId: schema.eventBookings.id,
+        sessionId: schema.campaignSessions.id,
+        sessionName: schema.campaignSessions.name,
+        category: schema.campaignSessions.category,
+        date: schema.campaignSessions.date,
+        durationMinutes: schema.campaignSessions.durationMinutes,
+        location: schema.campaignSessions.location,
+        slotStart: schema.eventBookings.slotStart,
+        confirmedAt: schema.eventBookings.confirmedAt,
+      })
+      .from(schema.eventBookings)
+      .innerJoin(
+        schema.campaignSessions,
+        eq(schema.eventBookings.sessionId, schema.campaignSessions.id)
+      )
+      .where(eq(schema.eventBookings.registrationId, registration.id))
+      .orderBy(asc(schema.campaignSessions.date), asc(schema.eventBookings.slotStart)),
+    getPublicCampaignAvailability(slug),
+  ]);
+
+  const isApproved = Boolean(registration.approvedAt);
+
+  return {
+    ok: true,
+    data: {
+      campaign: {
+        id: campaign.id,
+        slug: campaign.slug,
+        title: campaign.title,
+        description: campaign.description,
+        locationName: campaign.locationName,
+        locationUrl: campaign.locationUrl,
+        startsAt: campaign.startsAt ? campaign.startsAt.toISOString() : null,
+        endsAt: campaign.endsAt ? campaign.endsAt.toISOString() : null,
+        isBookingOpen:
+          campaign.status === "published" && campaign.isBookingOpen,
+        hasSessions: campaign.hasSessions,
+        maxSessionsPerAttendee: campaign.maxSessionsPerAttendee,
+        brandingJson: (campaign.brandingJson ?? {}) as CampaignBrandingConfig,
+      },
+      attendee: {
+        id: registration.id,
+        name: registration.name,
+        email: registration.email,
+        isApproved,
+        isConfirmed: Boolean(registration.confirmedAt),
+        confirmedAt: registration.confirmedAt
+          ? registration.confirmedAt.toISOString()
+          : null,
+      },
+      checkInUrl: buildAttendeeCheckInUrl(campaign.slug, registration.id),
+      bookings: bookingRows.map((b) => ({
+        bookingId: b.bookingId,
+        sessionId: b.sessionId,
+        sessionName: b.sessionName,
+        category: b.category,
+        date: b.date.toISOString(),
+        durationMinutes: b.durationMinutes,
+        location: b.location,
+        slotStart: b.slotStart ? b.slotStart.toISOString() : null,
+        confirmedAt: b.confirmedAt ? b.confirmedAt.toISOString() : null,
+      })),
+      sessions: availability?.sessions ?? [],
+    },
+  };
+}
+
+export async function bookSessionWithTicketToken(
+  input: {
+    slug: string;
+    registrationId: string;
+    token: string;
+    sessionId: string;
+    slotStart?: string | null;
+  },
+  deps: { sendEmail?: typeof sendEventEmail } = {}
+): Promise<
+  | { ok: true; bookingId: string; message: string }
+  | { ok: false; status: number; error: string }
+> {
+  if (!UUID_REGEX.test(input.registrationId)) {
+    return { ok: false, status: 404, error: "Invalid ticket link." };
+  }
+
+  const campaign = await getPublishedCampaignBySlug(input.slug);
+  if (!campaign) {
+    return { ok: false, status: 404, error: "Event not found." };
+  }
+
+  if (!verifyAttendeeTicketToken(campaign.id, input.registrationId, input.token)) {
+    return {
+      ok: false,
+      status: 403,
+      error: "Invalid ticket link. Please open the link from your confirmation email.",
+    };
+  }
+
+  return bookCampaignSession(
+    {
+      slug: input.slug,
+      sessionId: input.sessionId,
+      identifier: "",
+      slotStart: input.slotStart ?? null,
+      verifiedRegistrationId: input.registrationId,
+    },
+    deps
+  );
+}
+
+export async function revokeAttendeeSelfBooking(input: {
+  slug: string;
+  registrationId: string;
+  token: string;
+  bookingId: string;
+}): Promise<
+  | { ok: true; message: string }
+  | { ok: false; status: number; error: string }
+> {
+  if (
+    !UUID_REGEX.test(input.registrationId) ||
+    !UUID_REGEX.test(input.bookingId)
+  ) {
+    return { ok: false, status: 404, error: "Invalid booking reference." };
+  }
+
+  const campaign = await getPublishedCampaignBySlug(input.slug);
+  if (!campaign) {
+    return { ok: false, status: 404, error: "Event not found." };
+  }
+
+  if (!verifyAttendeeTicketToken(campaign.id, input.registrationId, input.token)) {
+    return {
+      ok: false,
+      status: 403,
+      error: "Invalid ticket link. Please open the link from your confirmation email.",
+    };
+  }
+
+  if (!campaign.hasSessions || !campaign.isBookingOpen) {
+    return {
+      ok: false,
+      status: 400,
+      error: "Session changes are currently closed for this event.",
+    };
+  }
+
+  const [existing] = await db
+    .select({
+      bookingId: schema.eventBookings.id,
+      sessionId: schema.eventBookings.sessionId,
+      sessionName: schema.campaignSessions.name,
+      slotStart: schema.eventBookings.slotStart,
+      confirmedAt: schema.eventBookings.confirmedAt,
+      attendeeEmail: schema.eventRegistrations.email,
+      attendeeName: schema.eventRegistrations.name,
+    })
+    .from(schema.eventBookings)
+    .innerJoin(
+      schema.campaignSessions,
+      eq(schema.eventBookings.sessionId, schema.campaignSessions.id)
+    )
+    .innerJoin(
+      schema.eventRegistrations,
+      eq(schema.eventBookings.registrationId, schema.eventRegistrations.id)
+    )
+    .where(
+      and(
+        eq(schema.eventBookings.id, input.bookingId),
+        eq(schema.eventBookings.registrationId, input.registrationId),
+        eq(schema.campaignSessions.campaignId, campaign.id)
+      )
+    )
+    .limit(1);
+
+  if (!existing) {
+    return { ok: false, status: 404, error: "Booking not found." };
+  }
+
+  if (existing.confirmedAt) {
+    return {
+      ok: false,
+      status: 400,
+      error:
+        "You cannot revoke this session because your attendance has already been confirmed.",
+    };
+  }
+
+  await withTransaction(async (tx) => {
+    await tx
+      .delete(schema.eventBookings)
+      .where(eq(schema.eventBookings.id, existing.bookingId));
+
+    await recordEventAudit(
+      {
+        campaignId: campaign.id,
+        actorPersonId: null,
+        action: "booking.cancelled",
+        targetType: "booking",
+        targetId: existing.bookingId,
+        targetLabel: `${existing.attendeeName} — ${existing.sessionName}`,
+        metadataJson: {
+          via: "attendee_self_revoke",
+          registrationId: input.registrationId,
+          attendeeName: existing.attendeeName,
+          attendeeEmail: existing.attendeeEmail,
+          sessionId: existing.sessionId,
+          sessionName: existing.sessionName,
+          slotStart: existing.slotStart ? existing.slotStart.toISOString() : null,
+        },
+      },
+      tx
+    );
+  });
+
+  return {
+    ok: true,
+    message: `Removed your booking for ${existing.sessionName}.`,
   };
 }

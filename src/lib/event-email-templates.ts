@@ -195,6 +195,7 @@ export async function buildRegistrationConfirmationEmail(input: {
   campaignTitle: string;
   campaignDateLabel?: string | null;
   locationName?: string | null;
+  manageTicketUrl?: string | null;
   checkInUrl: string;
   branding?: CampaignBrandingConfig;
 }): Promise<BuiltEventEmail> {
@@ -206,6 +207,9 @@ export async function buildRegistrationConfirmationEmail(input: {
   const locationLine = input.locationName
     ? `<strong>Location:</strong> ${escapeHtml(input.locationName)}`
     : null;
+  const manageLine = input.manageTicketUrl
+    ? `Manage your session sign-ups or view your ticket anytime: <a href="${escapeHtml(input.manageTicketUrl)}" style="color:#00629b;font-weight:600;">Open My Event Ticket</a>`
+    : null;
 
   const html = renderBaseEmailHtml({
     title: "Registration Confirmed",
@@ -215,12 +219,13 @@ export async function buildRegistrationConfirmationEmail(input: {
     bodyHtmlLines: [
       `Your registration for <strong>${safeCampaign}</strong>${dateClause} has been confirmed.`,
       ...(locationLine ? [locationLine] : []),
+      ...(manageLine ? [manageLine] : []),
       `Keep this email handy — you will need your QR code below for on-site check-in.`,
     ],
     qrHtml,
   });
 
-  const text = `Dear ${input.attendeeName},\n\nYour registration for ${input.campaignTitle}${input.campaignDateLabel ? ` on ${input.campaignDateLabel}` : ""} has been confirmed.${input.locationName ? `\nLocation: ${input.locationName}` : ""}\n\nPlease bring the attached QR code for check-in.\n\nIEEE EMBS CUSB`;
+  const text = `Dear ${input.attendeeName},\n\nYour registration for ${input.campaignTitle}${input.campaignDateLabel ? ` on ${input.campaignDateLabel}` : ""} has been confirmed.${input.locationName ? `\nLocation: ${input.locationName}` : ""}${input.manageTicketUrl ? `\nManage your sessions & ticket: ${input.manageTicketUrl}` : ""}\n\nPlease bring the attached QR code for check-in.\n\nIEEE EMBS CUSB`;
 
   return {
     subject: `Registration Confirmed — ${input.campaignTitle}`,
@@ -237,6 +242,7 @@ export async function buildBookingConfirmationEmail(input: {
   sessionDateLabel: string;
   sessionLocation?: string | null;
   slotTimeLabel?: string | null;
+  manageTicketUrl?: string | null;
   checkInUrl: string;
   branding?: CampaignBrandingConfig;
 }): Promise<BuiltEventEmail> {
@@ -257,6 +263,12 @@ export async function buildBookingConfirmationEmail(input: {
     );
   }
 
+  if (input.manageTicketUrl) {
+    bodyHtmlLines.push(
+      `Need to change or revoke your session sign-up? <a href="${escapeHtml(input.manageTicketUrl)}" style="color:#00629b;font-weight:600;">Manage My Sessions</a>`
+    );
+  }
+
   const html = renderBaseEmailHtml({
     title: "Session Booking Confirmed",
     campaignTitle: input.campaignTitle,
@@ -266,7 +278,7 @@ export async function buildBookingConfirmationEmail(input: {
     qrHtml,
   });
 
-  const text = `Dear ${input.attendeeName},\n\nYour seat for ${input.sessionName} (${input.campaignTitle}) on ${input.sessionDateLabel}${input.slotTimeLabel ? ` at ${input.slotTimeLabel} (Cairo time)` : ""} is confirmed.${input.sessionLocation ? `\nLocation: ${input.sessionLocation}` : ""}\n\nIEEE EMBS CUSB`;
+  const text = `Dear ${input.attendeeName},\n\nYour seat for ${input.sessionName} (${input.campaignTitle}) on ${input.sessionDateLabel}${input.slotTimeLabel ? ` at ${input.slotTimeLabel} (Cairo time)` : ""} is confirmed.${input.sessionLocation ? `\nLocation: ${input.sessionLocation}` : ""}${input.manageTicketUrl ? `\nManage your sessions: ${input.manageTicketUrl}` : ""}\n\nIEEE EMBS CUSB`;
 
   return {
     subject: `Booking Confirmed: ${input.sessionName} — ${input.campaignTitle}`,

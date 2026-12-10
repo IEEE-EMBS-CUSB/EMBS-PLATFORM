@@ -99,6 +99,7 @@ export async function POST(
       ok: true,
       registrationId: result.registrationId,
       autoApproved: result.autoApproved,
+      ...(result.ticketUrl ? { ticketUrl: result.ticketUrl } : {}),
       message: result.message,
     },
     { status: 201 }

@@ -92,6 +92,7 @@ export function EventRegisterForm({
   const [success, setSuccess] = useState<{
     message: string;
     autoApproved: boolean;
+    ticketUrl?: string | null;
   } | null>(null);
 
   useEffect(() => {
@@ -144,17 +145,30 @@ export function EventRegisterForm({
         <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">
           {success.message}
         </p>
-        {hasSessions && success.autoApproved && (
-          <div className="mt-6">
-            <Link
-              href={`/e/${encodeURIComponent(slug)}/sessions`}
-              className={cn(
-                buttonVariants(),
-                "bg-[#772583] text-white hover:bg-[#5a1b63]"
-              )}
-            >
-              Continue to Session Booking
-            </Link>
+        {success.autoApproved && (
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            {success.ticketUrl && (
+              <a
+                href={success.ticketUrl}
+                className={cn(
+                  buttonVariants(),
+                  "bg-[#772583] text-white hover:bg-[#5a1b63]"
+                )}
+              >
+                Open My Event Ticket &amp; Sessions
+              </a>
+            )}
+            {hasSessions && !success.ticketUrl && (
+              <Link
+                href={`/e/${encodeURIComponent(slug)}/sessions`}
+                className={cn(
+                  buttonVariants(),
+                  "bg-[#772583] text-white hover:bg-[#5a1b63]"
+                )}
+              >
+                Continue to Session Booking
+              </Link>
+            )}
           </div>
         )}
       </div>
@@ -236,6 +250,7 @@ export function EventRegisterForm({
         ok?: boolean;
         message?: string;
         autoApproved?: boolean;
+        ticketUrl?: string;
         error?: string;
       };
 
@@ -247,6 +262,7 @@ export function EventRegisterForm({
       setSuccess({
         message: data.message || "Registration submitted successfully.",
         autoApproved: Boolean(data.autoApproved),
+        ticketUrl: data.ticketUrl ?? null,
       });
     } catch {
       setError("Network error while submitting registration. Please try again.");

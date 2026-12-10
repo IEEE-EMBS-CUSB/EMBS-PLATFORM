@@ -15,6 +15,10 @@ import {
   buildRegistrationRejectionEmail,
 } from "@/lib/event-email-templates";
 import {
+  buildAttendeeTicketPath,
+  buildAttendeeTicketUrl,
+} from "@/lib/event-ticket-token";
+import {
   canApproveRegistrations,
   canArchiveCampaign,
   canAssignEventStaffRole,
@@ -705,6 +709,8 @@ export async function getAdminCampaignAttendees(personId: string, slug: string) 
     .where(eq(schema.eventRegistrations.campaignId, access.campaign.id))
     .orderBy(desc(schema.eventRegistrations.createdAt));
 
+  const portalOrigin = resolvePortalOrigin();
+
   return rows.map(({ reg, universityName, facultyName }) => ({
     id: reg.id,
     name: reg.name,
@@ -725,6 +731,17 @@ export async function getAdminCampaignAttendees(personId: string, slug: string) 
     fieldVerifications: (reg.fieldVerificationsJson ?? {}) as FieldVerificationsMap,
     isApproved: reg.approvedAt !== null,
     approvedAt: reg.approvedAt?.toISOString() ?? null,
+    ticketPath: buildAttendeeTicketPath(
+      access.campaign.slug,
+      access.campaign.id,
+      reg.id
+    ),
+    ticketUrl: buildAttendeeTicketUrl(
+      portalOrigin,
+      access.campaign.slug,
+      access.campaign.id,
+      reg.id
+    ),
     isConfirmed: reg.confirmedAt !== null,
     confirmedAt: reg.confirmedAt?.toISOString() ?? null,
     isCateringReceived: reg.cateringReceivedAt !== null,
@@ -818,6 +835,11 @@ export async function getAdminAttendeeDetail(
       fieldVerifications: (reg.fieldVerificationsJson ?? {}) as FieldVerificationsMap,
       isApproved: reg.approvedAt !== null,
       approvedAt: reg.approvedAt?.toISOString() ?? null,
+      ticketPath: buildAttendeeTicketPath(
+        access.campaign.slug,
+        access.campaign.id,
+        reg.id
+      ),
       isConfirmed: reg.confirmedAt !== null,
       confirmedAt: reg.confirmedAt?.toISOString() ?? null,
       isCateringReceived: reg.cateringReceivedAt !== null,
@@ -964,6 +986,12 @@ export async function approveRegistrationAsPerson(
   // Send confirmation email with inline CID QR attachment & record delivery status
   try {
     const checkInUrl = buildAttendeeCheckInUrl(access.campaign.slug, reg.id);
+    const manageTicketUrl = buildAttendeeTicketUrl(
+      resolvePortalOrigin(),
+      access.campaign.slug,
+      access.campaign.id,
+      reg.id
+    );
     const emailPayload = await buildRegistrationConfirmationEmail({
       attendeeName: reg.name,
       campaignTitle: access.campaign.title,
@@ -971,6 +999,7 @@ export async function approveRegistrationAsPerson(
         ? formatCairoEventDateTime(access.campaign.startsAt)
         : null,
       locationName: access.campaign.locationName,
+      manageTicketUrl,
       checkInUrl,
       branding: (access.campaign.brandingJson ?? {}) as CampaignBrandingConfig,
     });
@@ -1037,6 +1066,12 @@ export async function resendRegistrationQrAsPerson(
   }
 
   const checkInUrl = buildAttendeeCheckInUrl(access.campaign.slug, reg.id);
+  const manageTicketUrl = buildAttendeeTicketUrl(
+    resolvePortalOrigin(),
+    access.campaign.slug,
+    access.campaign.id,
+    reg.id
+  );
   const emailPayload = await buildRegistrationConfirmationEmail({
     attendeeName: reg.name,
     campaignTitle: access.campaign.title,
@@ -1044,6 +1079,7 @@ export async function resendRegistrationQrAsPerson(
       ? formatCairoEventDateTime(access.campaign.startsAt)
       : null,
     locationName: access.campaign.locationName,
+    manageTicketUrl,
     checkInUrl,
     branding: (access.campaign.brandingJson ?? {}) as CampaignBrandingConfig,
   });

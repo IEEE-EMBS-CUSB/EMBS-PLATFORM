@@ -15,7 +15,7 @@ interface PublicEventShellProps {
   startsAt?: Date | string | null;
   hasSessions: boolean;
   branding?: CampaignBrandingConfig;
-  activeSection: "register" | "sessions";
+  activeSection: "register" | "sessions" | "ticket";
   children: ReactNode;
 }
 
@@ -146,7 +146,12 @@ export function PublicEventShell({
               </div>
 
               {/* Minimal Portal Task Switcher: Registration vs Sessions */}
-              <nav aria-label="Event portal sections" className="flex items-center gap-1.5">
+              <nav aria-label="Event portal sections" className="flex flex-wrap items-center gap-1.5">
+                {activeSection === "ticket" && (
+                  <span className="rounded-md bg-[#772583] px-3 py-1.5 text-xs font-semibold text-white">
+                    My Ticket
+                  </span>
+                )}
                 <Link
                   href={`/e/${encodeURIComponent(slug)}/register`}
                   className={cn(

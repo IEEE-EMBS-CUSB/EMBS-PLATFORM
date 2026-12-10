@@ -10,21 +10,25 @@ import {
   approveRegistrationAsPerson,
   assignCampaignStaffAsPerson,
   bookCampaignSession,
+  bookSessionWithTicketToken,
   cancelBookingAsPerson,
   changeCampaignStatusAsPerson,
   confirmBookingAttendanceAsPerson,
   confirmRegistrationArrivalAsPerson,
   createCampaignAsPerson,
   createCampaignSessionAsPerson,
+  getAttendeeSelfServiceTicket,
   getCampaignStatisticsAndAudit,
   getPublicCampaignAvailability,
   getRegistrationLookupOptions,
   importCampaignOrganizersAsPerson,
   registerForCampaign,
   rejectAndDeleteRegistrationAsPerson,
+  revokeAttendeeSelfBooking,
   setRegistrationCateringAsPerson,
   updateCampaignSettingsAsPerson,
 } from "@/services/events";
+import { signAttendeeTicketToken } from "@/lib/event-ticket-token";
 import {
   isLocalPortOpen,
   startMigratedPgliteDb,
@@ -624,5 +628,72 @@ describe("Events Module Real PostgreSQL Integration", () => {
     );
     expect(emailBook.ok).toBe(true);
     expect(mockEmail).toHaveBeenCalledTimes(2);
+    if (!emailBook.ok) return;
+
+    // 3. Attendee self-service ticket view: invalid token rejected, valid token loads read-only status + bookings
+    const invalidTicket = await getAttendeeSelfServiceTicket(
+      slug,
+      okReg.registrationId,
+      "forged-token"
+    );
+    expect(invalidTicket.ok).toBe(false);
+    if (!invalidTicket.ok) expect(invalidTicket.status).toBe(403);
+
+    const token = signAttendeeTicketToken(created.campaignId, okReg.registrationId);
+    const validTicket = await getAttendeeSelfServiceTicket(
+      slug,
+      okReg.registrationId,
+      token
+    );
+    expect(validTicket.ok).toBe(true);
+    if (!validTicket.ok) return;
+    expect(validTicket.data.attendee.isApproved).toBe(true);
+    expect(validTicket.data.bookings).toHaveLength(1);
+
+    // 4. Attendee revokes their own unconfirmed session sign-up & logs audit trail
+    const revokeRes = await revokeAttendeeSelfBooking({
+      slug,
+      registrationId: okReg.registrationId,
+      token,
+      bookingId: emailBook.bookingId,
+    });
+    expect(revokeRes.ok).toBe(true);
+
+    const afterRevoke = await getAttendeeSelfServiceTicket(
+      slug,
+      okReg.registrationId,
+      token
+    );
+    expect(afterRevoke.ok).toBe(true);
+    if (afterRevoke.ok) expect(afterRevoke.data.bookings).toHaveLength(0);
+
+    // 5. Attendee re-signs up using signed ticket token, then once staff confirms attendance, self-revoke is blocked
+    const rebookRes = await bookSessionWithTicketToken(
+      {
+        slug,
+        registrationId: okReg.registrationId,
+        token,
+        sessionId: sess.sessionId,
+      },
+      { sendEmail: mockEmail }
+    );
+    expect(rebookRes.ok).toBe(true);
+    if (!rebookRes.ok) return;
+
+    const confirmSess = await confirmBookingAttendanceAsPerson(
+      masterPersonId,
+      slug,
+      rebookRes.bookingId
+    );
+    expect(confirmSess.ok).toBe(true);
+
+    const blockedRevoke = await revokeAttendeeSelfBooking({
+      slug,
+      registrationId: okReg.registrationId,
+      token,
+      bookingId: rebookRes.bookingId,
+    });
+    expect(blockedRevoke.ok).toBe(false);
+    if (!blockedRevoke.ok) expect(blockedRevoke.status).toBe(400);
   }, 30_000);
 });

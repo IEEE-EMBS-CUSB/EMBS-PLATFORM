@@ -48,6 +48,8 @@ export interface AdminAttendeeRow {
   fieldVerifications: FieldVerificationsMap;
   isApproved: boolean;
   approvedAt: string | null;
+  ticketPath?: string | null;
+  ticketUrl?: string | null;
   isConfirmed: boolean;
   confirmedAt: string | null;
   isCateringReceived: boolean;

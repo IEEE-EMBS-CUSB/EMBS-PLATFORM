@@ -5,7 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
+  Check,
   CheckCircle2,
+  Copy,
   Download,
   ExternalLink,
   Eye,
@@ -14,6 +16,7 @@ import {
   MessageCircle,
   RotateCcw,
   Search,
+  Ticket,
   Trash2,
   Utensils,
   X,
@@ -56,6 +59,7 @@ export function AttendeesTab({
     "all" | "pending" | "approved" | "checked_in" | "catering"
   >("all");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [copiedTicketId, setCopiedTicketId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
     type: "ok" | "err";
     text: string;
@@ -289,7 +293,11 @@ export function AttendeesTab({
                     <td className="px-3.5 py-3 align-top">
                       <div className="min-w-0">
                         <Link
-                          href={`/events-admin/${encodeURIComponent(campaign.slug)}/attendees/${encodeURIComponent(att.id)}`}
+                          href={
+                            att.ticketPath ||
+                            `/events-admin/${encodeURIComponent(campaign.slug)}/attendees/${encodeURIComponent(att.id)}`
+                          }
+                          title="Open this attendee's exact ticket & session view"
                           className="font-semibold text-[#002855] hover:text-[#772583] hover:underline"
                         >
                           {att.name}
@@ -718,12 +726,60 @@ export function AttendeesTab({
               )}
 
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
-                <Link
-                  href={`/events-admin/${encodeURIComponent(campaign.slug)}/attendees/${encodeURIComponent(inspecting.id)}`}
-                  className="text-xs font-semibold text-[#00629b] hover:underline"
-                >
-                  Open QR Check-In Page &rarr;
-                </Link>
+                <div className="flex flex-wrap items-center gap-2">
+                  {inspecting.ticketPath && (
+                    <Link
+                      href={inspecting.ticketPath}
+                      className={cn(
+                        buttonVariants({ variant: "outline", size: "sm" }),
+                        "gap-1.5 border-[#772583]/40 text-xs font-semibold text-[#772583] hover:bg-[#f5edf7]"
+                      )}
+                    >
+                      <Ticket className="h-3.5 w-3.5" />
+                      Open Attendee View
+                    </Link>
+                  )}
+                  {inspecting.ticketUrl && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(
+                            inspecting.ticketUrl!
+                          );
+                          setCopiedTicketId(inspecting.id);
+                          setTimeout(() => setCopiedTicketId(null), 2000);
+                        } catch {
+                          setFeedback({
+                            type: "err",
+                            text: "Could not copy link automatically.",
+                          });
+                        }
+                      }}
+                      className="gap-1 text-xs"
+                    >
+                      {copiedTicketId === inspecting.id ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 text-[#1e6b0a]" />
+                          Copied Link
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3.5 w-3.5" />
+                          Copy Ticket Link
+                        </>
+                      )}
+                    </Button>
+                  )}
+                  <Link
+                    href={`/events-admin/${encodeURIComponent(campaign.slug)}/attendees/${encodeURIComponent(inspecting.id)}`}
+                    className="text-xs font-medium text-muted-foreground hover:text-[#00629b] hover:underline"
+                  >
+                    Staff Check-In &rarr;
+                  </Link>
+                </div>
                 <div className="flex flex-wrap gap-2">
                   {inspecting.isApproved && permissions.canApprove && (
                     <Button

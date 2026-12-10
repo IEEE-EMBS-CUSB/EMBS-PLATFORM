@@ -14,6 +14,7 @@ import {
   MapPin,
   QrCode,
   RotateCcw,
+  Ticket,
   Utensils,
 } from "lucide-react";
 import {
@@ -67,6 +68,7 @@ interface AttendeeQrCheckInViewProps {
     paymentImg: string | null;
     isApproved: boolean;
     approvedAt: string | null;
+    ticketPath?: string | null;
     isConfirmed: boolean;
     confirmedAt: string | null;
     isCateringReceived: boolean;
@@ -114,7 +116,7 @@ export function AttendeeQrCheckInView({
 
   return (
     <div className="mx-auto max-w-2xl space-y-5">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <Link
           href={`/events-admin/${encodeURIComponent(campaignSlug)}`}
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#00629b] hover:underline"
@@ -122,10 +124,21 @@ export function AttendeeQrCheckInView({
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
           Back to {campaignTitle}
         </Link>
-        <span className="inline-flex items-center gap-1 rounded-full bg-[#f5edf7] px-2.5 py-0.5 text-[11px] font-bold text-[#5a1b63]">
-          <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
-          QR Check-In Page
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          {attendee.ticketPath && (
+            <Link
+              href={attendee.ticketPath}
+              className="inline-flex items-center gap-1 rounded-full border border-[#772583]/35 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#772583] hover:bg-[#f5edf7]"
+            >
+              <Ticket className="h-3 w-3" aria-hidden="true" />
+              View as Attendee
+            </Link>
+          )}
+          <span className="inline-flex items-center gap-1 rounded-full bg-[#f5edf7] px-2.5 py-0.5 text-[11px] font-bold text-[#5a1b63]">
+            <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
+            Staff Gate Check-In (Staff Only)
+          </span>
+        </div>
       </div>
 
       {/* Auto Check-In Status Banner (triggered when opening via ?scan=1 QR code) */}

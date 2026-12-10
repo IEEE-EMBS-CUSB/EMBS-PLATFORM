@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { EventRegisterForm } from "@/components/events/event-register-form";
 import { SessionBookingForm } from "@/components/events/session-booking-form";
 import { AttendeeQrCheckInView } from "@/components/events/attendee-qr-checkin-view";
+import { AttendeeTicketView } from "@/components/events/attendee-ticket-view";
 
 const mockRefresh = vi.fn();
 vi.mock("next/navigation", () => ({
@@ -299,5 +300,122 @@ describe("Events UI Components", () => {
 
     await user.click(screen.getByRole("button", { name: /^Reset$/i }));
     expect(mockResetBooking).toHaveBeenCalledWith("cubes-2026", "b-2", "reg-2");
+  });
+
+  it("AttendeeTicketView shows event location/date/QR, hides attendance/catering edits, and supports sign-up & revoke", async () => {
+    const user = userEvent.setup();
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ ok: true, message: "Done!" }),
+    });
+    vi.stubGlobal("fetch", mockFetch);
+
+    render(
+      <AttendeeTicketView
+        token="signed-token-123"
+        qrDataUrl="data:image/png;base64,fakeqr"
+        data={{
+          campaign: {
+            id: "camp-1",
+            slug: "cubes-2026",
+            title: "CUBES 2026",
+            description: "Annual conference",
+            locationName: "Cairo University — Faculty of Engineering",
+            locationUrl: "https://maps.google.com/?q=Cairo+University",
+            startsAt: "2026-12-20T08:00:00Z",
+            endsAt: "2026-12-20T16:00:00Z",
+            isBookingOpen: true,
+            hasSessions: true,
+            maxSessionsPerAttendee: 3,
+            brandingJson: {},
+          },
+          attendee: {
+            id: "reg-1",
+            name: "Mariam El-Sayed",
+            email: "mariam@cu.edu.eg",
+            isApproved: true,
+            isConfirmed: false,
+            confirmedAt: null,
+          },
+          checkInUrl: "http://localhost:3000/events-admin/cubes-2026/attendees/reg-1?scan=1",
+          bookings: [
+            {
+              bookingId: "bk-1",
+              sessionId: "sess-1",
+              sessionName: "AI in Medical Imaging",
+              category: "Workshop",
+              date: "2026-12-20T08:00:00Z",
+              durationMinutes: 90,
+              location: "Hall 3201",
+              slotStart: null,
+              confirmedAt: null,
+            },
+          ],
+          sessions: [
+            {
+              id: "sess-1",
+              name: "AI in Medical Imaging",
+              category: "Workshop",
+              date: "2026-12-20T08:00:00Z",
+              durationMinutes: 90,
+              description: "Hands-on workshop",
+              location: "Hall 3201",
+              slotDurationMinutes: 0,
+              parallelCapacity: 1,
+              bookingLimit: 40,
+              bookedCount: 10,
+              remainingSlots: 30,
+              isFull: false,
+              bookingUrl: "/e/cubes-2026/sessions/sess-1",
+            },
+            {
+              id: "sess-2",
+              name: "Wearable Biosensors Lab",
+              category: "Workshop",
+              date: "2026-12-20T10:30:00Z",
+              durationMinutes: 90,
+              description: "Analog front-end lab",
+              location: "Biomedical Lab 2",
+              slotDurationMinutes: 0,
+              parallelCapacity: 1,
+              bookingLimit: 30,
+              bookedCount: 5,
+              remainingSlots: 25,
+              isFull: false,
+              bookingUrl: "/e/cubes-2026/sessions/sess-2",
+            },
+          ],
+        }}
+      />
+    );
+
+    // Event venue, map link, and attendee QR render
+    expect(screen.getByText(/Cairo University — Faculty of Engineering/i)).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Open Map/i })).toBeTruthy();
+    expect(screen.getByAltText(/Attendance QR code for Mariam El-Sayed/i)).toBeTruthy();
+
+    // Attendees CANNOT mutate arrival check-in or catering
+    expect(screen.queryByRole("button", { name: /Confirm Arrival/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Catering/i })).toBeNull();
+
+    // Revoking an unconfirmed booking calls DELETE endpoint
+    await user.click(screen.getByRole("button", { name: /Revoke Sign-Up/i }));
+    await waitFor(() => {
+      expect(mockFetch).toHaveBeenCalledWith(
+        "/api/public/events/cubes-2026/ticket/reg-1/bookings/bk-1?t=signed-token-123",
+        expect.objectContaining({ method: "DELETE" })
+      );
+    });
+
+    // Signing up for an open session calls POST endpoint
+    await user.click(screen.getByRole("button", { name: /^Sign Up$/i }));
+    await waitFor(() => {
+      expect(mockFetch).toHaveBeenCalledWith(
+        "/api/public/events/cubes-2026/ticket/reg-1/book",
+        expect.objectContaining({ method: "POST" })
+      );
+    });
+
+    vi.unstubAllGlobals();
   });
 });
