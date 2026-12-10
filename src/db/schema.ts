@@ -967,3 +967,10 @@ export const hrFeedbackRelations = relations(hrFeedback, ({ one }) => ({
   }),
 }));
 
+// ============================================================================
+// Generalized Multi-Event Management Module Tables & Relations
+// ============================================================================
+
+export * from "./schema/events";
+
+

@@ -14,10 +14,12 @@ import {
   ensureDefaultTracksForSeason,
   ensureHrCommitteeForSeason,
 } from "./committees.service";
+import { normalizeCampaignSlug } from "@/lib/events-validation";
 import { isValidDateString, sanitizeDbError } from "./helpers";
 
 interface SeasonActor {
-  profile: { role: MembershipRole };
+  personId?: string | null;
+  profile: { role: MembershipRole; personId?: string | null };
 }
 
 export interface SeasonMutationResult {
@@ -419,6 +421,105 @@ export async function cloneSeasonAsActor(
               .values(clonedTrackedValues)
               .onConflictDoNothing();
           }
+        }
+      }
+
+      // Copy source season's event campaigns over into the new season as `draft` templates
+      const sourceCampaigns = await tx
+        .select()
+        .from(schema.campaigns)
+        .where(eq(schema.campaigns.seasonId, sourceSeasonId));
+
+      if (sourceCampaigns.length > 0) {
+        const existingSlugRows = await tx
+          .select({ slug: schema.campaigns.slug })
+          .from(schema.campaigns);
+        const usedSlugs = new Set(existingSlugRows.map((r) => r.slug));
+        const seasonSuffix = normalizeCampaignSlug(trimmedName) || "next";
+        const actorPersonId = actor.personId ?? actor.profile.personId ?? null;
+
+        for (const srcCamp of sourceCampaigns) {
+          const baseSlug = normalizeCampaignSlug(
+            `${srcCamp.slug}-${seasonSuffix}`
+          );
+          let candidateSlug = baseSlug || `event-${Date.now()}`;
+          let attempt = 2;
+          while (usedSlugs.has(candidateSlug)) {
+            candidateSlug = `${baseSlug.slice(0, 56)}-${attempt}`;
+            attempt += 1;
+          }
+          usedSlugs.add(candidateSlug);
+
+          const [clonedCampaign] = await tx
+            .insert(schema.campaigns)
+            .values({
+              seasonId: newSeason.id,
+              clonedFromCampaignId: srcCamp.id,
+              slug: candidateSlug,
+              title: srcCamp.title,
+              description: srcCamp.description,
+              locationName: srcCamp.locationName,
+              locationUrl: srcCamp.locationUrl,
+              status: "draft",
+              startsAt: null,
+              endsAt: null,
+              registrationDeadline: null,
+              isRegistrationOpen: false,
+              isBookingOpen: false,
+              maxRegistrations: srcCamp.maxRegistrations,
+              maxSessionsPerAttendee: srcCamp.maxSessionsPerAttendee,
+              requiresNationalId: srcCamp.requiresNationalId,
+              requiresPayment: srcCamp.requiresPayment,
+              requiresApproval: srcCamp.requiresApproval,
+              hasSessions: srcCamp.hasSessions,
+              hasCatering: srcCamp.hasCatering,
+              brandingJson: srcCamp.brandingJson,
+              customFieldsJson: srcCamp.customFieldsJson,
+              createdBy: actorPersonId,
+              updatedBy: actorPersonId,
+            })
+            .returning();
+
+          const srcSessions = await tx
+            .select()
+            .from(schema.campaignSessions)
+            .where(eq(schema.campaignSessions.campaignId, srcCamp.id));
+
+          if (srcSessions.length > 0) {
+            await tx.insert(schema.campaignSessions).values(
+              srcSessions.map((s) => ({
+                campaignId: clonedCampaign.id,
+                name: s.name,
+                category: s.category,
+                date: s.date,
+                durationMinutes: s.durationMinutes,
+                description: s.description,
+                location: s.location,
+                instructorName: s.instructorName,
+                bookingLimit: s.bookingLimit,
+                slotDurationMinutes: s.slotDurationMinutes,
+                parallelCapacity: s.parallelCapacity,
+                isShown: s.isShown,
+                createdBy: actorPersonId,
+              }))
+            );
+          }
+
+          await tx.insert(schema.eventAuditLogs).values({
+            campaignId: clonedCampaign.id,
+            actorPersonId,
+            action: "campaign.cloned",
+            targetType: "campaign",
+            targetId: clonedCampaign.id,
+            targetLabel: clonedCampaign.title,
+            metadataJson: {
+              sourceCampaignId: srcCamp.id,
+              sourceCampaignSlug: srcCamp.slug,
+              sourceSeasonId,
+              targetSeasonId: newSeason.id,
+              copiedSessionsCount: srcSessions.length,
+            },
+          });
         }
       }
 

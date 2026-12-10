@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="400" viewBox="0 0 1200 400">
+  <title>IEEE EMBS Event Header Banner Safe-Zone Template (1200x400)</title>
+  <!-- Background Bleed Zone: 1200x400 -->
+  <rect x="0" y="0" width="1200" height="400" fill="#f5edf7" />
+
+  <!-- Outer Bleed Band Fill -->
+  <rect x="1" y="1" width="1198" height="398" fill="none" stroke="#772583" stroke-width="2" />
+
+  <!-- Email & Desktop Safe Area: 1080x320 (60px L/R, 40px T/B) -->
+  <rect x="60" y="40" width="1080" height="320" fill="#ebf3f8" fill-opacity="0.7" stroke="#00629b" stroke-width="2" stroke-dasharray="10 6" />
+
+  <!-- Universal Safe Zone (Email + Desktop + 360px Mobile): 960x280 (120px L/R, 60px T/B) -->
+  <rect x="120" y="60" width="960" height="280" fill="#ffffff" fill-opacity="0.92" stroke="#1e6b0a" stroke-width="3" />
+
+  <!-- Center Crosshair -->
+  <line x1="600" y1="60" x2="600" y2="340" stroke="#cbd5e1" stroke-width="1" stroke-dasharray="4 4" />
+  <line x1="120" y1="200" x2="1080" y2="200" stroke="#cbd5e1" stroke-width="1" stroke-dasharray="4 4" />
+
+  <!-- Dimension Guides -->
+  <text x="20" y="26" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="700" fill="#772583">
+    CANVAS / BLEED: 1200 × 400 px (3:1) — Background artwork only
+  </text>
+  <text x="72" y="55" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="700" fill="#00629b">
+    EMAIL &amp; DESKTOP AREA: 1080 × 320 px (60 px L/R, 40 px T/B)
+  </text>
+
+  <!-- Center Safe Zone Label -->
+  <text x="600" y="176" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="28" font-weight="700" fill="#1e6b0a">
+    UNIVERSAL SAFE ZONE: 960 × 280 px
+  </text>
+  <text x="600" y="210" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="600" fill="#002855">
+    Keep all titles, dates, partner logos &amp; key visuals inside this green box
+  </text>
+  <text x="600" y="238" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14" fill="#475569">
+    Margins: 120 px Left/Right · 60 px Top/Bottom · Hide this template layer before export (PNG/JPG/WEBP, &lt; 2 MB)
+  </text>
+
+  <!-- Corner Margin Callouts -->
+  <text x="60" y="384" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="600" fill="#772583">
+    IEEE EMBS CUSB · Campaign Header Banner Template
+  </text>
+  <text x="1140" y="384" text-anchor="end" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="600" fill="#772583">
+    Email renders at 600 × 200 px (2x Retina)
+  </text>
+</svg>
