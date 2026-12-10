@@ -179,7 +179,7 @@ export function CampaignAdminWorkspace({
       </div>
 
       {/* Horizontal Scrollable Tab Bar (mobile-first down to 360px) */}
-      <div className="-mx-4 overflow-x-auto border-b border-border px-4 sm:mx-0 sm:px-0">
+      <div className="no-scrollbar -mx-4 overflow-x-auto border-b border-border px-4 sm:mx-0 sm:px-0">
         <div role="tablist" aria-label="Campaign management sections" className="flex min-w-max gap-1">
           {visibleTabs.map((tab) => {
             const Icon = tab.icon;

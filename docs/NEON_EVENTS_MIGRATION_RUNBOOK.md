@@ -10,7 +10,8 @@ Add these variables **only** when ready to deploy `feat/event-management`. Exist
 
 | Variable | Required? | Purpose |
 | --- | --- | --- |
-| `FRONTEND_URL` | Required | Canonical portal origin (`https://portal.embs.ieeecusb.org`) embedded into attendee QR check-in URLs (`/events-admin/[slug]/attendees/[id]`) and public booking URLs. |
+| `FRONTEND_URL` | Required | Canonical portal origin (`https://portal.embs.ieeecusb.org`) embedded into attendee QR check-in URLs (`/events-admin/[slug]/attendees/[id]?scan=1`), attendee self-service ticket links (`/e/[slug]/ticket/[id]?t=...`), and public booking URLs. |
+| `SESSION_SECRET` | Required (already set) | Existing portal session secret (at least 16 characters), also used to HMAC-SHA256 sign attendee self-service ticket links. |
 | `CLOUDINARY_CLOUD_NAME` | Required (for uploads) | Cloudinary cloud name for attendee ID photos, payment receipts, custom image/PDF uploads, and campaign branding banners/logos. *(Attendance QR codes are never uploaded to Cloudinary.)* |
 | `CLOUDINARY_API_KEY` | Required (for uploads) | Cloudinary API key. |
 | `CLOUDINARY_API_SECRET` | Required (for uploads) | Cloudinary API secret. |
@@ -29,23 +30,21 @@ Add these variables **only** when ready to deploy `feat/event-management`. Exist
 > Never wipe, truncate, reset, or run `pnpm db:seed` against Neon.
 
 1. **Pre-flight backup / Neon branch check**
-   - Create a point-in-time snapshot or disposable staging branch in Neon before applying the migration.
-   - Verify `drizzle/0021_event_management.sql` contains **only** additive `CREATE TYPE`, `CREATE TABLE IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`, and idempotent `INSERT ... ON CONFLICT DO NOTHING` statements for `universities` and `faculties`.
-2. **Test on local Docker Postgres first**
+   - Create a point-in-time snapshot or disposable staging branch in Neon before applying the migrations.
+   - Verify both `drizzle/0021_event_management.sql` and `drizzle/0022_event_location_and_email_status.sql` contain **only** additive `CREATE TYPE`, `CREATE TABLE IF NOT EXISTS`, `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`, and idempotent `INSERT ... ON CONFLICT DO NOTHING` statements for `universities` and `faculties`.
+2. **Test locally first**
    ```bash
-   pnpm db:up
-   pnpm db:test:reset
    pnpm test
    ```
-   Confirm `src/services/__tests__/events-module.integration.test.ts` and all existing HR/Portal tests pass 100%.
-3. **Apply migration to Neon (with explicit operator confirmation)**
+   Confirm `src/services/__tests__/events-module.integration.test.ts` (uses local Docker Postgres or automatic PGlite fallback) and all existing HR/Portal tests pass 100%.
+3. **Apply migrations to Neon (with explicit operator confirmation)**
    ```bash
    pnpm db:migrate
    ```
-   Expected output: `1 applied, 21 already up to date.`
+   Expected output: `2 applied, 21 already up to date.`
 4. **Post-migration smoke check**
    - Verify existing `/hr`, `/member`, `/attendee`, and `/leaderboards` pages load identically.
-   - Sign in as `master_admin`, click **Events** in the top header bar, create a `draft` test campaign, verify `/e/<slug>/register` returns `404` while `draft`, then publish/verify and archive/clean up.
+   - Sign in as `master_admin`, click **Events** in the top header bar, create a `draft` test campaign, verify `/e/<slug>/register` returns `404` while `draft`, then publish/verify, test mobile camera Quick QR Check-In over HTTPS (`/events-admin/<slug>/checkin`), and archive/clean up.
 
 ---
 

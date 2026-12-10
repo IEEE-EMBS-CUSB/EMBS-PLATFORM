@@ -611,24 +611,34 @@ export async function registerForCampaign(
   const folderBase = `events/${campaign.slug}/registrations`;
 
   try {
+    const uploadTasks: Array<Promise<void>> = [];
+
     const nidFile = fileByField.get("nationalIdImg");
     if (campaign.requiresNationalId && nidFile) {
-      nationalIdImgUrl = await uploadFn({
-        buffer: nidFile.buffer,
-        folder: `${folderBase}/national-ids`,
-        resourceType: "image",
-      });
-      uploadedUrls.push(nationalIdImgUrl);
+      uploadTasks.push(
+        uploadFn({
+          buffer: nidFile.buffer,
+          folder: `${folderBase}/national-ids`,
+          resourceType: "image",
+        }).then((url) => {
+          nationalIdImgUrl = url;
+          uploadedUrls.push(url);
+        })
+      );
     }
 
     const payFile = fileByField.get("paymentImg");
     if (campaign.requiresPayment && payFile) {
-      paymentImgUrl = await uploadFn({
-        buffer: payFile.buffer,
-        folder: `${folderBase}/payments`,
-        resourceType: "image",
-      });
-      uploadedUrls.push(paymentImgUrl);
+      uploadTasks.push(
+        uploadFn({
+          buffer: payFile.buffer,
+          folder: `${folderBase}/payments`,
+          resourceType: "image",
+        }).then((url) => {
+          paymentImgUrl = url;
+          uploadedUrls.push(url);
+        })
+      );
     }
 
     for (const cf of customFileFields) {
@@ -636,13 +646,22 @@ export async function registerForCampaign(
       if (!uploaded) continue;
       const resourceType: CloudinaryResourceType =
         uploaded.mimeType === ALLOWED_PDF_MIME_TYPE ? "raw" : "image";
-      const url = await uploadFn({
-        buffer: uploaded.buffer,
-        folder: `${folderBase}/custom/${cf.key}`,
-        resourceType,
-      });
-      uploadedUrls.push(url);
-      finalCustomAnswers[cf.key] = url;
+      uploadTasks.push(
+        uploadFn({
+          buffer: uploaded.buffer,
+          folder: `${folderBase}/custom/${cf.key}`,
+          resourceType,
+        }).then((url) => {
+          uploadedUrls.push(url);
+          finalCustomAnswers[cf.key] = url;
+        })
+      );
+    }
+
+    const settled = await Promise.allSettled(uploadTasks);
+    const failed = settled.find((r) => r.status === "rejected");
+    if (failed && failed.status === "rejected") {
+      throw failed.reason;
     }
   } catch (err) {
     console.error("Event registration upload failed:", err);

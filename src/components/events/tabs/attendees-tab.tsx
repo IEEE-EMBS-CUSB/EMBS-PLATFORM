@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -69,6 +69,18 @@ export function AttendeesTab({
   const [rejectTarget, setRejectTarget] = useState<AdminAttendeeRow | null>(null);
   const [rejectReason, setRejectReason] = useState("");
   const [rejectSendEmail, setRejectSendEmail] = useState(true);
+
+  useEffect(() => {
+    if (!inspecting && !rejectTarget) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        if (rejectTarget) setRejectTarget(null);
+        else if (inspecting) setInspecting(null);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [inspecting, rejectTarget]);
 
   const reviewFields = campaign.customFieldsJson.filter((f) => f.requiresReview);
 
@@ -204,7 +216,7 @@ export function AttendeesTab({
             onChange={(e) =>
               setStatusFilter(e.target.value as typeof statusFilter)
             }
-            className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm sm:w-44"
+            className="h-10 w-full rounded-md border border-input bg-background pl-3 pr-8 text-sm sm:w-44"
           >
             <option value="all">All ({attendees.length})</option>
             <option value="pending">
@@ -666,7 +678,11 @@ export function AttendeesTab({
                                 ? "Yes"
                                 : rawVal === false
                                   ? "No"
-                                  : String(rawVal ?? "—")}
+                                  : rawVal === null ||
+                                      rawVal === undefined ||
+                                      rawVal === ""
+                                    ? "—"
+                                    : String(rawVal)}
                             </p>
                           )}
                         </div>
@@ -789,13 +805,6 @@ export function AttendeesTab({
                       Approve &amp; Email QR
                     </Button>
                   )}
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setInspecting(null)}
-                  >
-                    Close
-                  </Button>
                 </div>
               </div>
             </div>

@@ -28,6 +28,7 @@ export interface MailTransporter {
 }
 
 let cachedTransporter: MailTransporter | null = null;
+const verifiedTransporters = new WeakSet<MailTransporter>();
 
 function isTestingMode(): boolean {
   return process.env.TESTING === "true" || process.env.VITEST === "true";
@@ -68,19 +69,27 @@ export async function sendEventEmail(
   }
 
   const transporter = transporterOverride ?? getDefaultTransporter();
-  const verified = await transporter.verify();
-  if (!verified) {
-    throw new Error("SMTP transporter is not configured correctly.");
+  if (!verifiedTransporters.has(transporter)) {
+    const verified = await transporter.verify();
+    if (!verified) {
+      throw new Error("SMTP transporter is not configured correctly.");
+    }
+    verifiedTransporters.add(transporter);
   }
 
-  await transporter.sendMail({
-    from: process.env.SMTP_FROM || process.env.SMTP_USER,
-    to: options.to,
-    subject: options.subject,
-    html: options.html,
-    text: options.text,
-    attachments: options.attachments,
-  });
+  try {
+    await transporter.sendMail({
+      from: process.env.SMTP_FROM || process.env.SMTP_USER,
+      to: options.to,
+      subject: options.subject,
+      html: options.html,
+      text: options.text,
+      attachments: options.attachments,
+    });
+  } catch (err) {
+    verifiedTransporters.delete(transporter);
+    throw err;
+  }
 
   return { skipped: false };
 }

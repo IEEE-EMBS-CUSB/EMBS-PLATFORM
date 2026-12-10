@@ -22,6 +22,7 @@ export function PersonPicker({
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<PersonPickerCandidate[]>([]);
   const [loading, setLoading] = useState(false);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -45,7 +46,10 @@ export function PersonPicker({
           setError("Could not search chapter members.");
         }
       } finally {
-        if (active) setLoading(false);
+        if (active) {
+          setLoading(false);
+          setHasLoaded(true);
+        }
       }
     }, 200);
 
@@ -87,7 +91,9 @@ export function PersonPicker({
       <div className="max-h-52 overflow-y-auto rounded-lg border border-border bg-white divide-y divide-border">
         {visible.length === 0 ? (
           <p className="px-3 py-4 text-center text-xs text-muted-foreground">
-            {loading ? "Searching..." : "No matching active chapter members found."}
+            {!hasLoaded || loading
+              ? "Loading chapter members..."
+              : "No matching active chapter members found."}
           </p>
         ) : (
           visible.map((person) => {

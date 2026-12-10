@@ -378,7 +378,7 @@ export function QuickQrCheckInView({
                 : "border-border bg-white text-[#002855] hover:bg-[#f5edf7]"
             )}
           >
-            Event Arrival Gate
+            Event Arrival
           </button>
           <button
             type="button"
@@ -410,7 +410,7 @@ export function QuickQrCheckInView({
               id="scan-session-select"
               value={selectedSessionId}
               onChange={(e) => setSelectedSessionId(e.target.value)}
-              className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm font-medium"
+              className="h-10 w-full rounded-md border border-input bg-background pl-3 pr-8 text-sm font-medium"
             >
               {sessions.map((s) => (
                 <option key={s.id} value={s.id}>
@@ -689,20 +689,20 @@ export function QuickQrCheckInView({
 
         <form
           onSubmit={handleManualSubmit}
-          className="flex flex-col gap-2 border-t border-border pt-3 sm:flex-row"
+          className="flex flex-col gap-2 border-t border-border pt-3 sm:flex-row sm:items-center"
         >
           <Input
             value={manualInput}
             onChange={(e) => setManualInput(e.target.value)}
             placeholder="Or paste scanned QR URL / attendee UUID..."
-            className="flex-1 text-xs"
+            className="h-10 flex-1 text-xs"
           />
           <Button
             type="submit"
             size="sm"
             variant="outline"
             disabled={processing || !manualInput.trim()}
-            className="h-9 px-4 text-xs font-semibold"
+            className="h-10 px-4 text-xs font-semibold"
           >
             {processing ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />

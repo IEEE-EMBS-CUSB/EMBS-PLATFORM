@@ -53,13 +53,10 @@ export function EventsShell({
               className="h-5 w-px shrink-0 bg-white/25"
               aria-hidden="true"
             />
-            <Link
-              href="/events-admin"
-              className="inline-flex min-w-0 items-center gap-1.5 rounded-full border border-white/25 bg-white/12 px-2.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-white/20"
-            >
+            <span className="inline-flex min-w-0 items-center gap-1.5 rounded-full border border-white/25 bg-white/12 px-2.5 py-1 text-xs font-semibold text-white">
               <CalendarDays className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span className="truncate">Events Workspace</span>
-            </Link>
+            </span>
           </div>
 
           <div className="flex shrink-0 items-center gap-2 sm:gap-3">

@@ -104,7 +104,13 @@ export function StatisticsTab({ stats }: StatisticsTabProps) {
                 <XAxis dataKey="date" tick={{ fontSize: 11 }} />
                 <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
                 <Tooltip />
-                <Bar dataKey="count" name="Registrations" fill="#772583" radius={[4, 4, 0, 0]} />
+                <Bar
+                  dataKey="count"
+                  name="Registrations"
+                  fill="#772583"
+                  maxBarSize={56}
+                  radius={[4, 4, 0, 0]}
+                />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -285,7 +291,7 @@ export function StatisticsTab({ stats }: StatisticsTabProps) {
               aria-label="Filter audit log by action"
               value={auditFilter}
               onChange={(e) => setAuditFilter(e.target.value)}
-              className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-xs sm:w-56"
+              className="h-9 w-full rounded-md border border-input bg-background pl-2.5 pr-8 text-xs sm:w-56"
             >
               <option value="all">All Actions ({stats.auditLogs.length})</option>
               {auditActions.map((act) => (

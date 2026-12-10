@@ -139,7 +139,7 @@ export function StaffTab({ campaign, staff, permissions }: StaffTabProps) {
                 id="staff-role"
                 value={role}
                 onChange={(e) => setRole(e.target.value as EventStaffRole)}
-                className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                className="h-10 w-full rounded-md border border-input bg-background pl-3 pr-8 text-sm"
               >
                 {permissions.canAssignLead && (
                   <option value="lead">
@@ -217,6 +217,7 @@ export function StaffTab({ campaign, staff, permissions }: StaffTabProps) {
                           variant="outline"
                           disabled={busyId === m.personId}
                           onClick={() => handleRemove(m)}
+                          aria-label={`Remove ${m.fullName} from event staff`}
                           className="h-8 border-[#ba0c2f]/40 px-2 text-xs text-[#ba0c2f]"
                         >
                           {busyId === m.personId ? (

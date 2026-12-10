@@ -152,7 +152,7 @@ export function SessionsTab({
                   : sessions.find((s) => s.category === e.target.value);
               if (first) setSelectedSessionId(first.id);
             }}
-            className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm sm:w-44"
+            className="h-10 w-full rounded-md border border-input bg-background pl-3 pr-8 text-sm sm:w-44"
           >
             <option value="all">All Categories</option>
             {categories.map((cat) => (
@@ -167,7 +167,7 @@ export function SessionsTab({
           aria-label="Select session"
           value={activeSession?.id ?? ""}
           onChange={(e) => setSelectedSessionId(e.target.value)}
-          className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm font-medium sm:flex-1"
+          className="h-10 w-full rounded-md border border-input bg-background pl-3 pr-8 text-sm font-medium sm:flex-1"
         >
           {visibleSessions.map((s) => (
             <option key={s.id} value={s.id}>

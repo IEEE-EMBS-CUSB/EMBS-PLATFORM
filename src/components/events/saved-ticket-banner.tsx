@@ -55,12 +55,19 @@ export function SavedTicketBanner({ slug }: { slug: string }) {
   const stored = useStoredEventTicket(slug);
   const [live, setLive] = useState<LiveTicketStatus | null>(null);
 
+  const storedRegId = stored?.registrationId ?? null;
+  const storedToken = stored?.token ?? null;
+  const storedName = stored?.attendeeName ?? "";
+  const storedApproved = stored?.isApproved ?? false;
+  const storedConfirmed = stored?.isConfirmed ?? false;
+  const storedConfirmedAt = stored?.confirmedAt ?? null;
+
   useEffect(() => {
-    if (!stored) return;
+    if (!storedRegId || !storedToken) return;
     let cancelled = false;
 
     fetch(
-      `/api/public/events/${encodeURIComponent(slug)}/ticket/${encodeURIComponent(stored.registrationId)}?t=${encodeURIComponent(stored.token)}`,
+      `/api/public/events/${encodeURIComponent(slug)}/ticket/${encodeURIComponent(storedRegId)}?t=${encodeURIComponent(storedToken)}`,
       { cache: "no-store" }
     )
       .then(async (res) => {
@@ -93,15 +100,15 @@ export function SavedTicketBanner({ slug }: { slug: string }) {
           bookingsCount: data.bookingsCount ?? 0,
         });
         if (
-          att.name !== stored.attendeeName ||
-          att.isApproved !== stored.isApproved ||
-          att.isConfirmed !== stored.isConfirmed ||
-          att.confirmedAt !== (stored.confirmedAt ?? null)
+          att.name !== storedName ||
+          att.isApproved !== storedApproved ||
+          att.isConfirmed !== storedConfirmed ||
+          att.confirmedAt !== storedConfirmedAt
         ) {
           saveStoredEventTicket({
             slug,
-            registrationId: stored.registrationId,
-            token: stored.token,
+            registrationId: storedRegId,
+            token: storedToken,
             attendeeName: att.name,
             isApproved: att.isApproved,
             isConfirmed: att.isConfirmed,
@@ -116,7 +123,15 @@ export function SavedTicketBanner({ slug }: { slug: string }) {
     return () => {
       cancelled = true;
     };
-  }, [slug, stored]);
+  }, [
+    slug,
+    storedRegId,
+    storedToken,
+    storedName,
+    storedApproved,
+    storedConfirmed,
+    storedConfirmedAt,
+  ]);
 
   if (!stored) return null;
 

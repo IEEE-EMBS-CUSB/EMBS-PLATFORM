@@ -182,7 +182,7 @@ export function SearchableComboSelect({
         <ul
           id={listboxId}
           role="listbox"
-          className="absolute z-40 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-border bg-white py-1 text-sm shadow-lg"
+          className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-border bg-white py-1 text-sm shadow-lg"
         >
           {filtered.map((opt) => {
             const isSelected = selectedId === String(opt.id);

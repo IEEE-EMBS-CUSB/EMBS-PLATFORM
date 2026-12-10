@@ -4,9 +4,12 @@ import { useState, type ChangeEvent, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
   Check,
+  ChevronDown,
   Copy,
   Download,
+  ImageIcon,
   Loader2,
+  Palette,
   Pencil,
   Plus,
   Save,
@@ -42,6 +45,16 @@ import type {
   AdminPermissionsFlags,
   AdminSessionRow,
 } from "./types";
+
+const IEEE_BRAND_SWATCHES = [
+  { name: "CUBES Gold", hex: "#ffc627" },
+  { name: "EMBS Purple", hex: "#772583" },
+  { name: "IEEE Blue", hex: "#00629b" },
+  { name: "IEEE Navy", hex: "#002855" },
+  { name: "EMBS Teal", hex: "#009ca6" },
+  { name: "EMBS Cyan", hex: "#00a3e0" },
+  { name: "EMBS Green", hex: "#78be20" },
+] as const;
 
 interface SettingsTabProps {
   campaign: AdminCampaignViewData;
@@ -369,15 +382,16 @@ export function SettingsTab({
         </div>
       )}
 
-      {/* Lifecycle & Quick Links Bar */}
+      {/* Lifecycle Bar */}
       <div className="flex flex-col gap-3 rounded-xl border border-border bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
         <div className="space-y-1">
           <h3 className="font-heading text-sm font-bold text-[#002855]">
-            Campaign Lifecycle &amp; Public Registration Link
+            Campaign Lifecycle
           </h3>
           <p className="text-xs text-muted-foreground">
-            Current status: <strong className="uppercase">{campaign.status}</strong> ·{" "}
-            <code className="text-[11px]">{registerPublicUrl}</code>
+            Current status: <strong className="uppercase">{campaign.status}</strong>{" "}
+            &middot; Copy public links for{" "}
+            <code className="text-[11px]">embs.ieeecusb.org</code> anytime.
           </p>
         </div>
 
@@ -583,144 +597,373 @@ export function SettingsTab({
           ))}
         </div>
 
-        {/* Branding & Fees */}
+        {/* Visual Branding & Fees */}
         <div className="space-y-4 border-t border-border pt-4">
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h4 className="font-heading text-sm font-bold text-[#002855]">
-                Branding &amp; Payment Instructions
-              </h4>
-              <p className="text-[11px] text-muted-foreground">
-                Banner: <strong>1200×400 px</strong> (safe zone 960×280) · Logo:{" "}
-                <strong>800×320 px</strong> or <strong>512×512 px</strong> transparent PNG
-              </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className="font-heading text-sm font-bold text-[#002855]">
+              Visual Branding &amp; Payment Info
+            </h4>
+            <details className="group text-xs">
+              <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-md border border-border bg-[#f8f9fb] px-2.5 py-1 text-[11px] font-semibold text-[#5a1b63] hover:bg-[#f5edf7]">
+                <Download className="h-3 w-3" aria-hidden="true" />
+                <span>Design Committee Templates &amp; Dimensions</span>
+                <ChevronDown className="h-3 w-3 transition-transform group-open:rotate-180" aria-hidden="true" />
+              </summary>
+              <div className="mt-2 space-y-2 rounded-lg border border-border bg-[#f8f9fb] p-3 text-[11px]">
+                <p className="text-muted-foreground">
+                  Banner: <strong>1200&times;400 px</strong> (safe zone 960&times;280) &middot; Logo:{" "}
+                  <strong>800&times;320 px</strong> or <strong>512&times;512 px</strong> transparent PNG
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  <a
+                    href="/design-templates/campaign-header-banner-template-1200x400.png"
+                    download
+                    className="inline-flex items-center gap-1 rounded border border-border bg-white px-2 py-0.5 font-medium text-[#00629b] hover:bg-[#ebf3f8]"
+                  >
+                    <Download className="h-3 w-3" /> Banner PNG
+                  </a>
+                  <a
+                    href="/design-templates/campaign-header-banner-template-1200x400.svg"
+                    download
+                    className="inline-flex items-center gap-1 rounded border border-border bg-white px-2 py-0.5 font-medium text-[#00629b] hover:bg-[#ebf3f8]"
+                  >
+                    <Download className="h-3 w-3" /> Banner SVG
+                  </a>
+                  <a
+                    href="/design-templates/campaign-logo-horizontal-template-800x320.png"
+                    download
+                    className="inline-flex items-center gap-1 rounded border border-border bg-white px-2 py-0.5 font-medium text-[#00629b] hover:bg-[#ebf3f8]"
+                  >
+                    <Download className="h-3 w-3" /> Logo Horiz PNG
+                  </a>
+                  <a
+                    href="/design-templates/campaign-logo-horizontal-template-800x320.svg"
+                    download
+                    className="inline-flex items-center gap-1 rounded border border-border bg-white px-2 py-0.5 font-medium text-[#00629b] hover:bg-[#ebf3f8]"
+                  >
+                    <Download className="h-3 w-3" /> Logo Horiz SVG
+                  </a>
+                  <a
+                    href="/design-templates/campaign-logo-square-template-512x512.png"
+                    download
+                    className="inline-flex items-center gap-1 rounded border border-border bg-white px-2 py-0.5 font-medium text-[#00629b] hover:bg-[#ebf3f8]"
+                  >
+                    <Download className="h-3 w-3" /> Logo Square PNG
+                  </a>
+                  <a
+                    href="/design-templates/campaign-logo-square-template-512x512.svg"
+                    download
+                    className="inline-flex items-center gap-1 rounded border border-border bg-white px-2 py-0.5 font-medium text-[#00629b] hover:bg-[#ebf3f8]"
+                  >
+                    <Download className="h-3 w-3" /> Logo Square SVG
+                  </a>
+                </div>
+              </div>
+            </details>
+          </div>
+
+          {/* Visual Banner & Logo Upload Cards */}
+          <div className="grid gap-4 lg:grid-cols-2">
+            {/* Header Banner Visual Card */}
+            <div className="flex min-w-0 flex-col justify-between gap-3 rounded-xl border border-border bg-[#f8f9fb] p-3.5">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-[#002855]">
+                    Header Banner (3:1)
+                  </span>
+                  <span className="text-[11px] text-muted-foreground">
+                    1200&times;400 px
+                  </span>
+                </div>
+
+                {headerImageUrl.trim() ? (
+                  <div className="relative aspect-[3/1] w-full overflow-hidden rounded-lg border border-border bg-[#772583]">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={headerImageUrl}
+                      alt="Campaign header banner preview"
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+                ) : (
+                  <div className="flex aspect-[3/1] w-full flex-col items-center justify-center rounded-lg border border-dashed border-[#772583]/40 bg-[#772583] px-4 text-center text-white">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-white/75">
+                      Default EMBS Header Preview
+                    </p>
+                    <p className="mt-0.5 truncate max-w-full font-heading text-sm font-bold">
+                      {title || "Event Title"}
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                {!readOnly && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label
+                      aria-label="Upload header banner image"
+                      className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md bg-[#772583] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#5a1b63]"
+                    >
+                      {uploadingKind === "header" ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Upload className="h-3.5 w-3.5" />
+                      )}
+                      <span>
+                        {uploadingKind === "header"
+                          ? "Uploading..."
+                          : headerImageUrl
+                            ? "Replace Banner"
+                            : "Upload Banner"}
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        onChange={(e) => handleBrandingUpload("header", e)}
+                        className="sr-only"
+                      />
+                    </label>
+                    {headerImageUrl && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setHeaderImageUrl("")}
+                        className="h-8 gap-1 border-[#ba0c2f]/35 text-xs text-[#ba0c2f] hover:bg-[#ba0c2f]/10"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                        Remove
+                      </Button>
+                    )}
+                  </div>
+                )}
+
+                <details className="text-[11px] text-muted-foreground">
+                  <summary className="cursor-pointer font-medium hover:text-[#002855]">
+                    Or paste banner URL directly
+                  </summary>
+                  <div className="mt-1.5">
+                    <Label htmlFor="set-header-url" className="sr-only">
+                      Header Banner URL
+                    </Label>
+                    <Input
+                      id="set-header-url"
+                      disabled={readOnly}
+                      value={headerImageUrl}
+                      onChange={(e) => setHeaderImageUrl(e.target.value)}
+                      placeholder="https://res.cloudinary.com/..."
+                      className="h-8 bg-white text-xs"
+                    />
+                  </div>
+                </details>
+              </div>
             </div>
-            <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-border bg-[#f8f9fb] px-3 py-2 text-[11px]">
-              <span className="font-semibold text-[#5a1b63]">
-                Design Committee Templates:
-              </span>
-              <a
-                href="/design-templates/campaign-header-banner-template-1200x400.png"
-                download
-                className="inline-flex items-center gap-1 rounded border border-border bg-white px-2 py-0.5 font-medium text-[#00629b] hover:bg-[#ebf3f8]"
-              >
-                <Download className="h-3 w-3" /> Banner PNG
-              </a>
-              <a
-                href="/design-templates/campaign-header-banner-template-1200x400.svg"
-                download
-                className="inline-flex items-center gap-1 rounded border border-border bg-white px-2 py-0.5 font-medium text-[#00629b] hover:bg-[#ebf3f8]"
-              >
-                <Download className="h-3 w-3" /> Banner SVG
-              </a>
-              <a
-                href="/design-templates/campaign-logo-horizontal-template-800x320.png"
-                download
-                className="inline-flex items-center gap-1 rounded border border-border bg-white px-2 py-0.5 font-medium text-[#00629b] hover:bg-[#ebf3f8]"
-              >
-                <Download className="h-3 w-3" /> Logo Horiz PNG
-              </a>
-              <a
-                href="/design-templates/campaign-logo-horizontal-template-800x320.svg"
-                download
-                className="inline-flex items-center gap-1 rounded border border-border bg-white px-2 py-0.5 font-medium text-[#00629b] hover:bg-[#ebf3f8]"
-              >
-                <Download className="h-3 w-3" /> Logo Horiz SVG
-              </a>
-              <a
-                href="/design-templates/campaign-logo-square-template-512x512.png"
-                download
-                className="inline-flex items-center gap-1 rounded border border-border bg-white px-2 py-0.5 font-medium text-[#00629b] hover:bg-[#ebf3f8]"
-              >
-                <Download className="h-3 w-3" /> Logo Square PNG
-              </a>
-              <a
-                href="/design-templates/campaign-logo-square-template-512x512.svg"
-                download
-                className="inline-flex items-center gap-1 rounded border border-border bg-white px-2 py-0.5 font-medium text-[#00629b] hover:bg-[#ebf3f8]"
-              >
-                <Download className="h-3 w-3" /> Logo Square SVG
-              </a>
+
+            {/* Event Logo Visual Card */}
+            <div className="flex min-w-0 flex-col justify-between gap-3 rounded-xl border border-border bg-[#f8f9fb] p-3.5">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-[#002855]">
+                    Event Logo (Optional)
+                  </span>
+                  <span className="text-[11px] text-muted-foreground">
+                    PNG / WEBP
+                  </span>
+                </div>
+
+                <div className="flex aspect-[3/1] w-full items-center justify-center rounded-lg border border-dashed border-border bg-white p-3">
+                  {logoUrl.trim() ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={logoUrl}
+                      alt="Campaign logo preview"
+                      className="max-h-full max-w-full object-contain"
+                    />
+                  ) : (
+                    <div className="flex flex-col items-center gap-1 text-muted-foreground">
+                      <ImageIcon className="h-6 w-6 opacity-50" aria-hidden="true" />
+                      <span className="text-[11px]">No event logo uploaded</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                {!readOnly && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label
+                      aria-label="Upload event logo image"
+                      className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md bg-[#772583] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#5a1b63]"
+                    >
+                      {uploadingKind === "logo" ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Upload className="h-3.5 w-3.5" />
+                      )}
+                      <span>
+                        {uploadingKind === "logo"
+                          ? "Uploading..."
+                          : logoUrl
+                            ? "Replace Logo"
+                            : "Upload Logo"}
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        onChange={(e) => handleBrandingUpload("logo", e)}
+                        className="sr-only"
+                      />
+                    </label>
+                    {logoUrl && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setLogoUrl("")}
+                        className="h-8 gap-1 border-[#ba0c2f]/35 text-xs text-[#ba0c2f] hover:bg-[#ba0c2f]/10"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                        Remove
+                      </Button>
+                    )}
+                  </div>
+                )}
+
+                <details className="text-[11px] text-muted-foreground">
+                  <summary className="cursor-pointer font-medium hover:text-[#002855]">
+                    Or paste logo URL directly
+                  </summary>
+                  <div className="mt-1.5">
+                    <Label htmlFor="set-logo-url" className="sr-only">
+                      Event Logo URL
+                    </Label>
+                    <Input
+                      id="set-logo-url"
+                      disabled={readOnly}
+                      value={logoUrl}
+                      onChange={(e) => setLogoUrl(e.target.value)}
+                      placeholder="https://res.cloudinary.com/..."
+                      className="h-8 bg-white text-xs"
+                    />
+                  </div>
+                </details>
+              </div>
             </div>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="set-header-url">Header Banner URL</Label>
-              <div className="flex gap-2">
+          {/* Visual Accent Color Picker (IEEE Brand Defaults) + Website URL */}
+          <div className="grid gap-4 lg:grid-cols-2">
+            <div className="min-w-0 space-y-2.5 rounded-xl border border-border bg-[#f8f9fb] p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <Label
+                  htmlFor="set-accent"
+                  className="flex items-center gap-1.5 text-xs font-bold text-[#002855]"
+                >
+                  <Palette className="h-3.5 w-3.5 text-[#772583]" aria-hidden="true" />
+                  <span>Accent Color (IEEE Brand Presets)</span>
+                </Label>
+                <span className="font-mono text-[11px] font-semibold uppercase text-muted-foreground">
+                  {accentColor || "#ffc627"}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {IEEE_BRAND_SWATCHES.map((swatch) => {
+                  const active =
+                    accentColor.trim().toLowerCase() === swatch.hex.toLowerCase();
+                  const isLight = swatch.hex === "#ffc627";
+                  return (
+                    <button
+                      key={swatch.hex}
+                      type="button"
+                      disabled={readOnly}
+                      onClick={() => setAccentColor(swatch.hex)}
+                      title={`${swatch.name} (${swatch.hex})`}
+                      aria-label={`Select ${swatch.name} (${swatch.hex})`}
+                      aria-pressed={active}
+                      className={cn(
+                        "flex h-8 w-8 items-center justify-center rounded-full border-2 transition-transform hover:scale-105 disabled:opacity-50",
+                        active
+                          ? "border-[#002855] ring-2 ring-[#772583]/35 ring-offset-1"
+                          : "border-white shadow-xs"
+                      )}
+                      style={{ backgroundColor: swatch.hex }}
+                    >
+                      {active && (
+                        <Check
+                          className={cn(
+                            "h-4 w-4 stroke-[2.5]",
+                            isLight ? "text-[#002855]" : "text-white"
+                          )}
+                          aria-hidden="true"
+                        />
+                      )}
+                    </button>
+                  );
+                })}
+
+                {/* Custom visual color wheel picker */}
+                <label
+                  title="Pick any custom accent color"
+                  className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border bg-white px-2.5 text-[11px] font-semibold text-[#002855] hover:bg-muted"
+                >
+                  <input
+                    type="color"
+                    disabled={readOnly}
+                    aria-label="Custom accent color picker"
+                    value={
+                      /^#[0-9a-fA-F]{6}$/.test(accentColor.trim())
+                        ? accentColor.trim()
+                        : "#ffc627"
+                    }
+                    onChange={(e) => setAccentColor(e.target.value)}
+                    className="h-4 w-4 cursor-pointer rounded border-0 bg-transparent p-0"
+                  />
+                  <span>Custom</span>
+                </label>
+
                 <Input
-                  id="set-header-url"
+                  id="set-accent"
                   disabled={readOnly}
-                  value={headerImageUrl}
-                  onChange={(e) => setHeaderImageUrl(e.target.value)}
-                  placeholder="https://..."
+                  value={accentColor}
+                  onChange={(e) => setAccentColor(e.target.value)}
+                  placeholder="#ffc627"
+                  className="h-8 w-24 bg-white font-mono text-xs"
                 />
-                {!readOnly && (
-                  <label className="inline-flex h-10 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-border px-2.5 text-xs font-semibold hover:bg-muted">
-                    {uploadingKind === "header" ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <Upload className="h-3.5 w-3.5" />
-                    )}
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      onChange={(e) => handleBrandingUpload("header", e)}
-                      className="sr-only"
-                    />
-                  </label>
-                )}
+              </div>
+
+              {/* Live preview strip */}
+              <div className="overflow-hidden rounded-md border border-border bg-white">
+                <div className="bg-[#772583] px-2.5 py-1 text-[10px] font-semibold text-white">
+                  Header Accent Preview
+                </div>
+                <div
+                  className="h-1.5 w-full"
+                  style={{
+                    backgroundColor: /^#[0-9a-fA-F]{6}$/.test(accentColor.trim())
+                      ? accentColor.trim()
+                      : "#ffc627",
+                  }}
+                />
               </div>
             </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="set-logo-url">Event Logo URL</Label>
-              <div className="flex gap-2">
-                <Input
-                  id="set-logo-url"
-                  disabled={readOnly}
-                  value={logoUrl}
-                  onChange={(e) => setLogoUrl(e.target.value)}
-                  placeholder="https://..."
-                />
-                {!readOnly && (
-                  <label className="inline-flex h-10 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-border px-2.5 text-xs font-semibold hover:bg-muted">
-                    {uploadingKind === "logo" ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <Upload className="h-3.5 w-3.5" />
-                    )}
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      onChange={(e) => handleBrandingUpload("logo", e)}
-                      className="sr-only"
-                    />
-                  </label>
-                )}
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="set-website">Event Website URL (embs.ieeecusb.org)</Label>
+            <div className="min-w-0 space-y-2 rounded-xl border border-border bg-[#f8f9fb] p-3.5">
+              <Label htmlFor="set-website" className="text-xs font-bold text-[#002855]">
+                Event Website URL (embs.ieeecusb.org)
+              </Label>
               <Input
                 id="set-website"
                 disabled={readOnly}
                 value={websiteUrl}
                 onChange={(e) => setWebsiteUrl(e.target.value)}
                 placeholder="https://embs.ieeecusb.org/events/cubes"
+                className="bg-white"
               />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="set-accent">Accent Hex Color</Label>
-              <Input
-                id="set-accent"
-                disabled={readOnly}
-                value={accentColor}
-                onChange={(e) => setAccentColor(e.target.value)}
-                placeholder="#ffc627"
-              />
+              <p className="text-[11px] text-muted-foreground">
+                Displays a back-link button in the public event header pointing to
+                your editorial event mini-site.
+              </p>
             </div>
           </div>
 
@@ -927,18 +1170,28 @@ export function SettingsTab({
                 className="h-9 sm:col-span-2"
               />
               <select
+                aria-label={`Field type for ${cf.label || cf.key}`}
                 disabled={readOnly}
                 value={cf.type}
-                onChange={(e) =>
+                onChange={(e) => {
+                  const nextType = e.target.value as CustomFieldType;
+                  const allowsValidator =
+                    nextType === "text" || nextType === "textarea";
                   setCustomFields((prev) =>
                     prev.map((item, i) =>
                       i === idx
-                        ? { ...item, type: e.target.value as CustomFieldType }
+                        ? {
+                            ...item,
+                            type: nextType,
+                            ...(allowsValidator
+                              ? {}
+                              : { validator: undefined, pattern: undefined }),
+                          }
                         : item
                     )
-                  )
-                }
-                className="h-9 rounded-md border border-input bg-white px-2 text-xs"
+                  );
+                }}
+                className="h-9 rounded-md border border-input bg-white pl-2.5 pr-8 text-xs"
               >
                 <option value="text">Text</option>
                 <option value="textarea">Textarea</option>
@@ -947,33 +1200,46 @@ export function SettingsTab({
                 <option value="image">Image Upload</option>
                 <option value="pdf">PDF Upload</option>
               </select>
-              <select
-                disabled={readOnly}
-                value={cf.validator ?? ""}
-                onChange={(e) =>
-                  setCustomFields((prev) =>
-                    prev.map((item, i) =>
-                      i === idx
-                        ? {
-                            ...item,
-                            validator: (e.target.value || undefined) as
-                              | CustomFieldValidator
-                              | undefined,
-                          }
-                        : item
+              {cf.type === "text" || cf.type === "textarea" ? (
+                <select
+                  aria-label={`Validator for ${cf.label || cf.key}`}
+                  disabled={readOnly}
+                  value={cf.validator ?? ""}
+                  onChange={(e) =>
+                    setCustomFields((prev) =>
+                      prev.map((item, i) =>
+                        i === idx
+                          ? {
+                              ...item,
+                              validator: (e.target.value || undefined) as
+                                | CustomFieldValidator
+                                | undefined,
+                            }
+                          : item
+                      )
                     )
-                  )
-                }
-                className="h-9 rounded-md border border-input bg-white px-2 text-xs"
-              >
-                <option value="">No validator</option>
-                <option value="url">URL</option>
-                <option value="email">Email</option>
-                <option value="eg_phone">EG Phone</option>
-                <option value="eg_national_id">EG National ID</option>
-                <option value="numeric">Numeric</option>
-                <option value="regex">Regex</option>
-              </select>
+                  }
+                  className="h-9 rounded-md border border-input bg-white pl-2.5 pr-8 text-xs"
+                >
+                  <option value="">No validator</option>
+                  <option value="url">URL</option>
+                  <option value="email">Email</option>
+                  <option value="eg_phone">EG Phone</option>
+                  <option value="eg_national_id">EG National ID</option>
+                  <option value="numeric">Numeric</option>
+                  <option value="regex">Regex</option>
+                </select>
+              ) : (
+                <span className="flex h-9 items-center rounded-md border border-dashed border-border bg-white/60 px-2.5 text-[11px] text-muted-foreground">
+                  {cf.type === "image"
+                    ? "JPG/PNG/WEBP"
+                    : cf.type === "pdf"
+                      ? "PDF file"
+                      : cf.type === "select"
+                        ? "Dropdown"
+                        : "Boolean"}
+                </span>
+              )}
               <div className="flex items-center justify-between gap-2">
                 <label className="flex items-center gap-1">
                   <input
@@ -1199,6 +1465,7 @@ export function SettingsTab({
                           type="button"
                           size="sm"
                           variant="outline"
+                          aria-label={`Delete session ${s.name}`}
                           onClick={async () => {
                             await updateCampaignSessionAction(
                               campaign.slug,
@@ -1215,6 +1482,7 @@ export function SettingsTab({
                           type="button"
                           size="sm"
                           variant="outline"
+                          aria-label={`Delete session ${s.name}`}
                           onClick={async () => {
                             if (
                               window.confirm(

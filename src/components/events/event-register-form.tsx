@@ -347,7 +347,7 @@ export function EventRegisterForm({
             required
             value={isMale}
             onChange={(e) => setIsMale(e.target.value)}
-            className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00629b]"
+            className="h-10 w-full rounded-md border border-input bg-background pl-3 pr-8 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00629b]"
           >
             <option value="">Select gender...</option>
             <option value="male">Male</option>
@@ -581,7 +581,7 @@ export function EventRegisterForm({
                           [field.key]: e.target.value,
                         }))
                       }
-                      className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00629b]"
+                      className="h-10 w-full rounded-md border border-input bg-background pl-3 pr-8 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00629b]"
                     >
                       <option value="">Select an option...</option>
                       {(field.options ?? []).map((opt) => (

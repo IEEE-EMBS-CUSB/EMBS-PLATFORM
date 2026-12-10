@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, useTransition, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -70,7 +70,17 @@ export function CampaignsDirectoryView({
   campaigns,
 }: CampaignsDirectoryViewProps) {
   const router = useRouter();
+  const [isPendingSeason, startSeasonTransition] = useTransition();
   const [modalOpen, setModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (!modalOpen) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") setModalOpen(false);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [modalOpen]);
 
   // Create form state
   const [title, setTitle] = useState("");
@@ -101,7 +111,9 @@ export function CampaignsDirectoryView({
       nextFilter === "active"
         ? ""
         : `?season=${encodeURIComponent(nextFilter)}`;
-    router.push(`/events-admin${qs}`);
+    startSeasonTransition(() => {
+      router.push(`/events-admin${qs}`);
+    });
   }
 
   async function handleCreate(e: FormEvent) {
@@ -150,15 +162,16 @@ export function CampaignsDirectoryView({
         </div>
 
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <div className="min-w-0">
+          <div className="relative min-w-0">
             <label htmlFor="season-filter" className="sr-only">
               Filter by season
             </label>
             <select
               id="season-filter"
+              disabled={isPendingSeason}
               value={selectedSeasonFilter}
               onChange={(e) => handleSeasonChange(e.target.value)}
-              className="h-10 w-full rounded-md border border-input bg-white px-3 text-sm font-medium text-[#002855] sm:w-52"
+              className="h-10 w-full rounded-md border border-input bg-white pl-3 pr-8 text-sm font-medium text-[#002855] disabled:opacity-60 sm:w-52"
             >
               <option value="active">Active Season</option>
               <option value="all">All Seasons</option>
@@ -168,6 +181,12 @@ export function CampaignsDirectoryView({
                 </option>
               ))}
             </select>
+            {isPendingSeason && (
+              <Loader2
+                className="pointer-events-none absolute top-1/2 right-7 h-3.5 w-3.5 -translate-y-1/2 animate-spin text-[#772583]"
+                aria-hidden="true"
+              />
+            )}
           </div>
 
           {isMasterAdmin && (
@@ -409,7 +428,7 @@ export function CampaignsDirectoryView({
                     id="new-camp-season"
                     value={seasonId}
                     onChange={(e) => setSeasonId(e.target.value)}
-                    className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                    className="h-10 w-full rounded-md border border-input bg-background pl-3 pr-8 text-sm"
                   >
                     <option value="">No Season</option>
                     {seasons.map((s) => (
