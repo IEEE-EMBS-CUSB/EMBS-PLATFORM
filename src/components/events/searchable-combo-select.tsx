@@ -178,12 +178,6 @@ export function SearchableComboSelect({
         </div>
       </div>
 
-      {selectedId === "other" && otherText && (
-        <p className="text-[11px] font-medium text-[#5a1b63]">
-          Will be saved as custom (Other): <strong>{otherText}</strong>
-        </p>
-      )}
-
       {open && (
         <ul
           id={listboxId}
@@ -223,9 +217,7 @@ export function SearchableComboSelect({
                 className="flex w-full items-center gap-2 border-t border-border bg-[#f5edf7]/60 px-3 py-2 text-left text-xs font-semibold text-[#5a1b63] hover:bg-[#f5edf7]"
               >
                 <PlusCircle className="h-4 w-4 shrink-0 text-[#772583]" />
-                <span>
-                  Use &ldquo;{trimmed}&rdquo; (automatically added as Other)
-                </span>
+                <span>Use &ldquo;{trimmed}&rdquo;</span>
               </button>
             </li>
           )}

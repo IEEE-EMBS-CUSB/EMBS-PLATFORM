@@ -2,7 +2,10 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { ArrowLeft, Calendar, ExternalLink, MapPin } from "lucide-react";
 import { EmbsMark } from "@/components/brand/embs-mark";
-import { SavedTicketBanner } from "@/components/events/saved-ticket-banner";
+import {
+  SavedTicketBanner,
+  SavedTicketNavTab,
+} from "@/components/events/saved-ticket-banner";
 import type { CampaignBrandingConfig } from "@/db/schema/events";
 import { formatCairoEventDateTime } from "@/lib/events-slots";
 import { cn } from "@/lib/utils";
@@ -146,13 +149,12 @@ export function PublicEventShell({
                 </div>
               </div>
 
-              {/* Minimal Portal Task Switcher: Registration vs Sessions */}
+              {/* Minimal Portal Task Switcher: My Ticket / Registration / Sessions */}
               <nav aria-label="Event portal sections" className="flex flex-wrap items-center gap-1.5">
-                {activeSection === "ticket" && (
-                  <span className="rounded-md bg-[#772583] px-3 py-1.5 text-xs font-semibold text-white">
-                    My Ticket
-                  </span>
-                )}
+                <SavedTicketNavTab
+                  slug={slug}
+                  isActive={activeSection === "ticket"}
+                />
                 <Link
                   href={`/e/${encodeURIComponent(slug)}/register`}
                   className={cn(

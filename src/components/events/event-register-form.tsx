@@ -272,6 +272,14 @@ export function EventRegisterForm({
   }
 
   const fees = branding?.fees;
+  const hasFeeInfo = Boolean(
+    fees &&
+      (fees.amount > 0 ||
+        fees.vodafoneCash ||
+        fees.instaPay ||
+        fees.telda ||
+        fees.instructions)
+  );
 
   return (
     <form
@@ -403,6 +411,38 @@ export function EventRegisterForm({
         </div>
       </div>
 
+      {/* Event Registration Fee (shown whenever configured, even if receipt upload is not required) */}
+      {hasFeeInfo && fees && (
+        <div className="border-t border-border pt-5">
+          <div className="rounded-lg border border-[#772583]/25 bg-[#f5edf7] p-4 text-sm">
+            <div className="flex items-center gap-2 font-bold text-[#5a1b63]">
+              <CreditCard className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>
+                Registration Fee: {fees.amount} {fees.currency}
+              </span>
+            </div>
+            <div className="mt-2 space-y-1 text-xs text-[#002855]">
+              {fees.vodafoneCash && (
+                <p>
+                  <strong>Vodafone Cash:</strong> {fees.vodafoneCash}
+                </p>
+              )}
+              {fees.instaPay && (
+                <p>
+                  <strong>InstaPay:</strong> {fees.instaPay}
+                </p>
+              )}
+              {fees.telda && (
+                <p>
+                  <strong>Telda:</strong> {fees.telda}
+                </p>
+              )}
+              {fees.instructions && <p className="mt-1">{fees.instructions}</p>}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Conditional Verification Uploads */}
       {(requiresNationalId || requiresPayment) && (
         <div className="space-y-4 border-t border-border pt-5">
@@ -410,35 +450,6 @@ export function EventRegisterForm({
             <FileUp className="h-4 w-4 text-[#772583]" aria-hidden="true" />
             <span>Verification Documents</span>
           </h3>
-
-          {requiresPayment && fees && (
-            <div className="rounded-lg border border-[#772583]/25 bg-[#f5edf7] p-4 text-sm">
-              <div className="flex items-center gap-2 font-bold text-[#5a1b63]">
-                <CreditCard className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>
-                  Registration Fee: {fees.amount} {fees.currency}
-                </span>
-              </div>
-              <div className="mt-2 space-y-1 text-xs text-[#002855]">
-                {fees.vodafoneCash && (
-                  <p>
-                    <strong>Vodafone Cash:</strong> {fees.vodafoneCash}
-                  </p>
-                )}
-                {fees.instaPay && (
-                  <p>
-                    <strong>InstaPay:</strong> {fees.instaPay}
-                  </p>
-                )}
-                {fees.telda && (
-                  <p>
-                    <strong>Telda:</strong> {fees.telda}
-                  </p>
-                )}
-                {fees.instructions && <p className="mt-1">{fees.instructions}</p>}
-              </div>
-            </div>
-          )}
 
           <div className="grid gap-4 sm:grid-cols-2">
             {requiresNationalId && (

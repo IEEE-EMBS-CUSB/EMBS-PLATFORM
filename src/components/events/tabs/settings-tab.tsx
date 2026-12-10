@@ -724,8 +724,16 @@ export function SettingsTab({
             </div>
           </div>
 
-          {requiresPayment && (
-            <div className="grid gap-3 rounded-lg border border-[#772583]/20 bg-[#f5edf7]/50 p-4 sm:grid-cols-2">
+          <div className="space-y-2 rounded-lg border border-[#772583]/20 bg-[#f5edf7]/50 p-4">
+            <div>
+              <p className="text-xs font-bold text-[#5a1b63]">
+                Registration Fee &amp; Payment Info (Optional)
+              </p>
+              <p className="text-[11px] text-muted-foreground">
+                Shown on the registration page whenever a fee is set — even if payment receipt upload is turned off (e.g. pay at the door).
+              </p>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="set-fee-amt">Fee Amount</Label>
                 <Input
@@ -783,7 +791,7 @@ export function SettingsTab({
                 />
               </div>
             </div>
-          )}
+          </div>
         </div>
 
         {/* Per-Category Booking Caps */}

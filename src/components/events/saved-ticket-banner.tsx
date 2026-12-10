@@ -22,6 +22,35 @@ interface LiveTicketStatus {
   bookingsCount: number;
 }
 
+export function SavedTicketNavTab({
+  slug,
+  isActive,
+}: {
+  slug: string;
+  isActive: boolean;
+}) {
+  const stored = useStoredEventTicket(slug);
+
+  if (isActive) {
+    return (
+      <span className="rounded-md bg-[#772583] px-3 py-1.5 text-xs font-semibold text-white">
+        My Ticket
+      </span>
+    );
+  }
+
+  if (!stored) return null;
+
+  return (
+    <Link
+      href={buildStoredTicketPath(stored)}
+      className="rounded-md border border-border bg-white px-3 py-1.5 text-xs font-semibold text-[#002855] transition-colors hover:bg-[#f5edf7]"
+    >
+      My Ticket
+    </Link>
+  );
+}
+
 export function SavedTicketBanner({ slug }: { slug: string }) {
   const stored = useStoredEventTicket(slug);
   const [live, setLive] = useState<LiveTicketStatus | null>(null);

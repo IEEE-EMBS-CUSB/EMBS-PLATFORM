@@ -5,7 +5,10 @@ import { EventRegisterForm } from "@/components/events/event-register-form";
 import { SessionBookingForm } from "@/components/events/session-booking-form";
 import { AttendeeQrCheckInView } from "@/components/events/attendee-qr-checkin-view";
 import { AttendeeTicketView } from "@/components/events/attendee-ticket-view";
-import { SavedTicketBanner } from "@/components/events/saved-ticket-banner";
+import {
+  SavedTicketBanner,
+  SavedTicketNavTab,
+} from "@/components/events/saved-ticket-banner";
 import {
   loadStoredEventTicket,
   saveStoredEventTicket,
@@ -86,11 +89,39 @@ describe("Events UI Components", () => {
     expect(screen.getByText(/150 EGP/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/T-Shirt Size \*/i)).toBeInTheDocument();
 
-    // Typing an unlisted university automatically marks it as custom (Other)
+    // Typing an unlisted university shows clean "Use ..." option without exposing "Other" internals
     await user.type(screen.getByLabelText(/University \*/i), "My Custom Uni");
-    expect(
-      screen.getByText(/Will be saved as custom \(Other\):/i)
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Use “My Custom Uni”/i)).toBeInTheDocument();
+    expect(screen.queryByText(/saved as custom \(Other\)/i)).toBeNull();
+  });
+
+  it("EventRegisterForm still shows configured fee even when payment receipt upload is not required", () => {
+    render(
+      <EventRegisterForm
+        slug="cubes-2026"
+        title="CUBES 2026"
+        isRegistrationOpen={true}
+        remainingRegistrations={20}
+        requiresNationalId={false}
+        requiresPayment={false}
+        requiresApproval={false}
+        hasSessions={false}
+        branding={{
+          fees: {
+            amount: 100,
+            currency: "EGP",
+            instructions: "Pay at the registration desk.",
+          },
+        }}
+        customFields={[]}
+        universities={[{ id: 1, name: "Cairo University" }]}
+        faculties={[{ id: 1, name: "Engineering" }]}
+      />
+    );
+
+    expect(screen.getByText(/Registration Fee: 100 EGP/i)).toBeInTheDocument();
+    expect(screen.getByText(/Pay at the registration desk\./i)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Payment Receipt Screenshot/i)).toBeNull();
   });
 
   it("EventRegisterForm renders closed state cleanly when registration is closed", () => {
@@ -473,6 +504,7 @@ describe("Events UI Components", () => {
 
     render(
       <>
+        <SavedTicketNavTab slug="cubes-2026" isActive={false} />
         <SavedTicketBanner slug="cubes-2026" />
         <SessionBookingForm
           slug="cubes-2026"
@@ -492,6 +524,13 @@ describe("Events UI Components", () => {
           }}
         />
       </>
+    );
+
+    // My Ticket nav tab remains visible & clickable on Registration/Sessions when ticket is saved
+    const navTab = screen.getByRole("link", { name: /^My Ticket$/i });
+    expect(navTab).toHaveAttribute(
+      "href",
+      "/e/cubes-2026/ticket/reg-99?t=tok-abc"
     );
 
     // Banner loads live attendance status ("Checked In" + "2 sessions booked")
