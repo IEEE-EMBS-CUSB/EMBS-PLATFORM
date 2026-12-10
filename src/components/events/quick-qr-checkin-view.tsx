@@ -10,7 +10,6 @@ import {
   Camera,
   CameraOff,
   CheckCircle2,
-  ExternalLink,
   Loader2,
   QrCode,
   RefreshCw,
@@ -55,6 +54,7 @@ interface QuickQrCheckInViewProps {
   hasSessions: boolean;
   hasCatering: boolean;
   canManageCatering: boolean;
+  initialResult?: QuickScanCheckInResult | null;
   sessions: SessionOption[];
   attendees: QuickAttendeeLite[];
 }
@@ -71,6 +71,7 @@ export function QuickQrCheckInView({
   hasSessions,
   hasCatering,
   canManageCatering,
+  initialResult = null,
   sessions,
   attendees,
 }: QuickQrCheckInViewProps) {
@@ -95,7 +96,7 @@ export function QuickQrCheckInView({
   const [processing, setProcessing] = useState(false);
   const [scanError, setScanError] = useState<string | null>(null);
   const [latestResult, setLatestResult] = useState<QuickScanCheckInResult | null>(
-    null
+    initialResult
   );
   const [history, setHistory] = useState<ScanHistoryEntry[]>([]);
 
@@ -278,8 +279,7 @@ export function QuickQrCheckInView({
       if (latestResult.sessionBooking) {
         const res = await resetBookingAttendanceAction(
           campaignSlug,
-          latestResult.sessionBooking.bookingId,
-          latestResult.attendee.id
+          latestResult.sessionBooking.bookingId
         );
         if (res.ok) {
           setLatestResult(null);
@@ -577,13 +577,6 @@ export function QuickQrCheckInView({
                 </p>
               )}
             </div>
-
-            <Link
-              href={`/events-admin/${encodeURIComponent(campaignSlug)}/attendees/${encodeURIComponent(latestResult.attendee.id)}`}
-              className="inline-flex shrink-0 items-center gap-1 rounded-md border border-border bg-white px-2.5 py-1.5 text-xs font-semibold text-[#00629b] hover:bg-muted"
-            >
-              Full Card <ExternalLink className="h-3 w-3" />
-            </Link>
           </div>
 
           {(latestResult.outcome === "checked_in_now" ||

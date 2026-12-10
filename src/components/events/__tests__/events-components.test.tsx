@@ -3,7 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { EventRegisterForm } from "@/components/events/event-register-form";
 import { SessionBookingForm } from "@/components/events/session-booking-form";
-import { AttendeeQrCheckInView } from "@/components/events/attendee-qr-checkin-view";
+import { QuickQrCheckInView } from "@/components/events/quick-qr-checkin-view";
 import { AttendeeTicketView } from "@/components/events/attendee-ticket-view";
 import {
   SavedTicketBanner,
@@ -218,52 +218,38 @@ describe("Events UI Components", () => {
     vi.unstubAllGlobals();
   });
 
-  it("AttendeeQrCheckInView triggers one-tap arrival, catering, and session attendance confirmations", async () => {
+  it("QuickQrCheckInView renders an initial QR scan result and supports catering toggle and undo check-in", async () => {
     const user = userEvent.setup();
     render(
-      <AttendeeQrCheckInView
+      <QuickQrCheckInView
         campaignSlug="cubes-2026"
         campaignTitle="CUBES 2026"
+        hasSessions={true}
         hasCatering={true}
-        canCheckIn={true}
         canManageCatering={true}
-        attendee={{
-          id: "reg-1",
-          name: "Nadia Karim",
-          email: "nadia@cu.edu.eg",
-          phone: "+201012345678",
-          nationalId: "30205120101234",
-          isMale: false,
-          university: "Cairo University",
-          faculty: "Engineering",
-          major: "SBME",
-          nationalIdImg: null,
-          paymentImg: null,
-          isApproved: true,
-          approvedAt: "2026-09-10T10:00:00.000Z",
-          isConfirmed: false,
-          confirmedAt: null,
-          isCateringReceived: false,
-          cateringReceivedAt: null,
-          bookings: [
-            {
-              bookingId: "b-1",
-              sessionId: "s-1",
-              sessionName: "Medical Imaging",
-              category: "Workshop",
-              date: "2026-09-19T08:00:00.000Z",
-              durationMinutes: 60,
-              slotDurationMinutes: 0,
-              slotStart: null,
-              confirmedAt: null,
-            },
-          ],
+        sessions={[]}
+        attendees={[]}
+        initialResult={{
+          ok: true,
+          outcome: "checked_in_now",
+          message: "Checked in Nadia Karim!",
+          attendee: {
+            id: "reg-1",
+            name: "Nadia Karim",
+            email: "nadia@cu.edu.eg",
+            phone: "+201012345678",
+            university: "Cairo University",
+            isApproved: true,
+            isConfirmed: true,
+            confirmedAt: "2026-09-19T08:00:00.000Z",
+            isCateringReceived: false,
+          },
         }}
       />
     );
 
-    await user.click(screen.getByRole("button", { name: /Confirm Arrival/i }));
-    expect(mockConfirmArrival).toHaveBeenCalledWith("cubes-2026", "reg-1");
+    expect(screen.getByText(/Checked in Nadia Karim!/i)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Full Card/i })).toBeNull();
 
     await user.click(
       screen.getByRole("button", { name: /Mark Catering Received/i })
@@ -271,72 +257,9 @@ describe("Events UI Components", () => {
     expect(mockSetCatering).toHaveBeenCalledWith("cubes-2026", "reg-1", true);
 
     await user.click(
-      screen.getByRole("button", { name: /Confirm Attendance/i })
+      screen.getByRole("button", { name: /Undo \/ Reset Check-In/i })
     );
-    expect(mockConfirmBooking).toHaveBeenCalledWith(
-      "cubes-2026",
-      "b-1",
-      "reg-1"
-    );
-  });
-
-  it("AttendeeQrCheckInView renders QR auto-checkin banner and allows resetting arrival & session attendance", async () => {
-    const user = userEvent.setup();
-    render(
-      <AttendeeQrCheckInView
-        campaignSlug="cubes-2026"
-        campaignTitle="CUBES 2026"
-        campaignLocationName="Cairo University Main Hall"
-        hasCatering={false}
-        canCheckIn={true}
-        canManageCatering={false}
-        autoScanBanner="checked_in_now"
-        attendee={{
-          id: "reg-2",
-          name: "Omar Ali",
-          email: "omar@cu.edu.eg",
-          phone: "+201012345678",
-          nationalId: null,
-          isMale: true,
-          university: "Cairo University",
-          faculty: "Engineering",
-          major: "SBME",
-          nationalIdImg: null,
-          paymentImg: null,
-          isApproved: true,
-          approvedAt: "2026-09-10T10:00:00.000Z",
-          isConfirmed: true,
-          confirmedAt: "2026-09-19T08:00:00.000Z",
-          isCateringReceived: false,
-          cateringReceivedAt: null,
-          bookings: [
-            {
-              bookingId: "b-2",
-              sessionId: "s-1",
-              sessionName: "Medical Imaging",
-              category: "Workshop",
-              date: "2026-09-19T08:00:00.000Z",
-              location: "Hall 3201",
-              durationMinutes: 60,
-              slotDurationMinutes: 0,
-              slotStart: null,
-              confirmedAt: "2026-09-19T08:05:00.000Z",
-            },
-          ],
-        }}
-      />
-    );
-
-    expect(
-      screen.getByText(/Auto Checked In via QR Scan!/i)
-    ).toBeInTheDocument();
-    expect(screen.getByText("Hall 3201")).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: /Reset Check-In/i }));
-    expect(mockResetArrival).toHaveBeenCalledWith("cubes-2026", "reg-2");
-
-    await user.click(screen.getByRole("button", { name: /^Reset$/i }));
-    expect(mockResetBooking).toHaveBeenCalledWith("cubes-2026", "b-2", "reg-2");
+    expect(mockResetArrival).toHaveBeenCalledWith("cubes-2026", "reg-1");
   });
 
   it("AttendeeTicketView shows event location/date/QR, hides attendance/catering edits, and supports sign-up & revoke", async () => {

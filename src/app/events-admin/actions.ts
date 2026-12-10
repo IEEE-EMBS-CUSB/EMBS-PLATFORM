@@ -253,11 +253,6 @@ export async function confirmRegistrationArrivalAction(
   );
   if (res.ok) {
     safeRevalidate(slug);
-    try {
-      revalidatePath(`/events-admin/${slug}/attendees/${registrationId}`);
-    } catch {
-      // ignore
-    }
   }
   return res;
 }
@@ -275,11 +270,6 @@ export async function resetRegistrationArrivalAction(
   );
   if (res.ok) {
     safeRevalidate(slug);
-    try {
-      revalidatePath(`/events-admin/${slug}/attendees/${registrationId}`);
-    } catch {
-      // ignore
-    }
   }
   return res;
 }
@@ -299,53 +289,32 @@ export async function setRegistrationCateringAction(
   );
   if (res.ok) {
     safeRevalidate(slug);
-    try {
-      revalidatePath(`/events-admin/${slug}/attendees/${registrationId}`);
-    } catch {
-      // ignore
-    }
   }
   return res;
 }
 
 export async function confirmBookingAttendanceAction(
   slug: string,
-  bookingId: string,
-  registrationId?: string
+  bookingId: string
 ) {
   const personId = await requirePersonId();
   if (!personId) return { ok: false as const, error: "Sign in required." };
   const res = await confirmBookingAttendanceAsPerson(personId, slug, bookingId);
   if (res.ok) {
     safeRevalidate(slug);
-    if (registrationId) {
-      try {
-        revalidatePath(`/events-admin/${slug}/attendees/${registrationId}`);
-      } catch {
-        // ignore
-      }
-    }
   }
   return res;
 }
 
 export async function resetBookingAttendanceAction(
   slug: string,
-  bookingId: string,
-  registrationId?: string
+  bookingId: string
 ) {
   const personId = await requirePersonId();
   if (!personId) return { ok: false as const, error: "Sign in required." };
   const res = await resetBookingAttendanceAsPerson(personId, slug, bookingId);
   if (res.ok) {
     safeRevalidate(slug);
-    if (registrationId) {
-      try {
-        revalidatePath(`/events-admin/${slug}/attendees/${registrationId}`);
-      } catch {
-        // ignore
-      }
-    }
   }
   return res;
 }

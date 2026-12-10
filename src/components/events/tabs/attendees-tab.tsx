@@ -292,16 +292,19 @@ export function AttendeesTab({
                   <tr key={att.id} className="hover:bg-[#f8f9fb]">
                     <td className="px-3.5 py-3 align-top">
                       <div className="min-w-0">
-                        <Link
-                          href={
-                            att.ticketPath ||
-                            `/events-admin/${encodeURIComponent(campaign.slug)}/attendees/${encodeURIComponent(att.id)}`
-                          }
-                          title="Open this attendee's exact ticket & session view"
-                          className="font-semibold text-[#002855] hover:text-[#772583] hover:underline"
-                        >
-                          {att.name}
-                        </Link>
+                        {att.ticketPath ? (
+                          <Link
+                            href={att.ticketPath}
+                            title="Open this attendee's exact ticket & session view"
+                            className="font-semibold text-[#002855] hover:text-[#772583] hover:underline"
+                          >
+                            {att.name}
+                          </Link>
+                        ) : (
+                          <p className="font-semibold text-[#002855]">
+                            {att.name}
+                          </p>
+                        )}
                         <p className="text-xs text-muted-foreground">
                           {att.email}
                         </p>
@@ -340,32 +343,12 @@ export function AttendeesTab({
 
                     <td className="px-3.5 py-3 align-top">
                       <div className="flex flex-wrap gap-1.5">
-                        {att.nationalIdImg && (
-                          <a
-                            href={att.nationalIdImg}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 rounded border border-[#772583]/40 px-2 py-0.5 text-xs font-semibold text-[#772583] hover:bg-[#f5edf7]"
-                          >
-                            ID <ExternalLink className="h-3 w-3" />
-                          </a>
-                        )}
-                        {att.paymentImg && (
-                          <a
-                            href={att.paymentImg}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 rounded border border-[#00629b]/40 px-2 py-0.5 text-xs font-semibold text-[#00629b] hover:bg-[#ebf3f8]"
-                          >
-                            Receipt <ExternalLink className="h-3 w-3" />
-                          </a>
-                        )}
                         <button
                           type="button"
                           onClick={() => setInspecting(att)}
-                          className="inline-flex items-center gap-1 rounded border border-border px-2 py-0.5 text-xs font-medium text-[#002855] hover:bg-muted"
+                          className="inline-flex items-center gap-1 rounded border border-border px-2.5 py-1 text-xs font-medium text-[#002855] hover:bg-muted"
                         >
-                          <Eye className="h-3 w-3" />
+                          <Eye className="h-3.5 w-3.5" />
                           Inspect
                           {unverifiedCount > 0 && !att.isApproved && (
                             <span className="rounded-full bg-amber-100 px-1 text-[10px] font-bold text-amber-800">
@@ -773,12 +756,6 @@ export function AttendeesTab({
                       )}
                     </Button>
                   )}
-                  <Link
-                    href={`/events-admin/${encodeURIComponent(campaign.slug)}/attendees/${encodeURIComponent(inspecting.id)}`}
-                    className="text-xs font-medium text-muted-foreground hover:text-[#00629b] hover:underline"
-                  >
-                    Staff Check-In &rarr;
-                  </Link>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {inspecting.isApproved && permissions.canApprove && (

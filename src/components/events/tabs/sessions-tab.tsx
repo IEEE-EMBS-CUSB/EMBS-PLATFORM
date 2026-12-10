@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
@@ -265,12 +264,9 @@ export function SessionsTab({
                     return (
                       <tr key={b.bookingId} className="hover:bg-[#f8f9fb]">
                         <td className="px-3.5 py-2.5">
-                          <Link
-                            href={`/events-admin/${encodeURIComponent(campaign.slug)}/attendees/${encodeURIComponent(b.registrationId)}`}
-                            className="font-semibold text-[#002855] hover:text-[#772583] hover:underline"
-                          >
+                          <p className="font-semibold text-[#002855]">
                             {b.name}
-                          </Link>
+                          </p>
                           <p className="text-xs text-muted-foreground">
                             {b.email}
                           </p>
