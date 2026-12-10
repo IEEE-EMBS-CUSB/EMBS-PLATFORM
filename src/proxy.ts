@@ -48,6 +48,10 @@ function isHrPortalPath(pathname: string): boolean {
   return pathname === "/hr" || pathname.startsWith("/hr/");
 }
 
+function isEventsAdminPath(pathname: string): boolean {
+  return pathname === "/events-admin" || pathname.startsWith("/events-admin/");
+}
+
 export function proxy(request: NextRequest) {
   const { pathname, searchParams } = request.nextUrl;
   const rawToken = request.cookies.get(SESSION_COOKIE_NAME)?.value;
@@ -95,6 +99,17 @@ export function proxy(request: NextRequest) {
 
   // QR Check-In Deep-Link Guard — preserve scanned code across login
   if (pathname === "/checkin") {
+    if (!sessionUser) {
+      const fullPath = `${pathname}${request.nextUrl.search}`;
+      const loginUrl = new URL("/login", request.url);
+      loginUrl.searchParams.set("next", fullPath);
+      return attachSessionCookie(NextResponse.redirect(loginUrl));
+    }
+    return attachSessionCookie(NextResponse.next());
+  }
+
+  // Events Workspace Guard — preserve scanned QR attendee URL across login
+  if (isEventsAdminPath(pathname)) {
     if (!sessionUser) {
       const fullPath = `${pathname}${request.nextUrl.search}`;
       const loginUrl = new URL("/login", request.url);
@@ -182,5 +197,6 @@ export const config = {
     "/member/:path*",
     "/attendee/:path*",
     "/hr/:path*",
+    "/events-admin/:path*",
   ],
 };

@@ -9,21 +9,24 @@ import {
   toContextPickerOptions,
 } from "@/services/context.service";
 import { getHrNavNotifications } from "@/services/notifications.service";
+import { canAccessEventsWorkspace } from "@/services/events/access.service";
 
 export default async function HrLayout({ children }: { children: ReactNode }) {
   const { session, profile } = await requireOperationalSession();
 
-  const [eligibleContexts, activeSeasonName, navBadges] = await Promise.all([
-    listEligibleContextsForPerson(session.personId),
-    db
-      .select({ name: schema.seasons.name })
-      .from(schema.seasons)
-      .where(eq(schema.seasons.status, "active"))
-      .limit(1)
-      .then(([activeSeason]) => activeSeason?.name ?? "Active Season")
-      .catch(() => "Active Season"),
-    getHrNavNotifications(profile),
-  ]);
+  const [eligibleContexts, activeSeasonName, navBadges, showEventsWorkspace] =
+    await Promise.all([
+      listEligibleContextsForPerson(session.personId),
+      db
+        .select({ name: schema.seasons.name })
+        .from(schema.seasons)
+        .where(eq(schema.seasons.status, "active"))
+        .limit(1)
+        .then(([activeSeason]) => activeSeason?.name ?? "Active Season")
+        .catch(() => "Active Season"),
+      getHrNavNotifications(profile),
+      canAccessEventsWorkspace(session.personId).catch(() => false),
+    ]);
 
   return (
     <HrShell
@@ -42,6 +45,7 @@ export default async function HrLayout({ children }: { children: ReactNode }) {
       activeMembershipId={session.participantId}
       activeTrackedCommitteeId={profile.trackedCommitteeId ?? null}
       navBadges={navBadges}
+      showEventsWorkspace={showEventsWorkspace}
     >
       {children}
     </HrShell>

@@ -10,6 +10,7 @@ import {
   toContextPickerOptions,
 } from "@/services/context.service";
 import { getMemberNavNotifications } from "@/services/notifications.service";
+import { canAccessEventsWorkspace } from "@/services/events/access.service";
 import type { MembershipRole } from "@/lib/auth-helpers";
 
 export default async function MemberPortalLayout({
@@ -18,15 +19,17 @@ export default async function MemberPortalLayout({
   children: React.ReactNode;
 }) {
   const session = await requireMemberSession();
-  const [profile, opProfile, eligibleContexts, navBadges] = await Promise.all([
-    getMemberProfile(session.participantId),
-    getOperationalUserProfile(
-      session.participantId,
-      session.trackedCommitteeId
-    ),
-    listEligibleContextsForPerson(session.personId),
-    getMemberNavNotifications(session.participantId, session.personId),
-  ]);
+  const [profile, opProfile, eligibleContexts, navBadges, showEventsWorkspace] =
+    await Promise.all([
+      getMemberProfile(session.participantId),
+      getOperationalUserProfile(
+        session.participantId,
+        session.trackedCommitteeId
+      ),
+      listEligibleContextsForPerson(session.personId),
+      getMemberNavNotifications(session.participantId, session.personId),
+      canAccessEventsWorkspace(session.personId).catch(() => false),
+    ]);
 
   if (!profile) {
     redirect("/login?session=invalid");
@@ -62,6 +65,7 @@ export default async function MemberPortalLayout({
       activeMembershipId={session.participantId}
       activeTrackedCommitteeId={session.trackedCommitteeId ?? null}
       navBadges={navBadges}
+      showEventsWorkspace={showEventsWorkspace}
     >
       {children}
     </PortalShell>

@@ -6,6 +6,7 @@ import { useState, type ReactNode } from "react";
 import {
   BarChart3,
   CalendarCheck,
+  CalendarDays,
   CheckSquare,
   ClipboardCheck,
   ClipboardList,
@@ -124,6 +125,7 @@ interface PortalShellProps {
   activeMembershipId?: string | null;
   activeTrackedCommitteeId?: string | null;
   navBadges?: NavBadgeMap;
+  showEventsWorkspace?: boolean;
   children: ReactNode;
 }
 
@@ -136,6 +138,7 @@ export function PortalShell({
   activeMembershipId,
   activeTrackedCommitteeId,
   navBadges,
+  showEventsWorkspace = false,
   children,
 }: PortalShellProps) {
   const pathname = usePathname();
@@ -242,6 +245,15 @@ export function PortalShell({
           </div>
 
           <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+            {showEventsWorkspace && (
+              <Link
+                href="/events-admin"
+                className="hidden items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-white/90 transition-colors hover:bg-white/15 hover:text-white md:inline-flex"
+              >
+                <CalendarDays className="h-4 w-4" aria-hidden="true" />
+                <span>Events</span>
+              </Link>
+            )}
             <Link
               href="/leaderboards"
               className="hidden items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-white/90 transition-colors hover:bg-white/15 hover:text-white md:inline-flex"
@@ -285,6 +297,16 @@ export function PortalShell({
                   {navList(() => setMobileOpen(false))}
                 </div>
                 <div className="mt-6 space-y-2 border-t border-border pt-4">
+                  {showEventsWorkspace && (
+                    <Link
+                      href="/events-admin"
+                      onClick={() => setMobileOpen(false)}
+                      className="flex min-h-11 items-center gap-2 rounded-md px-3 py-2 text-sm font-semibold text-[#772583] hover:bg-[#f5edf7]"
+                    >
+                      <CalendarDays className="h-4 w-4" aria-hidden="true" />
+                      Events Workspace
+                    </Link>
+                  )}
                   <Link
                     href="/leaderboards"
                     onClick={() => setMobileOpen(false)}

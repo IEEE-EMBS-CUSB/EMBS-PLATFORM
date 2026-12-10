@@ -293,4 +293,27 @@ describe("Next.js session proxy", () => {
     expect(noRoleHrRes.status).toBe(307);
     expect(noRoleHrRes.headers.get("location")).toBe("http://localhost:3000/member");
   });
+
+  it("preserves /events-admin QR attendee deep-links across login redirects and allows authenticated visits", () => {
+    const unauthScan = proxy(
+      new NextRequest(
+        "http://localhost:3000/events-admin/cubes-2026/attendees/reg-123"
+      )
+    );
+    expect(unauthScan.status).toBe(307);
+    expect(unauthScan.headers.get("location")).toBe(
+      "http://localhost:3000/login?next=%2Fevents-admin%2Fcubes-2026%2Fattendees%2Freg-123"
+    );
+
+    const memberToken = makeMemberToken("member", "mem-staff-1");
+    const authScan = proxy(
+      new NextRequest(
+        "http://localhost:3000/events-admin/cubes-2026/attendees/reg-123",
+        {
+          headers: { cookie: `${SESSION_COOKIE_NAME}=${memberToken}` },
+        }
+      )
+    );
+    expect(authScan.status).toBe(200);
+  });
 });
