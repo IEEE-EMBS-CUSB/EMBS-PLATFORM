@@ -5,11 +5,14 @@ import { useRouter } from "next/navigation";
 import {
   Check,
   Copy,
+  Download,
   Loader2,
+  Pencil,
   Plus,
   Save,
   Trash2,
   Upload,
+  X,
 } from "lucide-react";
 import {
   changeCampaignStatusAction,
@@ -28,7 +31,11 @@ import type {
   CustomFieldType,
   CustomFieldValidator,
 } from "@/db/schema/events";
-import { formatCairoDateTimeLocal, formatDisplayDateTime } from "@/lib/format";
+import {
+  formatCairoDateTimeLocal,
+  formatDisplayDateTime,
+  parseTaskDueAt,
+} from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type {
   AdminCampaignViewData,
@@ -124,10 +131,33 @@ export function SettingsTab({
     campaign.brandingJson.fees?.instructions ?? ""
   );
 
+  // Per-category booking caps (`brandingJson.categoryBookingCaps`)
+  const [categoryCaps, setCategoryCaps] = useState<
+    Array<{ category: string; cap: string }>
+  >(() =>
+    Object.entries(campaign.brandingJson.categoryBookingCaps ?? {}).map(
+      ([category, cap]) => ({ category, cap: String(cap) })
+    )
+  );
+
   // Custom fields builder
   const [customFields, setCustomFields] = useState<CustomFieldDefinition[]>(
     campaign.customFieldsJson ?? []
   );
+
+  // Edit session modal state
+  const [editingSession, setEditingSession] = useState<{
+    id: string;
+    name: string;
+    category: string;
+    date: string;
+    durationMinutes: string;
+    bookingLimit: string;
+    slotDurationMinutes: string;
+    parallelCapacity: string;
+    description: string;
+  } | null>(null);
+  const [savingEditSession, setSavingEditSession] = useState(false);
 
   // New session form
   const [sessName, setSessName] = useState("");
@@ -144,9 +174,8 @@ export function SettingsTab({
 
   function toCairoIso(localDt: string): string | null {
     if (!localDt.trim()) return null;
-    // Interpret naive YYYY-MM-DDTHH:mm as Cairo time (+02:00/+03:00 resolved by Date or standard input)
-    const d = new Date(localDt);
-    return Number.isNaN(d.getTime()) ? null : d.toISOString();
+    const d = parseTaskDueAt(localDt.trim());
+    return d ? d.toISOString() : null;
   }
 
   async function copyUrl(id: string, url: string) {
@@ -204,11 +233,23 @@ export function SettingsTab({
     setSaving(true);
     setFeedback(null);
 
+    const categoryBookingCaps: Record<string, number> = {};
+    for (const row of categoryCaps) {
+      const cat = row.category.trim();
+      const num = Math.floor(Number(row.cap));
+      if (cat && Number.isFinite(num) && num > 0) {
+        categoryBookingCaps[cat] = num;
+      }
+    }
+
     const brandingJson: CampaignBrandingConfig = {
       ...(headerImageUrl.trim() ? { headerImageUrl: headerImageUrl.trim() } : {}),
       ...(logoUrl.trim() ? { logoUrl: logoUrl.trim() } : {}),
       ...(accentColor.trim() ? { accentColor: accentColor.trim() } : {}),
       ...(websiteUrl.trim() ? { websiteUrl: websiteUrl.trim() } : {}),
+      ...(Object.keys(categoryBookingCaps).length > 0
+        ? { categoryBookingCaps }
+        : {}),
       ...(feeAmount !== ""
         ? {
             fees: {
@@ -515,14 +556,49 @@ export function SettingsTab({
 
         {/* Branding & Fees */}
         <div className="space-y-4 border-t border-border pt-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h4 className="font-heading text-sm font-bold text-[#002855]">
-              Branding &amp; Payment Instructions
-            </h4>
-            <p className="text-[11px] text-muted-foreground">
-              Banner: <strong>1200×400 px</strong> (safe zone 960×280) · Logo:{" "}
-              <strong>800×320 px</strong> or <strong>512×512 px</strong> transparent PNG
-            </p>
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="font-heading text-sm font-bold text-[#002855]">
+                Branding &amp; Payment Instructions
+              </h4>
+              <p className="text-[11px] text-muted-foreground">
+                Banner: <strong>1200×400 px</strong> (safe zone 960×280) · Logo:{" "}
+                <strong>800×320 px</strong> or <strong>512×512 px</strong> transparent PNG
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-border bg-[#f8f9fb] px-3 py-2 text-[11px]">
+              <span className="font-semibold text-[#5a1b63]">
+                Design Committee Templates:
+              </span>
+              <a
+                href="/design-templates/campaign-header-banner-template-1200x400.png"
+                download
+                className="inline-flex items-center gap-1 rounded border border-border bg-white px-2 py-0.5 font-medium text-[#00629b] hover:bg-[#ebf3f8]"
+              >
+                <Download className="h-3 w-3" /> Banner PNG
+              </a>
+              <a
+                href="/design-templates/campaign-header-banner-template-1200x400.svg"
+                download
+                className="inline-flex items-center gap-1 rounded border border-border bg-white px-2 py-0.5 font-medium text-[#00629b] hover:bg-[#ebf3f8]"
+              >
+                <Download className="h-3 w-3" /> Banner SVG
+              </a>
+              <a
+                href="/design-templates/campaign-logo-horizontal-template-800x320.svg"
+                download
+                className="inline-flex items-center gap-1 rounded border border-border bg-white px-2 py-0.5 font-medium text-[#00629b] hover:bg-[#ebf3f8]"
+              >
+                <Download className="h-3 w-3" /> Logo Horiz SVG
+              </a>
+              <a
+                href="/design-templates/campaign-logo-square-template-512x512.svg"
+                download
+                className="inline-flex items-center gap-1 rounded border border-border bg-white px-2 py-0.5 font-medium text-[#00629b] hover:bg-[#ebf3f8]"
+              >
+                <Download className="h-3 w-3" /> Logo Square SVG
+              </a>
+            </div>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
@@ -665,6 +741,78 @@ export function SettingsTab({
               </div>
             </div>
           )}
+        </div>
+
+        {/* Per-Category Booking Caps */}
+        <div className="space-y-2.5 border-t border-border pt-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h4 className="font-heading text-sm font-bold text-[#002855]">
+                Per-Category Booking Caps (Optional)
+              </h4>
+              <p className="text-[11px] text-muted-foreground">
+                Limit how many sessions an attendee can book within a specific category (e.g. Career = 1).
+              </p>
+            </div>
+            {!readOnly && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  setCategoryCaps((prev) => [...prev, { category: "", cap: "1" }])
+                }
+                className="gap-1 text-xs"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Add Cap
+              </Button>
+            )}
+          </div>
+          {categoryCaps.map((row, idx) => (
+            <div key={idx} className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <Input
+                disabled={readOnly}
+                value={row.category}
+                onChange={(e) =>
+                  setCategoryCaps((prev) =>
+                    prev.map((item, i) =>
+                      i === idx ? { ...item, category: e.target.value } : item
+                    )
+                  )
+                }
+                placeholder="Category name (e.g. Career)"
+                className="h-9 sm:flex-1"
+              />
+              <Input
+                disabled={readOnly}
+                type="number"
+                min={1}
+                value={row.cap}
+                onChange={(e) =>
+                  setCategoryCaps((prev) =>
+                    prev.map((item, i) =>
+                      i === idx ? { ...item, cap: e.target.value } : item
+                    )
+                  )
+                }
+                placeholder="Max per attendee"
+                className="h-9 sm:w-36"
+              />
+              {!readOnly && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCategoryCaps((prev) => prev.filter((_, i) => i !== idx))
+                  }
+                  className="self-end text-[#ba0c2f] hover:opacity-75 sm:self-center"
+                  aria-label="Remove category cap"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+          ))}
         </div>
 
         {/* Custom Fields Builder */}
@@ -938,6 +1086,28 @@ export function SettingsTab({
                           type="button"
                           size="sm"
                           variant="outline"
+                          onClick={() =>
+                            setEditingSession({
+                              id: s.id,
+                              name: s.name,
+                              category: s.category,
+                              date: formatCairoDateTimeLocal(s.date),
+                              durationMinutes: String(s.durationMinutes),
+                              bookingLimit: String(s.bookingLimit),
+                              slotDurationMinutes: String(s.slotDurationMinutes),
+                              parallelCapacity: String(s.parallelCapacity),
+                              description: s.description ?? "",
+                            })
+                          }
+                          className="h-8 gap-1 text-xs"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                          Edit
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
                           onClick={async () => {
                             await updateCampaignSessionAction(
                               campaign.slug,
@@ -1082,6 +1252,209 @@ export function SettingsTab({
           </form>
         )}
       </div>
+
+      {/* Edit Session Modal */}
+      {editingSession && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Edit session"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+        >
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border border-border bg-white p-5 shadow-xl sm:p-6">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h3 className="font-heading text-base font-bold text-[#002855]">
+                Edit Session
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditingSession(null)}
+                className="rounded-md p-1 text-muted-foreground hover:bg-muted"
+                aria-label="Close modal"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setSavingEditSession(true);
+                setFeedback(null);
+                try {
+                  const res = await updateCampaignSessionAction(
+                    campaign.slug,
+                    editingSession.id,
+                    {
+                      name: editingSession.name.trim(),
+                      category: editingSession.category.trim() || "Workshop",
+                      date:
+                        toCairoIso(editingSession.date) ||
+                        new Date().toISOString(),
+                      durationMinutes:
+                        Number(editingSession.durationMinutes) || 0,
+                      bookingLimit: Number(editingSession.bookingLimit) || 0,
+                      slotDurationMinutes:
+                        Number(editingSession.slotDurationMinutes) || 0,
+                      parallelCapacity:
+                        Number(editingSession.parallelCapacity) || 1,
+                      description: editingSession.description.trim() || null,
+                    }
+                  );
+                  if (!res.ok) {
+                    setFeedback({
+                      type: "err",
+                      text: res.error || "Failed to update session.",
+                    });
+                    return;
+                  }
+                  setEditingSession(null);
+                  setFeedback({ type: "ok", text: "Session updated." });
+                  router.refresh();
+                } finally {
+                  setSavingEditSession(false);
+                }
+              }}
+              className="mt-4 grid gap-3 sm:grid-cols-2"
+            >
+              <div className="space-y-1 sm:col-span-2">
+                <Label htmlFor="es-name">Session Name *</Label>
+                <Input
+                  id="es-name"
+                  required
+                  value={editingSession.name}
+                  onChange={(e) =>
+                    setEditingSession((prev) =>
+                      prev ? { ...prev, name: e.target.value } : null
+                    )
+                  }
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="es-cat">Category *</Label>
+                <Input
+                  id="es-cat"
+                  required
+                  value={editingSession.category}
+                  onChange={(e) =>
+                    setEditingSession((prev) =>
+                      prev ? { ...prev, category: e.target.value } : null
+                    )
+                  }
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="es-date">Date &amp; Time (Cairo) *</Label>
+                <Input
+                  id="es-date"
+                  type="datetime-local"
+                  required
+                  value={editingSession.date}
+                  onChange={(e) =>
+                    setEditingSession((prev) =>
+                      prev ? { ...prev, date: e.target.value } : null
+                    )
+                  }
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="es-dur">Duration (min)</Label>
+                <Input
+                  id="es-dur"
+                  type="number"
+                  min={0}
+                  value={editingSession.durationMinutes}
+                  onChange={(e) =>
+                    setEditingSession((prev) =>
+                      prev ? { ...prev, durationMinutes: e.target.value } : null
+                    )
+                  }
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="es-limit">Seat Limit (plain mode)</Label>
+                <Input
+                  id="es-limit"
+                  type="number"
+                  min={0}
+                  value={editingSession.bookingLimit}
+                  onChange={(e) =>
+                    setEditingSession((prev) =>
+                      prev ? { ...prev, bookingLimit: e.target.value } : null
+                    )
+                  }
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="es-slot">Slot Duration min (0 = plain)</Label>
+                <Input
+                  id="es-slot"
+                  type="number"
+                  min={0}
+                  value={editingSession.slotDurationMinutes}
+                  onChange={(e) =>
+                    setEditingSession((prev) =>
+                      prev
+                        ? { ...prev, slotDurationMinutes: e.target.value }
+                        : null
+                    )
+                  }
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="es-par">Parallel Capacity / Slot</Label>
+                <Input
+                  id="es-par"
+                  type="number"
+                  min={1}
+                  value={editingSession.parallelCapacity}
+                  onChange={(e) =>
+                    setEditingSession((prev) =>
+                      prev
+                        ? { ...prev, parallelCapacity: e.target.value }
+                        : null
+                    )
+                  }
+                />
+              </div>
+              <div className="space-y-1 sm:col-span-2">
+                <Label htmlFor="es-desc">Description</Label>
+                <Input
+                  id="es-desc"
+                  value={editingSession.description}
+                  onChange={(e) =>
+                    setEditingSession((prev) =>
+                      prev ? { ...prev, description: e.target.value } : null
+                    )
+                  }
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2 sm:col-span-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setEditingSession(null)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={savingEditSession}
+                  className="bg-[#772583] text-white hover:bg-[#5a1b63]"
+                >
+                  {savingEditSession ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    "Save Changes"
+                  )}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
