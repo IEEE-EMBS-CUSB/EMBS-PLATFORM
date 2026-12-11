@@ -294,24 +294,6 @@ export async function cloneSeasonAsActor(
         }
       }
 
-      const rubrics = await tx
-        .select()
-        .from(schema.scoringRubrics)
-        .where(eq(schema.scoringRubrics.seasonId, sourceSeasonId));
-
-      if (rubrics.length > 0) {
-        await tx.insert(schema.scoringRubrics).values(
-          rubrics.map((r) => ({
-            seasonId: newSeason.id,
-            name: r.name,
-            maxPoints: r.maxPoints,
-            weight: r.weight,
-            leadersOnly: r.leadersOnly,
-            sortOrder: r.sortOrder,
-          }))
-        );
-      }
-
       if (options?.includeRoster) {
         const [members, sourceTrackedRows] = await Promise.all([
           tx

@@ -12,6 +12,7 @@ import type {
 import { removeCloudinaryFile } from "@/lib/cloudinary";
 import {
   buildRegistrationConfirmationEmail,
+  buildRegistrationReceivedEmail,
   buildRegistrationRejectionEmail,
 } from "@/lib/event-email-templates";
 import {
@@ -1064,32 +1065,36 @@ export async function resendRegistrationQrAsPerson(
     .limit(1);
 
   if (!reg) return { ok: false, status: 404, error: "Registration not found." };
-  if (!reg.approvedAt) {
-    return {
-      ok: false,
-      status: 400,
-      error: "Registration must be approved before resending the QR email.",
-    };
-  }
 
-  const checkInUrl = buildAttendeeCheckInUrl(access.campaign.slug, reg.id);
   const manageTicketUrl = buildAttendeeTicketUrl(
     resolvePortalOrigin(),
     access.campaign.slug,
     access.campaign.id,
     reg.id
   );
-  const emailPayload = await buildRegistrationConfirmationEmail({
-    attendeeName: reg.name,
-    campaignTitle: access.campaign.title,
-    campaignDateLabel: access.campaign.startsAt
-      ? formatCairoEventDateTime(access.campaign.startsAt)
-      : null,
-    locationName: access.campaign.locationName,
-    manageTicketUrl,
-    checkInUrl,
-    branding: (access.campaign.brandingJson ?? {}) as CampaignBrandingConfig,
-  });
+  const campaignDateLabel = access.campaign.startsAt
+    ? formatCairoEventDateTime(access.campaign.startsAt)
+    : null;
+  const branding = (access.campaign.brandingJson ?? {}) as CampaignBrandingConfig;
+
+  const emailPayload = reg.approvedAt
+    ? await buildRegistrationConfirmationEmail({
+        attendeeName: reg.name,
+        campaignTitle: access.campaign.title,
+        campaignDateLabel,
+        locationName: access.campaign.locationName,
+        manageTicketUrl,
+        checkInUrl: buildAttendeeCheckInUrl(access.campaign.slug, reg.id),
+        branding,
+      })
+    : buildRegistrationReceivedEmail({
+        attendeeName: reg.name,
+        campaignTitle: access.campaign.title,
+        campaignDateLabel,
+        locationName: access.campaign.locationName,
+        manageTicketUrl,
+        branding,
+      });
 
   try {
     const sendRes = await (deps.sendEmail ?? sendEventEmail)({

@@ -1,7 +1,6 @@
 import {
   SeasonManagerView,
   type SeasonItem,
-  type SeasonRubricSummary,
   type SeasonTrackSummary,
 } from "@/components/hr/season-manager-view";
 import { requireHrModule } from "@/lib/portal-guards";
@@ -14,9 +13,7 @@ import {
 } from "./actions";
 import {
   addCommitteeTrackAction,
-  addRubricAction,
   deleteCommitteeTrackAction,
-  removeRubricAction,
   renameCommitteeTrackAction,
 } from "@/app/hr/committees/actions";
 import { ensureDefaultTracksForSeason } from "@/services/hr-ops/committees.service";
@@ -42,7 +39,7 @@ export default async function HrSeasonsPage() {
         .map((s) => ensureDefaultTracksForSeason(s.id))
     );
 
-    const [dbCommittees, dbMembers, dbTracks, dbRubrics] = await Promise.all([
+    const [dbCommittees, dbMembers, dbTracks] = await Promise.all([
       db
         .select({
           seasonId: schema.committees.seasonId,
@@ -75,7 +72,6 @@ export default async function HrSeasonsPage() {
           asc(schema.committeeTracks.sortOrder),
           asc(schema.committeeTracks.createdAt)
         ),
-      db.select().from(schema.scoringRubrics),
     ]);
 
     const committeeCounts = new Map<string, number>();
@@ -118,19 +114,6 @@ export default async function HrSeasonsPage() {
       tracksBySeason.set(t.seasonId, list);
     }
 
-    const rubricsBySeason = new Map<string, SeasonRubricSummary[]>();
-    for (const r of dbRubrics) {
-      const list = rubricsBySeason.get(r.seasonId) ?? [];
-      list.push({
-        id: r.id,
-        name: r.name,
-        maxPoints: r.maxPoints,
-        weight: r.weight,
-        leadersOnly: r.leadersOnly,
-      });
-      rubricsBySeason.set(r.seasonId, list);
-    }
-
     seasons = dbSeasons.map((s) => ({
       id: s.id,
       name: s.name,
@@ -141,7 +124,6 @@ export default async function HrSeasonsPage() {
       memberCount: memberCounts.get(s.id) ?? 0,
       settings: normalizeSeasonSettings(s.settingsJson),
       tracks: tracksBySeason.get(s.id) ?? [],
-      rubrics: rubricsBySeason.get(s.id) ?? [],
     }));
   } catch {
     // DB offline
@@ -158,8 +140,6 @@ export default async function HrSeasonsPage() {
       onAddTrack={addCommitteeTrackAction}
       onRenameTrack={renameCommitteeTrackAction}
       onDeleteTrack={deleteCommitteeTrackAction}
-      onAddRubric={addRubricAction}
-      onRemoveRubric={removeRubricAction}
     />
   );
 }

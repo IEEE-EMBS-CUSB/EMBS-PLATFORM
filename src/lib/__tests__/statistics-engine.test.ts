@@ -153,7 +153,6 @@ function buildBaseDataset(
         personId: "p-alice",
         status: "present",
         isPunctual: true,
-        pointsAwarded: 15,
         hasOverride: false,
       },
       {
@@ -162,7 +161,6 @@ function buildBaseDataset(
         personId: "p-bob",
         status: "excused",
         isPunctual: false,
-        pointsAwarded: 0,
         hasOverride: true,
       },
       {
@@ -171,7 +169,6 @@ function buildBaseDataset(
         personId: "p-salma",
         status: "present",
         isPunctual: false,
-        pointsAwarded: 10,
         hasOverride: true,
       },
       // sess-ai-2: Alice present on-time, Bob absent, Salma present on-time
@@ -181,7 +178,6 @@ function buildBaseDataset(
         personId: "p-alice",
         status: "present",
         isPunctual: true,
-        pointsAwarded: 15,
         hasOverride: false,
       },
       {
@@ -190,7 +186,6 @@ function buildBaseDataset(
         personId: "p-bob",
         status: "absent",
         isPunctual: false,
-        pointsAwarded: 0,
         hasOverride: false,
       },
       {
@@ -199,7 +194,6 @@ function buildBaseDataset(
         personId: "p-salma",
         status: "present",
         isPunctual: true,
-        pointsAwarded: 15,
         hasOverride: false,
       },
     ],
@@ -624,8 +618,8 @@ describe("computeAdminStatistics pure engine", () => {
       ...base,
       attendance: [
         ...base.attendance.filter((a) => a.personId !== "p-bob"),
-        { sessionId: "sess-ai-1", membershipId: "mem-bob-ai", personId: "p-bob", status: "excused", isPunctual: false, pointsAwarded: 0, hasOverride: true },
-        { sessionId: "sess-ai-2", membershipId: "mem-bob-ai", personId: "p-bob", status: "excused", isPunctual: false, pointsAwarded: 0, hasOverride: true },
+        { sessionId: "sess-ai-1", membershipId: "mem-bob-ai", personId: "p-bob", status: "excused", isPunctual: false, hasOverride: true },
+        { sessionId: "sess-ai-2", membershipId: "mem-bob-ai", personId: "p-bob", status: "excused", isPunctual: false, hasOverride: true },
       ],
       // Add a bonus ledger entry for Salma (head) -> netPoints must stay 195 across eligible members!
       ledger: [

@@ -1,7 +1,7 @@
 import { db, type AppDatabase } from "@/db";
 import * as schema from "@/db/schema";
 import { and, asc, eq, isNull } from "drizzle-orm";
-import { canManageCommittees, canManageRubrics } from "@/lib/permissions";
+import { canManageCommittees } from "@/lib/permissions";
 import type { MembershipRole } from "@/lib/auth-helpers";
 import {
   DEFAULT_COMMITTEE_TRACKS,
@@ -30,14 +30,6 @@ export interface AddCommitteeInput {
   trackId?: string | null;
   category?: "technical" | "non_technical";
   slug?: string;
-  seasonId?: string;
-}
-
-export interface AddRubricInput {
-  name: string;
-  maxPoints: number;
-  weight?: string;
-  leadersOnly?: boolean;
   seasonId?: string;
 }
 
@@ -575,89 +567,6 @@ export async function removeCommitteeAsActor(
     return {
       ok: false,
       error: sanitizeDbError(err, "Failed to remove committee."),
-    };
-  }
-}
-
-export async function addRubricAsActor(
-  input: AddRubricInput,
-  actor: CommitteeActor
-) {
-  if (!canManageRubrics(actor.profile.role)) {
-    return { ok: false, error: "Unauthorized: cannot manage scoring rubrics." };
-  }
-  try {
-    const trimmedName = input.name?.trim() ?? "";
-    if (!trimmedName) {
-      return { ok: false, error: "Rubric name is required." };
-    }
-    if (
-      !Number.isInteger(input.maxPoints) ||
-      input.maxPoints <= 0 ||
-      input.maxPoints > 1000
-    ) {
-      return {
-        ok: false,
-        error: "Max points must be an integer between 1 and 1000.",
-      };
-    }
-    const weightNum = Number(input.weight ?? "1.0");
-    if (!Number.isFinite(weightNum) || weightNum <= 0 || weightNum > 10) {
-      return { ok: false, error: "Weight must be a number between 0.1 and 10." };
-    }
-
-    const seasonRes = await resolveMutableSeason(input.seasonId);
-    if (!seasonRes.ok) return { ok: false, error: seasonRes.error };
-
-    const [row] = await db
-      .insert(schema.scoringRubrics)
-      .values({
-        seasonId: seasonRes.season.id,
-        name: trimmedName,
-        maxPoints: input.maxPoints,
-        weight: weightNum.toFixed(2),
-        leadersOnly: input.leadersOnly ?? false,
-        sortOrder: 0,
-      })
-      .returning();
-
-    return { ok: true, rubricId: row.id };
-  } catch (err: unknown) {
-    return {
-      ok: false,
-      error: sanitizeDbError(err, "Failed to add scoring rubric."),
-    };
-  }
-}
-
-export async function removeRubricAsActor(
-  rubricId: string,
-  actor: CommitteeActor
-) {
-  if (!canManageRubrics(actor.profile.role)) {
-    return { ok: false, error: "Unauthorized: cannot manage scoring rubrics." };
-  }
-  try {
-    const [existing] = await db
-      .select()
-      .from(schema.scoringRubrics)
-      .where(eq(schema.scoringRubrics.id, rubricId))
-      .limit(1);
-    if (!existing) {
-      return { ok: false, error: "Rubric not found." };
-    }
-
-    const seasonRes = await resolveMutableSeason(existing.seasonId);
-    if (!seasonRes.ok) return { ok: false, error: seasonRes.error };
-
-    await db
-      .delete(schema.scoringRubrics)
-      .where(eq(schema.scoringRubrics.id, rubricId));
-    return { ok: true };
-  } catch (err: unknown) {
-    return {
-      ok: false,
-      error: sanitizeDbError(err, "Failed to remove scoring rubric."),
     };
   }
 }

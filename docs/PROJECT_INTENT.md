@@ -35,22 +35,34 @@ The platform is a database-backed management, recognition, and portal system for
 
 ## 2. Database Architecture (PostgreSQL + Drizzle ORM)
 
-Persistence runs on PostgreSQL via Drizzle ORM, defined in [`src/db/schema.ts`](../src/db/schema.ts).
+Persistence runs on PostgreSQL via Drizzle ORM, defined in [`src/db/schema.ts`](../src/db/schema.ts) and [`src/db/schema/events.ts`](../src/db/schema/events.ts).
 
-### Tables
+### Core HR & Portal Tables
 
-1. **`seasons`**: Master season record (`id`, `name`, `status: draft | active | archived`, `startDate`, `endDate`, timestamps).
-2. **`committees`**: Season-scoped committees (`id`, `seasonId`, `name`, `slug`, `category: technical | non_technical`, `isActive`, timestamps).
-3. **`roster_memberships`**: Chapter roster, role assignment, and authentication credentials (`id`, `seasonId`, `email` [indexed lowercase], `fullName`, `committeeId` [nullable], `role: master_admin | director | hr_admin | hr_member | committee_head | member | attendee`, `passwordHash`, `mustChangePassword`, `isActive`, timestamps).
-4. **`scoring_rubrics`**: Seasonal scoring weights and categories (`id`, `seasonId`, `name`, `maxPoints`, `weight`, `leadersOnly: boolean`, `sortOrder`).
-5. **`branch_sessions`**: Meetings, workshops, and events (`id`, `seasonId`, `committeeId` [nullable = branch-wide], `title`, `startsAt`, `checkinCode` [6-digit numeric check-in code], `checkinExpiresAt`, `checkinOpen: boolean`, `punctualityCutoffMinutes`, `basePoints`, `punctualityBonus`, timestamps).
-6. **`attendance_records`**: Session check-in records (`id`, `sessionId`, `membershipId`, `checkedInAt`, `isPunctual`, `pointsAwarded`, `overrideReason`). Unique on `(sessionId, membershipId)`.
-7. **`tasks`**: Assigned committee or branch deliverables (`id`, `seasonId`, `committeeId` [nullable = branch-wide], `title`, `description`, `dueAt`, `maxPoints`, timestamps).
-8. **`task_submissions`**: Member deliverables and grades (`id`, `taskId`, `membershipId`, `effortScore: 1-5`, `qualityScore: 1-5`, `timelinessScore: 1-5`, `totalPoints`, `notes`, `gradedBy`, `gradedAt`, timestamps). Unique on `(taskId, membershipId)`.
-9. **`score_ledger`**: Append-only deterministic ledger (`id`, `seasonId`, `membershipId`, `month: YYYY-MM`, `sourceType: attendance | task | bonus | penalty | manual_override`, `sourceId`, `points: integer signed`, `reason`, `createdBy`, timestamps). Partial unique index prevents duplicate point awards.
-10. **`monthly_snapshots`**: Immutable historical leaderboards (`id`, `seasonId`, `month: YYYY-MM`, `status: draft | published`, `publishedAt`, `publishedBy`, `snapshotJson`). Freezes overall Top 10 and committee Top 10 standings.
-11. **`hr_feedback`**: Performance notes and warnings (`id`, `seasonId`, `membershipId`, `content`, `isPublished: boolean`, `isWarning: boolean`, `createdBy`, timestamps).
-12. **Auth Tables** (`users`, `accounts`, `sessions_auth`, `verifications`): Session management tables.
+1. **`seasons`**: Master season record (`id`, `name`, `status: draft | active | archived`, `startDate`, `endDate`, `settingsJson`, timestamps). Grading defaults, attendance scoring, task completion modes, and feedback bonus/deduction caps live in `settingsJson`.
+2. **`committee_tracks`**: Season-scoped editable committee tracks (`id`, `seasonId`, `name`, `slug`, `description`, `sortOrder`, `createdAt`).
+3. **`committees`**: Season-scoped committees (`id`, `seasonId`, `trackId` [nullable], `name`, `slug`, `category: technical | non_technical`, `isActive`, `createdAt`).
+4. **`persons`**: Cross-season human identity and authentication credentials (`id`, `email` [unique normalized lowercase], `phoneNumber` [nullable unique normalized E.164], `fullName`, `passwordHash`, `mustChangePassword`, `passwordChangedAt`, `isActive`, timestamps).
+5. **`roster_memberships`**: Season-scoped role hats (`id`, `seasonId`, `personId`, `committeeId` [nullable home committee], `trackedCommitteeId` [nullable legacy HR tracking FK], `managedTrackId` [nullable director track FK], `role: master_admin | director | hr_admin | hr_member | committee_head | member | attendee`, `isActive`, `createdAt`). Partial unique indexes per role class prevent duplicate hats.
+6. **`hr_member_tracked_committees`**: Many-to-many join table scoping an `hr_member` membership to one or more tracked committees within a season (`id`, `seasonId`, `membershipId`, `committeeId`, `createdAt`).
+7. **`branch_sessions`**: Meetings, workshops, and events (`id`, `seasonId`, `committeeId` [nullable = branch-wide], `title`, `startsAt`, `checkinStartsAt`, `checkinEndsAt`, `punctualityStartsAt`, `checkinCode` [6-digit numeric code], `checkinOpen`, `punctualityCutoffMinutes`, `basePoints`, `punctualityBonus`, `sessionMode: offline | online`, `slideDeckUrl`, `webConferencingUrl`, `locationUrl`, `locationAddress`, `createdAt`).
+8. **`branch_session_instructors`**: Instructors assigned to a session (`id`, `seasonId`, `sessionId`, `membershipId`, `createdAt`).
+9. **`attendance_records`**: Session attendance records (`id`, `sessionId`, `membershipId`, `checkedInAt`, `statusUpdatedAt`, `status: present | excused | absent`, `isPunctual`, `overrideReason`). Unique on `(sessionId, membershipId)`. Attendance points are stored exclusively in `score_ledger` (`source_type = 'attendance'`, `source_id = attendance_records.id`); the legacy `points_awarded` column is deprecated (`DEFAULT 0`) and retained only for forward-only live DB compatibility.
+10. **`tasks`**: Assigned committee or branch work items (`id`, `seasonId`, `committeeId` [nullable = branch-wide], `title`, `description`, `dueAt`, `maxPoints`, `workType: assignment | task`, `completionMode: self_report | hr_only`, `targetType: specific_person | group` [nullable, `CHECK`-constrained], `targetGroup: everyone | all_heads | all_members | all_hr_members | committee_all | committee_heads | committee_members` [nullable, `CHECK`-constrained], `createdBy`, `createdAt`).
+11. **`task_submissions`**: Member deliverables and grades (`id`, `taskId`, `membershipId`, `effortScore: 0-5`, `qualityScore: 0-5`, `timelinessScore: 0-5`, `totalPoints`, `submissionText`, `submissionUrl`, `submittedAt`, `notes`, `gradedBy`, `gradedAt`, `createdAt`). Unique on `(taskId, membershipId)`.
+12. **`score_ledger`**: Single deterministic source of truth for member points (`id`, `seasonId`, `membershipId`, `month: YYYY-MM`, `sourceType: attendance | task | assignment | event | manual_override`, `sourceId`, `postingScope: committee | open`, `committeeId` [nullable for open postings], `points: integer signed`, `reason`, `createdBy`, `createdAt`). Partial unique index on `(membershipId, sourceType, sourceId) WHERE sourceId IS NOT NULL` prevents double-counting on edits.
+13. **`monthly_snapshots`**: Immutable historical leaderboards (`id`, `seasonId`, `month: YYYY-MM`, `status: draft | published`, `publishedAt`, `publishedBy`, `snapshotJson`, `createdAt`).
+14. **`hr_feedback`**: Performance notes, recognitions, excused absences, and warnings (`id`, `seasonId`, `membershipId`, `content`, `category: recognition | excused_absence | warning | other | internal_note`, `pointsDelta`, `isPublished`, `isWarning`, `createdBy`, `createdAt`).
+15. **`events`**: Season-scoped chapter/committee events logged by HR (`id`, `seasonId`, `committeeId`, `title`, `description`, `eventDate`, `points`, `createdBy`, `createdAt`).
+16. **`auth_rate_limits`**: PostgreSQL-backed rate limiting table (`key`, `attempts`, `windowStartedAt`, `lockedUntil`) used for login, session check-in, and public event endpoints.
+
+### Events Management Module Tables (`src/db/schema/events.ts`)
+
+17. **`campaigns`**, **`campaign_sessions`**, **`universities`**, **`faculties`**, **`event_registrations`**, **`event_bookings`**, **`event_staff`**, **`event_organizers`**, and **`event_audit_logs`** (with enums `campaign_status` and `event_staff_role`). Public attendees live in `event_registrations`, isolated from internal `persons` and `roster_memberships`.
+
+### Deprecated Legacy Tables (Retained for Forward-Only Compatibility)
+
+- **`scoring_rubrics`** (including `leaders_only`), **`member_activities`**, and **`seasonal_evaluations`** are unused legacy tables left in Postgres to preserve the forward-only live database invariant. No application workflow reads or writes them. (Custom signed session cookies are used instead of Better-Auth tables.)
 
 ---
 
@@ -87,6 +99,7 @@ The platform enforces a 7-tier role model implemented in [`src/lib/permissions.t
   - `everyone`: Broadcast to all active chapter members.
   - `all_heads`: Broadcast to all committee heads across the chapter.
   - `all_members`: Broadcast to all regular members across the chapter.
+  - `all_hr_members`: Broadcast to all active HR committee members.
   - `committee_all`: Broadcast to everyone in a selected committee (heads + members).
   - `committee_heads`: Broadcast to heads of a selected committee.
   - `committee_members`: Broadcast to members of a selected committee.
@@ -95,7 +108,7 @@ The platform enforces a 7-tier role model implemented in [`src/lib/permissions.t
 ### Live Session Check-In & Attendance (`/hr/attendance` & `/member/attendance`)
 - **Session Creation**: Committee heads (scoped to their committee) and HR admins (branch-wide or committee-specific) create sessions with defined dates, base points (default 10), and punctuality bonuses (default 5).
 - **Time-Bounded Window**: Creators set a check-in validity window (e.g., 15, 30, 45, 60, or 120 minutes) and a punctuality cutoff.
-- **6-Digit Nonce & QR Code**: Opening check-in generates a unique 6-digit numeric code and timestamped `checkinExpiresAt`. A high-contrast projector modal displays both QR and numeric codes.
+- **6-Digit Nonce & QR Code**: Opening check-in generates a persistent 6-digit numeric code with `checkinStartsAt` and `checkinEndsAt`. A high-contrast projector modal displays both QR and numeric codes.
 - **Member Self-Check-in**: Members enter the code via the `LiveCheckinCard` on `/member/attendance`. The action verifies active season, committee authorization, duplicate prevention, and window expiration. On success, attendance is recorded and points are posted directly to `score_ledger`.
 
 ### Leaderboard Publishing (`/hr/publishing` & `/leaderboards`)
@@ -111,7 +124,7 @@ Access is enforced server-side via `src/proxy.ts` and portal layout guards:
 
 - `/login`: Unified credentials authentication with automated landing destination resolution (`/hr`, `/member`, or `/attendee` based on role).
 - `/hr/*`: Accessible to operational roles (`master_admin`, `director`, `hr_admin`, `hr_member`, `committee_head`). Sub-navigation tabs are filtered by role permissions.
-- `/member/*`: Accessible to all active roster members. Includes performance metrics, attendance log with live check-in, task deliverables, and published feedback.
+- `/member/*`: Accessible to all active roster members. Includes performance metrics, attendance log with live check-in, task deliverables, and published feedback. Member navigation badges (`getMemberNavNotifications`) are strictly scoped to the currently active pinned `membershipId` (strict per-committee context separation), so switching contexts hides due assignments/tasks, live committee check-ins, and feedback belonging to a person's other hats until they switch back.
 - `/attendee/*`: Accessible to attendees. Isolated from member ranking ladders, points, and HR notes.
 - `/leaderboards/*`: Public view of frozen monthly rankings and committee standings.
 

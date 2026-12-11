@@ -1123,13 +1123,6 @@ export async function updateSessionAsActor(
               ? 0
               : effectiveBasePoints + (rec.isPunctual ? effectivePunctualityBonus : 0);
 
-          if (nextPoints !== rec.pointsAwarded) {
-            await tx
-              .update(schema.attendanceRecords)
-              .set({ pointsAwarded: nextPoints })
-              .where(eq(schema.attendanceRecords.id, rec.id));
-          }
-
           if (!isAttendee) {
             if (nextPoints > 0) {
               await upsertScoreLedgerEntry(tx, {
@@ -1535,6 +1528,29 @@ export async function getSessionAttendanceRosterAsActor(
       existingRecords.map((r) => [r.membershipId, r])
     );
 
+    const recordIds = existingRecords.map((r) => r.id);
+    const attendanceLedgerRows =
+      recordIds.length > 0
+        ? await db
+            .select({
+              sourceId: schema.scoreLedger.sourceId,
+              points: schema.scoreLedger.points,
+            })
+            .from(schema.scoreLedger)
+            .where(
+              and(
+                eq(schema.scoreLedger.sourceType, "attendance"),
+                inArray(schema.scoreLedger.sourceId, recordIds)
+              )
+            )
+        : [];
+    const ledgerPointsByRecordId = new Map<string, number>();
+    for (const row of attendanceLedgerRows) {
+      if (row.sourceId) {
+        ledgerPointsByRecordId.set(row.sourceId, row.points);
+      }
+    }
+
     const isCommitteeSession = session.committeeId !== null;
     const scopedRawMembers = isCommitteeSession
       ? rawMembers.filter((m) =>
@@ -1583,7 +1599,7 @@ export async function getSessionAttendanceRosterAsActor(
             : "Branch-wide",
           role: m.role as MembershipRole,
           status,
-          pointsAwarded: rec?.pointsAwarded ?? 0,
+          pointsAwarded: rec ? (ledgerPointsByRecordId.get(rec.id) ?? 0) : 0,
           checkedInAt: rec?.checkedInAt ? rec.checkedInAt.toISOString() : null,
           statusUpdatedAt: rec
             ? (rec.statusUpdatedAt ?? rec.checkedInAt).toISOString()
@@ -1716,7 +1732,6 @@ export async function setSessionMemberAttendanceAsActor(
           statusUpdatedAt: statusChangedAt,
           status: dbStatus,
           isPunctual,
-          pointsAwarded,
           overrideReason: reasonText,
         })
         .onConflictDoUpdate({
@@ -1727,7 +1742,6 @@ export async function setSessionMemberAttendanceAsActor(
           set: {
             status: dbStatus,
             isPunctual,
-            pointsAwarded,
             overrideReason: reasonText,
             statusUpdatedAt: statusChangedAt,
           },
@@ -1961,7 +1975,6 @@ export async function recordMemberCheckin(
                 checkedInAt: now,
                 statusUpdatedAt: now,
                 isPunctual,
-                pointsAwarded,
                 overrideReason: null,
               })
               .where(eq(schema.attendanceRecords.id, existing.id))
@@ -1976,7 +1989,6 @@ export async function recordMemberCheckin(
                 checkedInAt: now,
                 statusUpdatedAt: now,
                 isPunctual,
-                pointsAwarded,
               })
               .returning()
           )[0]!;

@@ -48,14 +48,6 @@ export interface SeasonTrackSummary {
   directorNames: string[];
 }
 
-export interface SeasonRubricSummary {
-  id: string;
-  name: string;
-  maxPoints: number;
-  weight: string;
-  leadersOnly: boolean;
-}
-
 export interface SeasonItem {
   id: string;
   name: string;
@@ -66,7 +58,6 @@ export interface SeasonItem {
   memberCount: number;
   settings?: SeasonSettings;
   tracks?: SeasonTrackSummary[];
-  rubrics?: SeasonRubricSummary[];
 }
 
 interface SeasonManagerViewProps {
@@ -120,16 +111,6 @@ interface SeasonManagerViewProps {
   onDeleteTrack?: (
     trackId: string
   ) => Promise<{ ok: boolean; error?: string } | void>;
-  onAddRubric?: (input: {
-    name: string;
-    maxPoints: number;
-    weight?: string;
-    leadersOnly?: boolean;
-    seasonId?: string;
-  }) => Promise<{ ok: boolean; rubricId?: string; error?: string } | void>;
-  onRemoveRubric?: (
-    rubricId: string
-  ) => Promise<{ ok: boolean; error?: string } | void>;
 }
 
 type SettingsTab = "grading" | "tracks";
@@ -156,7 +137,6 @@ export function SeasonManagerView({
       ...s,
       settings: normalizeSeasonSettings(s.settings),
       tracks: s.tracks ?? [],
-      rubrics: s.rubrics ?? [],
     }))
   );
   const [prevInitialSeasons, setPrevInitialSeasons] = useState(initialSeasons);
@@ -167,7 +147,6 @@ export function SeasonManagerView({
         ...s,
         settings: normalizeSeasonSettings(s.settings),
         tracks: s.tracks ?? [],
-        rubrics: s.rubrics ?? [],
       }))
     );
   }
@@ -316,7 +295,6 @@ export function SeasonManagerView({
             ...t,
             directorNames: includeRoster ? t.directorNames : [],
           })),
-        rubrics: cloneTargetSeason.rubrics ?? [],
       };
       setSeasons((prev) => [
         clonedItem,
@@ -398,7 +376,6 @@ export function SeasonManagerView({
             directorNames: [],
           },
         ],
-        rubrics: [],
       };
       setSeasons((prev) => [newItem, ...prev.filter((s) => s.id !== newItem.id)]);
       selectSeasonForSettings(newItem);
@@ -2017,8 +1994,7 @@ export function SeasonManagerView({
             <p className="mt-4 text-xs leading-relaxed text-foreground/80">
               This creates a new draft season and copies{" "}
               <strong>
-                grading settings, committee tracks, committees and scoring
-                rubrics
+                grading settings, committee tracks, and committees
               </strong>{" "}
               from <strong>{cloneTargetSeason.name}</strong>. Attendance and
               score records are never copied so historical records remain

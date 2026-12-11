@@ -247,7 +247,6 @@ describe("Session & Live Check-in Actions (Database-backed)", () => {
         )
       );
     expect(record).toBeDefined();
-    expect(record.pointsAwarded).toBe(15);
     expect(record.isPunctual).toBe(true);
 
     const [ledger] = await db

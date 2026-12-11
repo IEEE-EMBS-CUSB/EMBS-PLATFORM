@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
@@ -39,7 +39,9 @@ import type {
   CustomFieldType,
   CustomFieldValidator,
 } from "@/db/schema/events";
+import { compressImageLosslessly } from "@/lib/client-image-compression";
 import { buildSessionSlots } from "@/lib/events-slots";
+import { MAX_SINGLE_FILE_BYTES } from "@/lib/events-validation";
 import {
   formatCairoDateTimeLocal,
   formatDisplayDateTime,
@@ -108,9 +110,19 @@ export function SettingsTab({
 }: SettingsTabProps) {
   const router = useRouter();
   const [saving, setSaving] = useState(false);
-  const [uploadingKind, setUploadingKind] = useState<"header" | "logo" | null>(
-    null
-  );
+  const [uploadingSlots, setUploadingSlots] = useState<{
+    header: boolean;
+    logo: boolean;
+  }>({ header: false, logo: false });
+  const [slotFeedback, setSlotFeedback] = useState<{
+    header: { type: "ok" | "err"; text: string } | null;
+    logo: { type: "ok" | "err"; text: string } | null;
+  }>({ header: null, logo: null });
+  const uploadSeqRef = useRef<{ header: number; logo: number }>({
+    header: 0,
+    logo: 0,
+  });
+  const isAnyBrandingUploading = uploadingSlots.header || uploadingSlots.logo;
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
     type: "ok" | "err";
@@ -384,39 +396,82 @@ export function SettingsTab({
     kind: "header" | "logo",
     e: ChangeEvent<HTMLInputElement>
   ) {
-    const file = e.target.files?.[0];
+    const pickedFile = e.target.files?.[0];
     e.target.value = "";
-    if (!file) return;
+    if (!pickedFile) return;
 
-    setUploadingKind(kind);
-    setFeedback(null);
+    const seq = ++uploadSeqRef.current[kind];
+    setUploadingSlots((prev) => ({ ...prev, [kind]: true }));
+    setSlotFeedback((prev) => ({ ...prev, [kind]: null }));
     try {
+      const optimized = await compressImageLosslessly(pickedFile);
+      if (uploadSeqRef.current[kind] !== seq) return;
+
+      const fileToUpload = optimized.file;
+      if (fileToUpload.size > MAX_SINGLE_FILE_BYTES) {
+        setSlotFeedback((prev) => ({
+          ...prev,
+          [kind]: {
+            type: "err",
+            text: "Image exceeds the 2 MB limit even after lossless optimization.",
+          },
+        }));
+        return;
+      }
+
       const fd = new FormData();
-      fd.set("file", file);
+      fd.set("file", fileToUpload);
       fd.set("kind", kind);
       const res = await fetch(
         `/api/events-admin/${encodeURIComponent(campaign.slug)}/branding/upload`,
         { method: "POST", body: fd }
       );
-      const data = (await res.json()) as {
-        ok?: boolean;
-        url?: string;
-        error?: string;
-      };
+      if (uploadSeqRef.current[kind] !== seq) return;
+
+      const rawText = await res.text();
+      let data: { ok?: boolean; url?: string; error?: string } = {};
+      try {
+        data = rawText ? (JSON.parse(rawText) as typeof data) : {};
+      } catch {
+        data = {};
+      }
+
       if (!res.ok || !data.ok || !data.url) {
-        setFeedback({ type: "err", text: data.error || "Upload failed." });
+        const errMsg =
+          data.error ||
+          (res.status === 413
+            ? "Image exceeds the 2 MB server upload limit."
+            : `Upload failed (HTTP ${res.status}).`);
+        setSlotFeedback((prev) => ({
+          ...prev,
+          [kind]: { type: "err", text: errMsg },
+        }));
         return;
       }
       if (kind === "header") setHeaderImageUrl(data.url);
       else setLogoUrl(data.url);
-      setFeedback({
-        type: "ok",
-        text: `Uploaded ${kind} image. Click "Save Campaign Settings" to apply.`,
-      });
+
+      const savedNote =
+        optimized.savedBytes > 0
+          ? ` (losslessly saved ${Math.max(1, Math.round(optimized.savedBytes / 1024))} KB)`
+          : "";
+      setSlotFeedback((prev) => ({
+        ...prev,
+        [kind]: {
+          type: "ok",
+          text: `Uploaded ${kind} image${savedNote}. Click "Save Campaign Settings" to apply.`,
+        },
+      }));
     } catch {
-      setFeedback({ type: "err", text: "Network error uploading image." });
+      if (uploadSeqRef.current[kind] !== seq) return;
+      setSlotFeedback((prev) => ({
+        ...prev,
+        [kind]: { type: "err", text: "Network error uploading image." },
+      }));
     } finally {
-      setUploadingKind(null);
+      if (uploadSeqRef.current[kind] === seq) {
+        setUploadingSlots((prev) => ({ ...prev, [kind]: false }));
+      }
     }
   }
 
@@ -875,13 +930,13 @@ export function SettingsTab({
                       aria-label="Upload header banner image"
                       className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md bg-[#772583] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#5a1b63]"
                     >
-                      {uploadingKind === "header" ? (
+                      {uploadingSlots.header ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
                       ) : (
                         <Upload className="h-3.5 w-3.5" />
                       )}
                       <span>
-                        {uploadingKind === "header"
+                        {uploadingSlots.header
                           ? "Uploading..."
                           : headerImageUrl
                             ? "Replace Banner"
@@ -907,6 +962,19 @@ export function SettingsTab({
                       </Button>
                     )}
                   </div>
+                )}
+                {slotFeedback.header && (
+                  <p
+                    role="status"
+                    className={cn(
+                      "text-[11px] font-medium",
+                      slotFeedback.header.type === "ok"
+                        ? "text-[#1e6b0a]"
+                        : "text-[#ba0c2f]"
+                    )}
+                  >
+                    {slotFeedback.header.text}
+                  </p>
                 )}
 
                 <details className="text-[11px] text-muted-foreground">
@@ -966,13 +1034,13 @@ export function SettingsTab({
                       aria-label="Upload event logo image"
                       className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md bg-[#772583] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#5a1b63]"
                     >
-                      {uploadingKind === "logo" ? (
+                      {uploadingSlots.logo ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
                       ) : (
                         <Upload className="h-3.5 w-3.5" />
                       )}
                       <span>
-                        {uploadingKind === "logo"
+                        {uploadingSlots.logo
                           ? "Uploading..."
                           : logoUrl
                             ? "Replace Logo"
@@ -998,6 +1066,19 @@ export function SettingsTab({
                       </Button>
                     )}
                   </div>
+                )}
+                {slotFeedback.logo && (
+                  <p
+                    role="status"
+                    className={cn(
+                      "text-[11px] font-medium",
+                      slotFeedback.logo.type === "ok"
+                        ? "text-[#1e6b0a]"
+                        : "text-[#ba0c2f]"
+                    )}
+                  >
+                    {slotFeedback.logo.text}
+                  </p>
                 )}
 
                 <details className="text-[11px] text-muted-foreground">
@@ -1553,15 +1634,17 @@ export function SettingsTab({
               )}
               <Button
                 type="submit"
-                disabled={saving}
+                disabled={saving || isAnyBrandingUploading}
                 className="gap-1.5 bg-[#772583] text-white hover:bg-[#5a1b63]"
               >
-                {saving ? (
+                {saving || isAnyBrandingUploading ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
                   <Save className="h-4 w-4" />
                 )}
-                Save Campaign Settings
+                {isAnyBrandingUploading
+                  ? "Waiting for Upload..."
+                  : "Save Campaign Settings"}
               </Button>
             </div>
           </div>
@@ -1598,15 +1681,15 @@ export function SettingsTab({
               type="submit"
               form="campaign-settings-form"
               size="sm"
-              disabled={saving}
+              disabled={saving || isAnyBrandingUploading}
               className="h-9 gap-1.5 bg-[#772583] px-4 text-xs font-bold text-white hover:bg-[#5a1b63]"
             >
-              {saving ? (
+              {saving || isAnyBrandingUploading ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
                 <Save className="h-3.5 w-3.5" />
               )}
-              Save Changes
+              {isAnyBrandingUploading ? "Waiting for Upload..." : "Save Changes"}
             </Button>
           </div>
         </div>

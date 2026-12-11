@@ -2,7 +2,6 @@ import {
   CommitteesRubricsView,
   type CommitteeTrackItem,
   type CommitteeViewItem,
-  type RubricViewItem,
 } from "@/components/hr/committees-rubrics-view";
 import { requireHrModule } from "@/lib/portal-guards";
 import { db } from "@/db";
@@ -11,11 +10,9 @@ import { ensureDefaultTracksForSeason } from "@/services/hr-ops/committees.servi
 import {
   addCommitteeAction,
   addCommitteeTrackAction,
-  addRubricAction,
   assignCommitteeTrackAction,
   deleteCommitteeTrackAction,
   removeCommitteeAction,
-  removeRubricAction,
   renameCommitteeTrackAction,
 } from "./actions";
 import { and, eq, ne } from "drizzle-orm";
@@ -24,7 +21,6 @@ export default async function HrCommitteesPage() {
   const { profile } = await requireHrModule("committees");
   let tracks: CommitteeTrackItem[] = [];
   let committees: CommitteeViewItem[] = [];
-  let rubrics: RubricViewItem[] = [];
 
   try {
     const [activeSeason] = await db
@@ -37,7 +33,7 @@ export default async function HrCommitteesPage() {
       const seasonId = activeSeason.id;
       const dbTracks = await ensureDefaultTracksForSeason(seasonId);
 
-      const [dbCommittees, dbMembers, dbRubrics] = await Promise.all([
+      const [dbCommittees, dbMembers] = await Promise.all([
         db
           .select()
           .from(schema.committees)
@@ -68,10 +64,6 @@ export default async function HrCommitteesPage() {
               ne(schema.rosterMemberships.role, "attendee")
             )
           ),
-        db
-          .select()
-          .from(schema.scoringRubrics)
-          .where(eq(schema.scoringRubrics.seasonId, seasonId)),
       ]);
 
       const counts = new Map<string, number>();
@@ -117,14 +109,6 @@ export default async function HrCommitteesPage() {
           isActive: c.isActive,
           memberCount: counts.get(c.id) ?? 0,
         }));
-
-      rubrics = dbRubrics.map((r) => ({
-        id: r.id,
-        name: r.name,
-        maxPoints: r.maxPoints,
-        weight: r.weight,
-        leadersOnly: r.leadersOnly,
-      }));
     }
   } catch {
     // If DB offline during build
@@ -134,7 +118,6 @@ export default async function HrCommitteesPage() {
     <CommitteesRubricsView
       tracks={tracks.length > 0 ? tracks : undefined}
       committees={committees}
-      rubrics={rubrics}
       currentUserRole={profile.role}
       scopedTrackName={
         profile.role === "director" ? profile.managedTrackName ?? null : null
@@ -145,8 +128,6 @@ export default async function HrCommitteesPage() {
       onAssignCommitteeTrack={assignCommitteeTrackAction}
       onAddCommittee={addCommitteeAction}
       onRemoveCommittee={removeCommitteeAction}
-      onAddRubric={addRubricAction}
-      onRemoveRubric={removeRubricAction}
     />
   );
 }

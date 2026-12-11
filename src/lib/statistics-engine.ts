@@ -55,7 +55,6 @@ export interface StatisticsAttendanceRecord {
   personId: string;
   status: "present" | "excused" | "absent";
   isPunctual: boolean;
-  pointsAwarded: number;
   hasOverride: boolean;
 }
 

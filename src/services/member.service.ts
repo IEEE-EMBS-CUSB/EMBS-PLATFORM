@@ -708,9 +708,28 @@ export async function getMemberAttendance(
     const records = Array.from(bySession.values());
 
     if (records.length > 0) {
-      const instructorsBySession = await loadInstructorNamesBySessionIds(
-        records.map((r) => r.session.id)
-      );
+      const recordIds = records.map((r) => r.record.id);
+      const [instructorsBySession, ledgerRows] = await Promise.all([
+        loadInstructorNamesBySessionIds(records.map((r) => r.session.id)),
+        db
+          .select({
+            sourceId: schema.scoreLedger.sourceId,
+            points: schema.scoreLedger.points,
+          })
+          .from(schema.scoreLedger)
+          .where(
+            and(
+              eq(schema.scoreLedger.sourceType, "attendance"),
+              inArray(schema.scoreLedger.sourceId, recordIds)
+            )
+          ),
+      ]);
+      const ledgerPointsByRecordId = new Map<string, number>();
+      for (const row of ledgerRows) {
+        if (row.sourceId) {
+          ledgerPointsByRecordId.set(row.sourceId, row.points);
+        }
+      }
       return records.map(({ record, session }) => {
         const status: MemberAttendanceRecord["status"] =
           record.status === "excused"
@@ -738,7 +757,7 @@ export async function getMemberAttendance(
             record.overrideReason !== "Manual HR attendance update"
               ? record.overrideReason
               : undefined,
-          bonusPoints: record.pointsAwarded,
+          bonusPoints: ledgerPointsByRecordId.get(record.id) ?? 0,
           slideDeckUrl: session.slideDeckUrl ?? null,
           webConferencingUrl: session.webConferencingUrl ?? null,
           locationUrl: session.locationUrl ?? null,

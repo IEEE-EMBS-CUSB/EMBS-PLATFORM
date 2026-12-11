@@ -23,23 +23,6 @@ describe("CommitteesRubricsView Component", () => {
     },
   ];
 
-  const sampleRubrics = [
-    {
-      id: "rub-1",
-      name: "Attendance & Punctuality",
-      maxPoints: 20,
-      weight: "1.0",
-      leadersOnly: false,
-    },
-    {
-      id: "rub-2",
-      name: "Leadership",
-      maxPoints: 10,
-      weight: "1.0",
-      leadersOnly: true,
-    },
-  ];
-
   it("renders committee tracks cleanly without disconnected scoring rubrics tab and protects core human-resources committee", () => {
     render(
       <CommitteesRubricsView
@@ -54,7 +37,6 @@ describe("CommitteesRubricsView Component", () => {
             memberCount: 6,
           },
         ]}
-        rubrics={sampleRubrics}
       />
     );
 
@@ -79,7 +61,6 @@ describe("CommitteesRubricsView Component", () => {
     render(
       <CommitteesRubricsView
         committees={sampleCommittees}
-        rubrics={sampleRubrics}
         currentUserRole="master_admin"
         onAddCommittee={handleAdd}
       />
@@ -114,7 +95,6 @@ describe("CommitteesRubricsView Component", () => {
     render(
       <CommitteesRubricsView
         committees={sampleCommittees}
-        rubrics={sampleRubrics}
         currentUserRole="master_admin"
         onRemoveCommittee={handleRemove}
       />
@@ -170,7 +150,6 @@ describe("CommitteesRubricsView Component", () => {
       <CommitteesRubricsView
         tracks={sampleTracks}
         committees={trackedCommittees}
-        rubrics={sampleRubrics}
         currentUserRole="master_admin"
         onAddTrack={handleAddTrack}
         onRenameTrack={handleRenameTrack}

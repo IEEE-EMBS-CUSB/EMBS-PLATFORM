@@ -107,7 +107,6 @@ function makeSampleDataset(
         personId: "p-alice",
         status: "present",
         isPunctual: true,
-        pointsAwarded: 15,
         hasOverride: false,
       },
     ],

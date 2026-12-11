@@ -62,6 +62,8 @@ describe("Security hardening (CSRF Origin checks & HTTP security headers)", () =
     expect(headerMap.get("referrer-policy")).toBe("strict-origin-when-cross-origin");
     expect(headerMap.get("strict-transport-security")).toContain("max-age=");
     expect(headerMap.get("content-security-policy")).toContain("frame-ancestors 'none'");
-    expect(headerMap.get("permissions-policy")).toContain("camera=()");
+    expect(headerMap.get("permissions-policy")).toContain("camera=(self)");
+    expect(headerMap.get("permissions-policy")).toContain("microphone=()");
+    expect(headerMap.get("permissions-policy")).toContain("geolocation=()");
   });
 });

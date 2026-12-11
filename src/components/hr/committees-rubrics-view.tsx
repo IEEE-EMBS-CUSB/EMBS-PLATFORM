@@ -40,18 +40,9 @@ export interface CommitteeViewItem {
   memberCount: number;
 }
 
-export interface RubricViewItem {
-  id: string;
-  name: string;
-  maxPoints: number;
-  weight: string;
-  leadersOnly: boolean;
-}
-
 interface CommitteesRubricsViewProps {
   tracks?: CommitteeTrackItem[];
   committees: CommitteeViewItem[];
-  rubrics?: RubricViewItem[];
   currentUserRole?: MembershipRole;
   scopedTrackName?: string | null;
   onAddTrack?: (data: {
@@ -80,15 +71,6 @@ interface CommitteesRubricsViewProps {
   >;
   onRemoveCommittee?: (
     committeeId: string
-  ) => Promise<{ ok: boolean; error?: string } | void>;
-  onAddRubric?: (data: {
-    name: string;
-    maxPoints: number;
-    weight?: string;
-    leadersOnly?: boolean;
-  }) => Promise<{ ok: boolean; rubricId?: string; error?: string } | void>;
-  onRemoveRubric?: (
-    rubricId: string
   ) => Promise<{ ok: boolean; error?: string } | void>;
 }
 

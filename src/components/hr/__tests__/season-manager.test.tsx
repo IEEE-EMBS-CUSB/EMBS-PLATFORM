@@ -32,16 +32,6 @@ describe("SeasonManagerView Component", () => {
     },
   ];
 
-  const sampleRubrics = [
-    {
-      id: "rub-1",
-      name: "Attendance & Punctuality",
-      maxPoints: 20,
-      weight: "1.0",
-      leadersOnly: false,
-    },
-  ];
-
   const sampleSeasons = [
     {
       id: "s-1",
@@ -53,7 +43,6 @@ describe("SeasonManagerView Component", () => {
       memberCount: 84,
       settings: DEFAULT_SEASON_SETTINGS,
       tracks: sampleTracks,
-      rubrics: sampleRubrics,
     },
     {
       id: "s-0",
@@ -65,7 +54,6 @@ describe("SeasonManagerView Component", () => {
       memberCount: 78,
       settings: DEFAULT_SEASON_SETTINGS,
       tracks: sampleTracks,
-      rubrics: sampleRubrics,
     },
   ];
 
@@ -113,7 +101,7 @@ describe("SeasonManagerView Component", () => {
 
     await user.click(cloneButton);
     expect(
-      screen.getByText(/committees and scoring rubrics/i)
+      screen.getByText(/grading settings, committee tracks, and committees/i)
     ).toBeInTheDocument();
 
     confirmSpy.mockRestore();

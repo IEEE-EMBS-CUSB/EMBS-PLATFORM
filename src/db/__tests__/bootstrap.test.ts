@@ -71,7 +71,7 @@ describe("Production fresh-install bootstrap (src/db/bootstrap.ts)", () => {
       .select()
       .from(schema.scoringRubrics)
       .where(eq(schema.scoringRubrics.seasonId, res.seasonId));
-    expect(rubrics.length).toBeGreaterThanOrEqual(7);
+    expect(rubrics).toHaveLength(0);
 
     const [masterPerson] = await db
       .select()

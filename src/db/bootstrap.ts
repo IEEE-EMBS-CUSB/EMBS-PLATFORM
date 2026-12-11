@@ -4,10 +4,7 @@ import { and, eq } from "drizzle-orm";
 import { withTransaction } from "./index";
 import * as schema from "./schema";
 import { normalizeEmail, type MembershipRole } from "@/lib/auth-helpers";
-import {
-  OFFICIAL_CHAPTER_COMMITTEES,
-  OFFICIAL_SCORING_RUBRICS,
-} from "@/lib/committee-catalog";
+import { OFFICIAL_CHAPTER_COMMITTEES } from "@/lib/committee-catalog";
 import {
   generatePreassignedPassword,
   getDefaultMemberPassword,
@@ -184,22 +181,7 @@ export async function bootstrapProductionDatabase(
       seasonCommittees.map((c) => [c.slug.toLowerCase(), c.id])
     );
 
-    // 4. Official scoring rubrics
-    await tx
-      .insert(schema.scoringRubrics)
-      .values(
-        OFFICIAL_SCORING_RUBRICS.map((r) => ({
-          seasonId: season.id,
-          name: r.name,
-          maxPoints: r.maxPoints,
-          weight: r.weight,
-          leadersOnly: r.leadersOnly,
-          sortOrder: r.sortOrder,
-        }))
-      )
-      .onConflictDoNothing();
-
-    // 5. Initial master_admin person (never overwrites existing person credentials!)
+    // 4. Initial master_admin person (never overwrites existing person credentials!)
     let [masterPerson] = await tx
       .select()
       .from(schema.persons)
@@ -357,7 +339,7 @@ export async function bootstrapProductionDatabase(
       masterCreated,
       ...(masterTempPassword ? { masterTempPassword } : {}),
       committeesEnsured: seasonCommittees.length,
-      rubricsEnsured: OFFICIAL_SCORING_RUBRICS.length,
+      rubricsEnsured: 0,
       importedRoster,
       rosterErrors,
     };

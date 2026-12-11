@@ -20,6 +20,95 @@ export const ALLOWED_IMAGE_MIME_TYPES = new Set([
 
 export const ALLOWED_PDF_MIME_TYPE = "application/pdf";
 
+export type DetectedUploadedMimeType =
+  | "image/jpeg"
+  | "image/png"
+  | "image/webp"
+  | "application/pdf";
+
+const MAX_ATTENDEE_NAME_LENGTH = 100;
+const URL_IN_NAME_PATTERN = /(?:https?:\/\/|www\.)/i;
+
+export function validateAttendeeName(
+  raw: string | null | undefined
+): { ok: true; value: string } | { ok: false; error: string } {
+  const value = (raw ?? "").trim();
+  if (value.length < 2) {
+    return { ok: false, error: "Full name is required." };
+  }
+  if (value.length > MAX_ATTENDEE_NAME_LENGTH) {
+    return {
+      ok: false,
+      error: `Full name must be at most ${MAX_ATTENDEE_NAME_LENGTH} characters.`,
+    };
+  }
+  if (/[\r\n\t\x00-\x1f]/.test(value)) {
+    return { ok: false, error: "Full name must be a single line of text." };
+  }
+  if (URL_IN_NAME_PATTERN.test(value)) {
+    return { ok: false, error: "Full name cannot contain links or URLs." };
+  }
+  return { ok: true, value };
+}
+
+/**
+ * Inspects leading magic bytes so spoofed Content-Type headers are rejected.
+ */
+export function detectUploadedFileMimeType(
+  bytes: Uint8Array | Buffer | null | undefined
+): DetectedUploadedMimeType | null {
+  if (!bytes || bytes.length < 4) return null;
+
+  // JPEG: FF D8 FF
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return "image/jpeg";
+  }
+
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (
+    bytes.length >= 8 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47 &&
+    bytes[4] === 0x0d &&
+    bytes[5] === 0x0a &&
+    bytes[6] === 0x1a &&
+    bytes[7] === 0x0a
+  ) {
+    return "image/png";
+  }
+
+  // WEBP: RIFF....WEBP
+  if (
+    bytes.length >= 12 &&
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return "image/webp";
+  }
+
+  // PDF: %PDF-
+  if (
+    bytes.length >= 5 &&
+    bytes[0] === 0x25 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x44 &&
+    bytes[3] === 0x46 &&
+    bytes[4] === 0x2d
+  ) {
+    return "application/pdf";
+  }
+
+  return null;
+}
+
 const VALID_EGYPTIAN_GOVERNORATES = new Set([
   "01",
   "02",
@@ -353,6 +442,7 @@ export interface MultipartFileDescriptor {
   mimeType: string;
   size: number;
   allowPdf?: boolean;
+  buffer?: Uint8Array | Buffer;
 }
 
 export function validateMultipartFiles(
@@ -371,9 +461,14 @@ export function validateMultipartFiles(
       };
     }
 
-    const isAllowedImage = ALLOWED_IMAGE_MIME_TYPES.has(file.mimeType);
+    const effectiveMime = file.buffer
+      ? detectUploadedFileMimeType(file.buffer)
+      : file.mimeType;
+
+    const isAllowedImage =
+      effectiveMime !== null && ALLOWED_IMAGE_MIME_TYPES.has(effectiveMime);
     const isAllowedPdf =
-      Boolean(file.allowPdf) && file.mimeType === ALLOWED_PDF_MIME_TYPE;
+      Boolean(file.allowPdf) && effectiveMime === ALLOWED_PDF_MIME_TYPE;
 
     if (!isAllowedImage && !isAllowedPdf) {
       const expected = file.allowPdf

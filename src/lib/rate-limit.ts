@@ -29,6 +29,26 @@ export const RATE_LIMIT_POLICIES = {
     windowSeconds: 10 * 60,
     lockoutSeconds: 10 * 60,
   },
+  eventRegisterIp: {
+    maxAttempts: 15,
+    windowSeconds: 15 * 60,
+    lockoutSeconds: 30 * 60,
+  },
+  eventRegisterIpSlug: {
+    maxAttempts: 6,
+    windowSeconds: 15 * 60,
+    lockoutSeconds: 30 * 60,
+  },
+  eventRegisterEmail: {
+    maxAttempts: 2,
+    windowSeconds: 15 * 60,
+    lockoutSeconds: 15 * 60,
+  },
+  eventBookIp: {
+    maxAttempts: 20,
+    windowSeconds: 15 * 60,
+    lockoutSeconds: 15 * 60,
+  },
 } as const satisfies Record<string, RateLimitPolicy>;
 
 export function extractClientIp(
@@ -158,6 +178,82 @@ export async function clearRateLimit(key: string): Promise<void> {
   } catch (err) {
     console.error("[rate-limit] clearRateLimit error:", err);
   }
+}
+
+/**
+ * Checks whether `key` is currently within `policy` and consumes 1 attempt on
+ * every call (suitable for public endpoints where both valid and invalid requests
+ * must be throttled). Returns `{ allowed: false, retryAfterSeconds }` once
+ * `maxAttempts` has already been consumed within `windowSeconds`.
+ */
+export async function consumeRateLimit(
+  key: string,
+  policy: RateLimitPolicy,
+  now: Date = new Date()
+): Promise<RateLimitCheckResult> {
+  const current = await checkRateLimit(key, policy, now);
+  if (!current.allowed) {
+    return current;
+  }
+
+  const windowCutoffIso = new Date(
+    now.getTime() - policy.windowSeconds * 1000
+  ).toISOString();
+  const nowIso = now.toISOString();
+  const lockoutExpiry = new Date(now.getTime() + policy.lockoutSeconds * 1000);
+  const lockoutExpiryIso = lockoutExpiry.toISOString();
+
+  try {
+    const [row] = await db
+      .insert(schema.authRateLimits)
+      .values({
+        key,
+        attempts: 1,
+        windowStartedAt: now,
+        lockedUntil: null,
+      })
+      .onConflictDoUpdate({
+        target: schema.authRateLimits.key,
+        set: {
+          attempts: sql`CASE
+            WHEN ${schema.authRateLimits.windowStartedAt} < ${windowCutoffIso}::timestamptz
+              OR (${schema.authRateLimits.lockedUntil} IS NOT NULL AND ${schema.authRateLimits.lockedUntil} <= ${nowIso}::timestamptz)
+            THEN 1
+            ELSE ${schema.authRateLimits.attempts} + 1
+          END`,
+          windowStartedAt: sql`CASE
+            WHEN ${schema.authRateLimits.windowStartedAt} < ${windowCutoffIso}::timestamptz
+              OR (${schema.authRateLimits.lockedUntil} IS NOT NULL AND ${schema.authRateLimits.lockedUntil} <= ${nowIso}::timestamptz)
+            THEN ${nowIso}::timestamptz
+            ELSE ${schema.authRateLimits.windowStartedAt}
+          END`,
+          lockedUntil: sql`CASE
+            WHEN (
+              CASE
+                WHEN ${schema.authRateLimits.windowStartedAt} < ${windowCutoffIso}::timestamptz
+                  OR (${schema.authRateLimits.lockedUntil} IS NOT NULL AND ${schema.authRateLimits.lockedUntil} <= ${nowIso}::timestamptz)
+                THEN 1
+                ELSE ${schema.authRateLimits.attempts} + 1
+              END
+            ) > ${policy.maxAttempts}
+            THEN ${lockoutExpiryIso}::timestamptz
+            ELSE NULL
+          END`,
+        },
+      })
+      .returning();
+
+    if (row && row.attempts > policy.maxAttempts) {
+      const retryAfterSeconds = row.lockedUntil
+        ? Math.max(1, Math.ceil((row.lockedUntil.getTime() - now.getTime()) / 1000))
+        : policy.lockoutSeconds;
+      return { allowed: false, retryAfterSeconds };
+    }
+  } catch (err) {
+    console.error("[rate-limit] consumeRateLimit error:", err);
+  }
+
+  return { allowed: true, retryAfterSeconds: 0 };
 }
 
 export function formatRateLimitMessage(
