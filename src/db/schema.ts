@@ -1,6 +1,7 @@
 import { relations, sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   index,
   integer,
   jsonb,
@@ -285,10 +286,12 @@ export const hrMemberTrackedCommittees = pgTable(
 );
 
 // ============================================================================
-// 4. Scoring Rubrics
-// Configurable seasonal rubric categories and weighting managed by HR.
+// 4. Scoring Rubrics (DEPRECATED / UNUSED)
+// Replaced by `seasons.settings_json`. Retained in Postgres for forward-only
+// live DB compatibility; no scoring, grading, or UI path reads or writes it.
 // ============================================================================
 
+/** @deprecated Replaced by `seasons.settings_json`. Do not read or write in new code. */
 export const scoringRubrics = pgTable(
   "scoring_rubrics",
   {
@@ -420,6 +423,11 @@ export const attendanceRecords = pgTable(
       .notNull(),
     status: text("status").notNull().default("present"), // present | excused | absent
     isPunctual: boolean("is_punctual").notNull().default(true),
+    /**
+     * @deprecated Attendance points live exclusively in `score_ledger`
+     * (`source_type = 'attendance'`, `source_id = attendance_records.id`).
+     * Physical column kept with `DEFAULT 0` to preserve forward-only live DB compatibility.
+     */
     pointsAwarded: integer("points_awarded").notNull().default(0),
     overrideReason: text("override_reason"), // Set if manually modified by HR
   },
@@ -466,6 +474,14 @@ export const tasks = pgTable(
   (table) => [
     index("tasks_season_id_idx").on(table.seasonId),
     index("tasks_committee_id_idx").on(table.committeeId),
+    check(
+      "tasks_target_type_check",
+      sql`${table.targetType} IS NULL OR ${table.targetType} IN ('specific_person', 'group')`
+    ),
+    check(
+      "tasks_target_group_check",
+      sql`${table.targetGroup} IS NULL OR ${table.targetGroup} IN ('everyone', 'all_heads', 'all_members', 'all_hr_members', 'committee_all', 'committee_heads', 'committee_members')`
+    ),
   ]
 );
 
@@ -657,9 +673,12 @@ export const events = pgTable(
 );
 
 // ============================================================================
-// 11c. Member Activities & Seasonal Evaluations (Member portal data)
+// 11c. Member Activities & Seasonal Evaluations (DEPRECATED / UNUSED)
+// Legacy tables superseded by `score_ledger`, `hr_feedback`, and `monthly_snapshots`.
+// Retained in Postgres for forward-only live DB compatibility; zero app callers.
 // ============================================================================
 
+/** @deprecated Unused legacy table. Retained for forward-only live DB compatibility. */
 export const memberActivities = pgTable(
   "member_activities",
   {
@@ -687,6 +706,7 @@ export const memberActivities = pgTable(
   ]
 );
 
+/** @deprecated Unused legacy table. Retained for forward-only live DB compatibility. */
 export const seasonalEvaluations = pgTable(
   "seasonal_evaluations",
   {

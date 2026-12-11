@@ -3,6 +3,7 @@ import { uploadEventAsset } from "@/lib/cloudinary";
 import { canManageCampaignSettings } from "@/lib/events-permissions";
 import {
   ALLOWED_IMAGE_MIME_TYPES,
+  detectUploadedFileMimeType,
   MAX_SINGLE_FILE_BYTES,
 } from "@/lib/events-validation";
 import { isSameOriginRequest } from "@/lib/request-origin";
@@ -64,6 +65,13 @@ export async function POST(
 
   try {
     const buffer = Buffer.from(await file.arrayBuffer());
+    const detected = detectUploadedFileMimeType(buffer);
+    if (!detected || !ALLOWED_IMAGE_MIME_TYPES.has(detected)) {
+      return NextResponse.json(
+        { error: "Invalid image file content. Only JPG, PNG, or WEBP images are allowed." },
+        { status: 400 }
+      );
+    }
     const url = await uploadEventAsset({
       buffer,
       folder: `events/${access.campaign.slug}/branding/${kind}`,

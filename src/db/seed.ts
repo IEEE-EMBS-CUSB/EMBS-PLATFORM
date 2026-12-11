@@ -129,70 +129,7 @@ export async function seedDatabase() {
     insertedCommittees.map((c) => [c.slug, c.id])
   );
 
-  // 3. Official Scoring Rubrics
-  const rubricsData = [
-    {
-      name: "Attendance & Punctuality",
-      maxPoints: 20,
-      weight: "1.0",
-      leadersOnly: false,
-      sortOrder: 1,
-    },
-    {
-      name: "Task Contribution",
-      maxPoints: 25,
-      weight: "1.0",
-      leadersOnly: false,
-      sortOrder: 2,
-    },
-    {
-      name: "Workshops",
-      maxPoints: 5,
-      weight: "1.0",
-      leadersOnly: false,
-      sortOrder: 3,
-    },
-    {
-      name: "Hands-on & Events",
-      maxPoints: 20,
-      weight: "1.0",
-      leadersOnly: false,
-      sortOrder: 4,
-    },
-    {
-      name: "Communication & Teamwork",
-      maxPoints: 10,
-      weight: "1.0",
-      leadersOnly: false,
-      sortOrder: 5,
-    },
-    {
-      name: "Initiative & Ownership",
-      maxPoints: 10,
-      weight: "1.0",
-      leadersOnly: false,
-      sortOrder: 6,
-    },
-    {
-      name: "Leadership",
-      maxPoints: 10,
-      weight: "1.0",
-      leadersOnly: true,
-      sortOrder: 7,
-    },
-  ];
-
-  await db
-    .insert(schema.scoringRubrics)
-    .values(
-      rubricsData.map((r) => ({
-        ...r,
-        seasonId,
-      }))
-    )
-    .onConflictDoNothing();
-
-  // 4. Seed Whitelist Roster Memberships (Master, HR Admin, HR Member, Committee Heads, Members, Attendees)
+  // 3. Seed Whitelist Roster Memberships (Master, HR Admin, HR Member, Committee Heads, Members, Attendees)
   const rosterData = [
     {
       email: normalizeEmail("master@cu.edu.eg"),
@@ -418,30 +355,32 @@ export async function seedDatabase() {
   // 8. Seed Submissions & Score Ledger (if memberships were inserted)
   if (salmaMember) {
     if (insertedSessions[0]) {
-      await db
+      const [seededAttendance] = await db
         .insert(schema.attendanceRecords)
         .values({
           sessionId: insertedSessions[0].id,
           membershipId: salmaMember.id,
           checkedInAt: new Date("2026-10-15T18:05:00Z"),
           isPunctual: true,
-          pointsAwarded: 20,
         })
-        .onConflictDoNothing();
+        .onConflictDoNothing()
+        .returning({ id: schema.attendanceRecords.id });
 
-      await db
-        .insert(schema.scoreLedger)
-        .values({
-          seasonId,
-          membershipId: salmaMember.id,
-          month: "2026-10",
-          sourceType: "attendance",
-          sourceId: insertedSessions[0].id,
-          points: 20,
-          reason: "Attended Biomedical AI & PyTorch Workshop (on time bonus)",
-          createdBy: hrAdminMember?.id ?? null,
-        })
-        .onConflictDoNothing();
+      if (seededAttendance) {
+        await db
+          .insert(schema.scoreLedger)
+          .values({
+            seasonId,
+            membershipId: salmaMember.id,
+            month: "2026-10",
+            sourceType: "attendance",
+            sourceId: seededAttendance.id,
+            points: 20,
+            reason: "Attended Biomedical AI & PyTorch Workshop (on time bonus)",
+            createdBy: hrAdminMember?.id ?? null,
+          })
+          .onConflictDoNothing();
+      }
     }
 
     if (insertedTasks[0]) {

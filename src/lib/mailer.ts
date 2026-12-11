@@ -50,6 +50,11 @@ function getDefaultTransporter(): MailTransporter {
   return cachedTransporter;
 }
 
+export interface SendEventEmailConfig {
+  maxRetries?: number;
+  retryDelayMs?: number;
+}
+
 /**
  * Standalone SMTP sender exclusively for the Events module.
  * Completely no-ops (never contacts SMTP or calls `verify()`) when `TESTING="true"`.
@@ -57,7 +62,8 @@ function getDefaultTransporter(): MailTransporter {
  */
 export async function sendEventEmail(
   options: EventEmailOptions,
-  transporterOverride?: MailTransporter
+  transporterOverride?: MailTransporter,
+  config: SendEventEmailConfig = {}
 ): Promise<{ skipped: boolean }> {
   // Explicit TESTING="true" always skips SMTP (even with a mock transporter).
   // In Vitest without an override, also skip to prevent accidental network calls.
@@ -68,28 +74,38 @@ export async function sendEventEmail(
     return { skipped: true };
   }
 
+  const maxRetries = Math.max(0, config.maxRetries ?? 1);
+  const retryDelayMs = Math.max(0, config.retryDelayMs ?? 350);
   const transporter = transporterOverride ?? getDefaultTransporter();
-  if (!verifiedTransporters.has(transporter)) {
-    const verified = await transporter.verify();
-    if (!verified) {
-      throw new Error("SMTP transporter is not configured correctly.");
+
+  let lastErr: unknown;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      if (!verifiedTransporters.has(transporter)) {
+        const verified = await transporter.verify();
+        if (!verified) {
+          throw new Error("SMTP transporter is not configured correctly.");
+        }
+        verifiedTransporters.add(transporter);
+      }
+
+      await transporter.sendMail({
+        from: process.env.SMTP_FROM || process.env.SMTP_USER,
+        to: options.to,
+        subject: options.subject,
+        html: options.html,
+        text: options.text,
+        attachments: options.attachments,
+      });
+      return { skipped: false };
+    } catch (err) {
+      verifiedTransporters.delete(transporter);
+      lastErr = err;
+      if (attempt < maxRetries && retryDelayMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
+      }
     }
-    verifiedTransporters.add(transporter);
   }
 
-  try {
-    await transporter.sendMail({
-      from: process.env.SMTP_FROM || process.env.SMTP_USER,
-      to: options.to,
-      subject: options.subject,
-      html: options.html,
-      text: options.text,
-      attachments: options.attachments,
-    });
-  } catch (err) {
-    verifiedTransporters.delete(transporter);
-    throw err;
-  }
-
-  return { skipped: false };
+  throw lastErr;
 }

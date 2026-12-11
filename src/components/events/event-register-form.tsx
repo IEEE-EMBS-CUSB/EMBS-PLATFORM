@@ -18,6 +18,7 @@ import type {
   CampaignBrandingConfig,
   CustomFieldDefinition,
 } from "@/db/schema/events";
+import { compressImageLosslessly } from "@/lib/client-image-compression";
 import {
   MAX_SINGLE_FILE_BYTES,
   MAX_TOTAL_UPLOAD_BYTES,
@@ -86,6 +87,35 @@ export function EventRegisterForm({
   const [paymentFile, setPaymentFile] = useState<File | null>(null);
   const [customValues, setCustomValues] = useState<Record<string, string | boolean>>({});
   const [customFiles, setCustomFiles] = useState<Record<string, File | null>>({});
+  const [compressingFields, setCompressingFields] = useState<Record<string, boolean>>({});
+  const filePickSeqRef = useRef<Record<string, number>>({});
+  const isCompressingAny = Object.values(compressingFields).some(Boolean);
+
+  async function handlePickedFile(
+    fieldKey: string,
+    picked: File | null,
+    onResolved: (file: File | null) => void
+  ) {
+    const seq = (filePickSeqRef.current[fieldKey] ?? 0) + 1;
+    filePickSeqRef.current[fieldKey] = seq;
+
+    if (!picked) {
+      setCompressingFields((prev) => ({ ...prev, [fieldKey]: false }));
+      onResolved(null);
+      return;
+    }
+
+    setCompressingFields((prev) => ({ ...prev, [fieldKey]: true }));
+    try {
+      const optimized = await compressImageLosslessly(picked);
+      if (filePickSeqRef.current[fieldKey] !== seq) return;
+      onResolved(optimized.file);
+    } finally {
+      if (filePickSeqRef.current[fieldKey] === seq) {
+        setCompressingFields((prev) => ({ ...prev, [fieldKey]: false }));
+      }
+    }
+  }
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -462,13 +492,25 @@ export function EventRegisterForm({
                   type="file"
                   required
                   accept="image/jpeg,image/png,image/webp"
-                  onChange={(e) => setNationalIdFile(e.target.files?.[0] ?? null)}
+                  onChange={(e) => {
+                    void handlePickedFile(
+                      "nationalIdImg",
+                      e.target.files?.[0] ?? null,
+                      setNationalIdFile
+                    );
+                  }}
                   className={FILE_INPUT_CLASS}
                 />
-                {nationalIdFile && (
-                  <p className="truncate text-[11px] font-medium text-[#1e6b0a]">
-                    Selected: {nationalIdFile.name} ({formatFileSize(nationalIdFile.size)})
+                {compressingFields.nationalIdImg ? (
+                  <p className="truncate text-[11px] font-medium text-[#772583]">
+                    Optimizing image losslessly...
                   </p>
+                ) : (
+                  nationalIdFile && (
+                    <p className="truncate text-[11px] font-medium text-[#1e6b0a]">
+                      Selected: {nationalIdFile.name} ({formatFileSize(nationalIdFile.size)})
+                    </p>
+                  )
                 )}
               </div>
             )}
@@ -483,13 +525,25 @@ export function EventRegisterForm({
                   type="file"
                   required
                   accept="image/jpeg,image/png,image/webp"
-                  onChange={(e) => setPaymentFile(e.target.files?.[0] ?? null)}
+                  onChange={(e) => {
+                    void handlePickedFile(
+                      "paymentImg",
+                      e.target.files?.[0] ?? null,
+                      setPaymentFile
+                    );
+                  }}
                   className={FILE_INPUT_CLASS}
                 />
-                {paymentFile && (
-                  <p className="truncate text-[11px] font-medium text-[#1e6b0a]">
-                    Selected: {paymentFile.name} ({formatFileSize(paymentFile.size)})
+                {compressingFields.paymentImg ? (
+                  <p className="truncate text-[11px] font-medium text-[#772583]">
+                    Optimizing image losslessly...
                   </p>
+                ) : (
+                  paymentFile && (
+                    <p className="truncate text-[11px] font-medium text-[#1e6b0a]">
+                      Selected: {paymentFile.name} ({formatFileSize(paymentFile.size)})
+                    </p>
+                  )
                 )}
               </div>
             )}
@@ -618,18 +672,30 @@ export function EventRegisterForm({
                           ? "application/pdf,image/jpeg,image/png,image/webp"
                           : "image/jpeg,image/png,image/webp"
                       }
-                      onChange={(e) =>
-                        setCustomFiles((prev) => ({
-                          ...prev,
-                          [field.key]: e.target.files?.[0] ?? null,
-                        }))
-                      }
+                      onChange={(e) => {
+                        const fieldKey = `custom_${field.key}`;
+                        void handlePickedFile(
+                          fieldKey,
+                          e.target.files?.[0] ?? null,
+                          (resolved) =>
+                            setCustomFiles((prev) => ({
+                              ...prev,
+                              [field.key]: resolved,
+                            }))
+                        );
+                      }}
                       className={FILE_INPUT_CLASS}
                     />
-                    {picked && (
-                      <p className="truncate text-[11px] font-medium text-[#1e6b0a]">
-                        Selected: {picked.name} ({formatFileSize(picked.size)})
+                    {compressingFields[`custom_${field.key}`] ? (
+                      <p className="truncate text-[11px] font-medium text-[#772583]">
+                        Optimizing image losslessly...
                       </p>
+                    ) : (
+                      picked && (
+                        <p className="truncate text-[11px] font-medium text-[#1e6b0a]">
+                          Selected: {picked.name} ({formatFileSize(picked.size)})
+                        </p>
+                      )
                     )}
                     {field.helpText && (
                       <p className="text-xs text-muted-foreground">
@@ -686,13 +752,13 @@ export function EventRegisterForm({
         </p>
         <Button
           type="submit"
-          disabled={submitting}
+          disabled={submitting || isCompressingAny}
           className="h-11 bg-[#772583] px-6 font-semibold text-white hover:bg-[#5a1b63]"
         >
-          {submitting ? (
+          {submitting || isCompressingAny ? (
             <>
               <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
-              Submitting...
+              {isCompressingAny ? "Optimizing Images..." : "Submitting..."}
             </>
           ) : (
             "Submit Registration"

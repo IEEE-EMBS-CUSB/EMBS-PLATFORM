@@ -32,16 +32,30 @@ import {
   sanitizeDbError,
 } from "./helpers";
 
-export type TaskTargetType = "group" | "specific_person";
+export const TASK_TARGET_TYPES = ["group", "specific_person"] as const;
+export type TaskTargetType = (typeof TASK_TARGET_TYPES)[number];
 
-export type TaskTargetGroup =
-  | "everyone"
-  | "all_heads"
-  | "all_members"
-  | "all_hr_members"
-  | "committee_all"
-  | "committee_heads"
-  | "committee_members";
+export const TASK_TARGET_GROUPS = [
+  "everyone",
+  "all_heads",
+  "all_members",
+  "all_hr_members",
+  "committee_all",
+  "committee_heads",
+  "committee_members",
+] as const;
+export type TaskTargetGroup = (typeof TASK_TARGET_GROUPS)[number];
+
+const VALID_TASK_TARGET_TYPES = new Set<string>(TASK_TARGET_TYPES);
+const VALID_TASK_TARGET_GROUPS = new Set<string>(TASK_TARGET_GROUPS);
+
+export function isValidTaskTargetType(value: unknown): value is TaskTargetType {
+  return typeof value === "string" && VALID_TASK_TARGET_TYPES.has(value);
+}
+
+export function isValidTaskTargetGroup(value: unknown): value is TaskTargetGroup {
+  return typeof value === "string" && VALID_TASK_TARGET_GROUPS.has(value);
+}
 
 export interface CreateTaskInput {
   title: string;
@@ -77,6 +91,10 @@ export function validateTaskGroupPermission(
   workType: WorkItemType,
   targetGroup: TaskTargetGroup
 ): { ok: true } | { ok: false; error: string } {
+  if (!isValidTaskTargetGroup(targetGroup)) {
+    return { ok: false, error: "Invalid target group." };
+  }
+
   if (!canCreateWorkType(actorRole, workType)) {
     const allowedLabel = actorRole === "hr_member" ? "tasks" : "assignments";
     return {
@@ -291,6 +309,18 @@ export async function createTaskAsActor(input: CreateTaskInput, actor: TaskActor
   const maxPoints = input.maxPoints ?? 100;
   if (!Number.isInteger(maxPoints) || maxPoints < 1 || maxPoints > 1000) {
     return { ok: false, error: "Max points must be an integer between 1 and 1000." };
+  }
+
+  if (!isValidTaskTargetType(input.targetType)) {
+    return { ok: false, error: "Invalid target type." };
+  }
+  if (input.targetType === "group") {
+    if (!input.targetGroup) {
+      return { ok: false, error: "Target group type is required." };
+    }
+    if (!isValidTaskTargetGroup(input.targetGroup)) {
+      return { ok: false, error: "Invalid target group." };
+    }
   }
 
   try {
@@ -689,8 +719,9 @@ export async function createTaskAsActor(input: CreateTaskInput, actor: TaskActor
           maxPoints,
           workType,
           completionMode,
-          targetType: input.targetType ?? null,
-          targetGroup: input.targetGroup ?? null,
+          targetType: input.targetType,
+          targetGroup:
+            input.targetType === "group" ? (input.targetGroup ?? null) : null,
           createdBy: resolvedCreatedBy,
         })
         .returning();
@@ -1065,11 +1096,13 @@ function isMembershipEligibleForTaskTarget(
         membership.role === "member" ||
         (taskCommitteeId !== null && membership.role === "hr_member")
       );
+    case "all_hr_members":
+      return membership.role === "hr_member";
     case "everyone":
     case "committee_all":
       return membership.role !== "attendee";
     default:
-      return true;
+      return taskTargetGroup == null ? membership.role !== "attendee" : false;
   }
 }
 

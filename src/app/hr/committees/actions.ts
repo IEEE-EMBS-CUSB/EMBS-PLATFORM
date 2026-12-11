@@ -5,22 +5,18 @@ import { getActorContext, unauthorizedResult } from "@/lib/action-auth";
 import {
   addCommitteeAsActor,
   addCommitteeTrackAsActor,
-  addRubricAsActor,
   assignCommitteeTrackAsActor,
   deleteCommitteeTrackAsActor,
   removeCommitteeAsActor,
-  removeRubricAsActor,
   renameCommitteeTrackAsActor,
   type AddCommitteeInput,
   type AddCommitteeTrackInput,
-  type AddRubricInput,
   type RenameCommitteeTrackInput,
 } from "@/services/hr-ops/committees.service";
 
 export type {
   AddCommitteeInput,
   AddCommitteeTrackInput,
-  AddRubricInput,
   RenameCommitteeTrackInput,
 };
 
@@ -86,22 +82,6 @@ export async function removeCommitteeAction(committeeId: string) {
   const actor = await getActorContext();
   if (!actor) return unauthorizedResult();
   const res = await removeCommitteeAsActor(committeeId, actor);
-  if (res.ok) safeRevalidate();
-  return res;
-}
-
-export async function addRubricAction(input: AddRubricInput) {
-  const actor = await getActorContext();
-  if (!actor) return unauthorizedResult();
-  const res = await addRubricAsActor(input, actor);
-  if (res.ok) safeRevalidate();
-  return res;
-}
-
-export async function removeRubricAction(rubricId: string) {
-  const actor = await getActorContext();
-  if (!actor) return unauthorizedResult();
-  const res = await removeRubricAsActor(rubricId, actor);
   if (res.ok) safeRevalidate();
   return res;
 }

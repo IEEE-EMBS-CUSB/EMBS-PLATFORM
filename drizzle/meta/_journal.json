@@ -169,6 +169,13 @@
       "when": 1796246400000,
       "tag": "0023_session_instructor",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797027407819,
+      "tag": "0024_tasks_target_check_constraints",
+      "breakpoints": true
     }
   ]
 }

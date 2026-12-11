@@ -148,6 +148,9 @@ describe("Events Module Real PostgreSQL Integration", () => {
       await db.delete(schema.seasons).where(eq(schema.seasons.id, sid));
     }
     for (const pid of createdPersonIds) {
+      await db
+        .delete(schema.rosterMemberships)
+        .where(eq(schema.rosterMemberships.personId, pid));
       await db.delete(schema.persons).where(eq(schema.persons.id, pid));
     }
   });
@@ -257,7 +260,7 @@ describe("Events Module Real PostgreSQL Integration", () => {
         files: [
           {
             fieldName: "nationalIdImg",
-            buffer: Buffer.from("fakeimg"),
+            buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0xff, 0xd9]),
             mimeType: "image/jpeg",
             size: 1024,
           },
@@ -292,7 +295,7 @@ describe("Events Module Real PostgreSQL Integration", () => {
         files: [
           {
             fieldName: "nationalIdImg",
-            buffer: Buffer.from("fakeimg"),
+            buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0xff, 0xd9]),
             mimeType: "image/jpeg",
             size: 1024,
           },
@@ -393,7 +396,7 @@ describe("Events Module Real PostgreSQL Integration", () => {
         files: [
           {
             fieldName: "nationalIdImg",
-            buffer: Buffer.from("fakeimg2"),
+            buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
             mimeType: "image/png",
             size: 1024,
           },
@@ -423,7 +426,7 @@ describe("Events Module Real PostgreSQL Integration", () => {
         files: [
           {
             fieldName: "nationalIdImg",
-            buffer: Buffer.from("fakeimg3"),
+            buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
             mimeType: "image/png",
             size: 1024,
           },
@@ -571,7 +574,7 @@ describe("Events Module Real PostgreSQL Integration", () => {
     const mockRemove = vi.fn().mockResolvedValue(undefined);
     const mockEmail = vi.fn().mockResolvedValue({ skipped: false });
 
-    // 1. DB failure (invalid universityId=999999) triggers automatic Cloudinary rollback cleanup
+    // 1. Invalid lookup ID (universityId=999999) is rejected BEFORE wasting Cloudinary uploads
     const failedReg = await registerForCampaign(
       {
         slug,
@@ -599,9 +602,7 @@ describe("Events Module Real PostgreSQL Integration", () => {
       }
     );
     expect(failedReg.ok).toBe(false);
-    expect(mockRemove).toHaveBeenCalledWith(
-      "https://res.cloudinary.com/demo/raw/upload/v1/portfolio.pdf"
-    );
+    expect(mockUpload).not.toHaveBeenCalled();
     expect(mockEmail).not.toHaveBeenCalled();
 
     // 2. Valid registration auto-approves & emails QR immediately, then books using email identifier

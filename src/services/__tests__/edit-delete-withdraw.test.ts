@@ -399,7 +399,17 @@ describe("Edit, Delete, and Withdraw flows across Feedback, Sessions, Roster, Ta
           eq(schema.attendanceRecords.membershipId, memberMemId)
         )
       );
-    expect(headAttRow?.pointsAwarded).toBe(15);
+    expect(headAttRow).toBeDefined();
+    const [headAttLedger] = await db
+      .select()
+      .from(schema.scoreLedger)
+      .where(
+        and(
+          eq(schema.scoreLedger.sourceType, "attendance"),
+          eq(schema.scoreLedger.sourceId, headAttRow.id)
+        )
+      );
+    expect(headAttLedger?.points).toBe(15);
 
     // HR admin overrides session points (10+5 -> 20+10 = 30) and recalculates ledger
     const edited = await updateSessionAsActor(
@@ -428,7 +438,7 @@ describe("Edit, Delete, and Withdraw flows across Feedback, Sessions, Roster, Ta
           eq(schema.attendanceRecords.membershipId, memberMemId)
         )
       );
-    expect(attRow?.pointsAwarded).toBe(30);
+    expect(attRow).toBeDefined();
 
     const [attLedger] = await db
       .select()

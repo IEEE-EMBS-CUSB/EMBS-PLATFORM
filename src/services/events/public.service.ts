@@ -33,10 +33,16 @@ import {
   buildCustomFieldsSchema,
   isValidEgyptianNationalId,
   parseEgyptianPhone,
+  validateAttendeeName,
   validateMultipartFiles,
 } from "@/lib/events-validation";
 import { validateEmailWithMx, type MxResolver } from "@/lib/events-email-mx";
 import { sendEventEmail } from "@/lib/mailer";
+import {
+  checkRateLimit,
+  consumeRateLimit,
+  RATE_LIMIT_POLICIES,
+} from "@/lib/rate-limit";
 import { recordEventAudit } from "./access.service";
 
 const OTHER_SENTINEL_NAME = "Other";
@@ -400,13 +406,14 @@ export async function registerForCampaign(
   }
 
   // Mandatory core fields (gender, university, faculty, major are always mandatory)
-  const name = (input.name ?? "").trim();
+  const nameCheck = validateAttendeeName(input.name);
+  if (!nameCheck.ok) {
+    return { ok: false, status: 400, error: nameCheck.error };
+  }
+  const name = nameCheck.value;
   const email = (input.email ?? "").trim().toLowerCase();
   const major = (input.major ?? "").trim();
 
-  if (!name || name.length < 2) {
-    return { ok: false, status: 400, error: "Full name is required." };
-  }
   if (!major) {
     return { ok: false, status: 400, error: "Major / specialization is required." };
   }
@@ -490,6 +497,7 @@ export async function registerForCampaign(
     mimeType: string;
     size: number;
     allowPdf?: boolean;
+    buffer?: Buffer;
   }> = [];
 
   if (campaign.requiresNationalId) {
@@ -506,6 +514,7 @@ export async function registerForCampaign(
       mimeType: nidFile.mimeType,
       size: nidFile.size,
       allowPdf: false,
+      buffer: nidFile.buffer,
     });
   }
 
@@ -523,6 +532,7 @@ export async function registerForCampaign(
       mimeType: payFile.mimeType,
       size: payFile.size,
       allowPdf: false,
+      buffer: payFile.buffer,
     });
   }
 
@@ -546,12 +556,55 @@ export async function registerForCampaign(
       mimeType: uploaded.mimeType,
       size: uploaded.size,
       allowPdf: cf.type === "pdf",
+      buffer: uploaded.buffer,
     });
   }
 
   const fileValidation = validateMultipartFiles(fileDescriptors);
   if (!fileValidation.ok) {
     return { ok: false, status: 400, error: fileValidation.error };
+  }
+
+  // Per-email cooldown across campaigns BEFORE uploading or inserting so no
+  // accepted registration ever has its confirmation email dropped.
+  const emailCooldownKey = `event_reg:email:${email}`;
+  const emailCooldown = await checkRateLimit(
+    emailCooldownKey,
+    RATE_LIMIT_POLICIES.eventRegisterEmail
+  );
+  if (!emailCooldown.allowed) {
+    const minutes = Math.max(1, Math.ceil(emailCooldown.retryAfterSeconds / 60));
+    return {
+      ok: false,
+      status: 429,
+      error: `Too many registrations for this email address recently. Please wait ${minutes} minute${minutes === 1 ? "" : "s"} and try again.`,
+    };
+  }
+
+  // Validate university and faculty BEFORE uploading to Cloudinary so invalid
+  // lookup IDs never waste Cloudinary uploads.
+  try {
+    await resolveUniversityOrFaculty(
+      db,
+      input.universityId,
+      input.otherUniversityName,
+      "university"
+    );
+    await resolveUniversityOrFaculty(
+      db,
+      input.facultyId,
+      input.otherFacultyName,
+      "faculty"
+    );
+  } catch (lookupErr) {
+    return {
+      ok: false,
+      status: 400,
+      error:
+        lookupErr instanceof Error
+          ? lookupErr.message
+          : "Please select a valid university and faculty.",
+    };
   }
 
   // Early duplicate / capacity check BEFORE uploading to Cloudinary to avoid wasteful uploads
@@ -809,6 +862,12 @@ export async function registerForCampaign(
     campaign.slug,
     campaign.id,
     createdRegistration.id
+  );
+
+  // Record email cooldown usage now that the registration is persisted
+  await consumeRateLimit(
+    emailCooldownKey,
+    RATE_LIMIT_POLICIES.eventRegisterEmail
   );
 
   // Send either immediate confirmation (with inline CID QR) when auto-approved,

@@ -1,4 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
+import {
+  consumeRateLimit,
+  extractClientIp,
+  RATE_LIMIT_POLICIES,
+} from "@/lib/rate-limit";
 import { bookCampaignSession } from "@/services/events";
 
 export async function POST(
@@ -6,6 +11,23 @@ export async function POST(
   context: { params: Promise<{ slug: string }> }
 ) {
   const { slug } = await context.params;
+  const clientIp = extractClientIp((name) => request.headers.get(name));
+  const ipLimit = await consumeRateLimit(
+    `event_book:ip:${clientIp}`,
+    RATE_LIMIT_POLICIES.eventBookIp
+  );
+  if (!ipLimit.allowed) {
+    const minutes = Math.max(1, Math.ceil(ipLimit.retryAfterSeconds / 60));
+    return NextResponse.json(
+      {
+        error: `Too many booking requests. Please wait ${minutes} minute${minutes === 1 ? "" : "s"} and try again.`,
+      },
+      {
+        status: 429,
+        headers: { "Retry-After": String(ipLimit.retryAfterSeconds) },
+      }
+    );
+  }
 
   let body: Record<string, unknown>;
   try {

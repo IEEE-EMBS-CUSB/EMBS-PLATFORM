@@ -500,7 +500,6 @@ export async function getAdminStatisticsDatasetForActor(input: {
             membershipId: schema.attendanceRecords.membershipId,
             status: schema.attendanceRecords.status,
             isPunctual: schema.attendanceRecords.isPunctual,
-            pointsAwarded: schema.attendanceRecords.pointsAwarded,
             overrideReason: schema.attendanceRecords.overrideReason,
           })
           .from(schema.attendanceRecords)
@@ -576,7 +575,6 @@ export async function getAdminStatisticsDatasetForActor(input: {
             ? "absent"
             : "present",
       isPunctual: a.isPunctual,
-      pointsAwarded: a.pointsAwarded,
       hasOverride: Boolean(a.overrideReason),
     })),
     tasks: filteredTasks.map((t) => ({
