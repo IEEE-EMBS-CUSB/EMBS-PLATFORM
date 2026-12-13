@@ -52,6 +52,7 @@ import {
   customFieldDefinitionSchema,
   isValidCampaignSlug,
   normalizeCampaignSlug,
+  validateCampaignSettingsFields,
 } from "@/lib/events-validation";
 import { formatDateInCairo, formatDisplayDateTime } from "@/lib/format";
 import { sendEventEmail } from "@/lib/mailer";
@@ -65,7 +66,14 @@ import { buildAttendeeCheckInUrl, resolvePortalOrigin } from "./public.service";
 
 export type ServiceResult<T extends object = object> =
   | ({ ok: true } & T)
-  | { ok: false; error: string; status?: number };
+  | {
+      ok: false;
+      error: string;
+      status?: number;
+      fieldErrors?: Record<string, string>;
+      conflictCampaignSlug?: string;
+      conflictCampaignTitle?: string;
+    };
 
 // ============================================================================
 // 1. Campaign CRUD (Create, Settings Update, Status Change)
@@ -111,7 +119,21 @@ export async function createCampaignAsPerson(
     return {
       ok: false,
       status: 400,
-      error: "Slug must be 2-64 lowercase alphanumeric characters or hyphens.",
+      error:
+        "Slug must be 2-64 lowercase alphanumeric characters or hyphens and cannot be a reserved path.",
+    };
+  }
+
+  const [existingAlias] = await db
+    .select({ id: schema.campaignSlugAliases.id })
+    .from(schema.campaignSlugAliases)
+    .where(eq(schema.campaignSlugAliases.slug, slug))
+    .limit(1);
+  if (existingAlias) {
+    return {
+      ok: false,
+      status: 409,
+      error: `Slug "${slug}" is already used as an alias on another event.`,
     };
   }
 
@@ -244,14 +266,34 @@ export async function updateCampaignSettingsAsPerson(
     };
   }
 
+  const preErrors = validateCampaignSettingsFields({
+    title: input.title,
+    locationUrl: input.locationUrl,
+    brandingJson: input.brandingJson,
+    customFieldsJson: input.customFieldsJson,
+  });
+  if (Object.keys(preErrors).length > 0) {
+    const firstMsg = Object.values(preErrors)[0] || "Please fix the highlighted fields.";
+    return {
+      ok: false,
+      status: 400,
+      error: firstMsg,
+      fieldErrors: preErrors,
+    };
+  }
+
   let validatedBranding = access.campaign.brandingJson as CampaignBrandingConfig;
   if (input.brandingJson !== undefined) {
     const parsed = campaignBrandingSchema.safeParse(input.brandingJson);
     if (!parsed.success) {
+      const firstIssue = parsed.error.issues[0];
+      const fieldKey = `branding.${firstIssue?.path.join(".") || "root"}`;
+      const msg = firstIssue?.message || "Invalid branding configuration.";
       return {
         ok: false,
         status: 400,
-        error: parsed.error.issues[0]?.message || "Invalid branding configuration.",
+        error: msg,
+        fieldErrors: { [fieldKey]: msg },
       };
     }
     validatedBranding = parsed.data;
@@ -262,20 +304,27 @@ export async function updateCampaignSettingsAsPerson(
   if (input.customFieldsJson !== undefined) {
     const parsed = z.array(customFieldDefinitionSchema).safeParse(input.customFieldsJson);
     if (!parsed.success) {
+      const firstIssue = parsed.error.issues[0];
+      const fieldKey = `customFields.${firstIssue?.path.join(".") || "root"}`;
+      const msg = firstIssue?.message || "Invalid custom field definition.";
       return {
         ok: false,
         status: 400,
-        error: parsed.error.issues[0]?.message || "Invalid custom field definition.",
+        error: msg,
+        fieldErrors: { [fieldKey]: msg },
       };
     }
     // Enforce unique custom field keys
     const keys = new Set<string>();
-    for (const f of parsed.data) {
+    for (let i = 0; i < parsed.data.length; i += 1) {
+      const f = parsed.data[i];
       if (keys.has(f.key)) {
+        const msg = `Duplicate custom field key "${f.key}".`;
         return {
           ok: false,
           status: 400,
-          error: `Duplicate custom field key "${f.key}".`,
+          error: msg,
+          fieldErrors: { [`customFields.${i}.key`]: msg },
         };
       }
       keys.add(f.key);
@@ -292,7 +341,12 @@ export async function updateCampaignSettingsAsPerson(
   const nextTitle =
     input.title !== undefined ? input.title.trim() : access.campaign.title;
   if (!nextTitle) {
-    return { ok: false, status: 400, error: "Title cannot be empty." };
+    return {
+      ok: false,
+      status: 400,
+      error: "Event title is required.",
+      fieldErrors: { title: "Event title is required." },
+    };
   }
 
   await withTransaction(async (tx) => {
@@ -379,6 +433,420 @@ export async function updateCampaignSettingsAsPerson(
   });
 
   return { ok: true };
+}
+
+// ============================================================================
+// 1b. Campaign Slugs & Movable Aliases
+// ============================================================================
+
+export async function getCampaignSlugAliases(
+  campaignId: string
+): Promise<Array<{ id: string; slug: string }>> {
+  return db
+    .select({
+      id: schema.campaignSlugAliases.id,
+      slug: schema.campaignSlugAliases.slug,
+    })
+    .from(schema.campaignSlugAliases)
+    .where(eq(schema.campaignSlugAliases.campaignId, campaignId))
+    .orderBy(asc(schema.campaignSlugAliases.slug));
+}
+
+export async function addCampaignSlugAliasAsPerson(
+  personId: string,
+  campaignSlug: string,
+  rawAlias: string,
+  options: { forceReassign?: boolean } = {}
+): Promise<
+  ServiceResult<{
+    aliasId: string;
+    slug: string;
+    movedFromSlug?: string | null;
+  }>
+> {
+  const access = await resolveCampaignAccess(personId, { slug: campaignSlug });
+  if (!access || !canManageCampaignSettings(access.permissions)) {
+    return {
+      ok: false,
+      status: 403,
+      error: "Unauthorized or campaign is archived.",
+    };
+  }
+
+  const alias = normalizeCampaignSlug(rawAlias);
+  if (!isValidCampaignSlug(alias)) {
+    return {
+      ok: false,
+      status: 400,
+      error:
+        "Alias must be 2-64 lowercase alphanumeric characters or hyphens and cannot be a reserved path.",
+    };
+  }
+
+  if (alias === access.campaign.slug) {
+    return {
+      ok: false,
+      status: 400,
+      error: `"/e/${alias}" is already this event's primary slug.`,
+    };
+  }
+
+  // Cannot steal another campaign's primary slug
+  const [primaryOwner] = await db
+    .select({
+      id: schema.campaigns.id,
+      slug: schema.campaigns.slug,
+      title: schema.campaigns.title,
+    })
+    .from(schema.campaigns)
+    .where(eq(schema.campaigns.slug, alias))
+    .limit(1);
+
+  if (primaryOwner) {
+    return {
+      ok: false,
+      status: 409,
+      error: `"/e/${alias}" is the primary slug of "${primaryOwner.title}". Rename that event's primary slug first to free it.`,
+      conflictCampaignSlug: primaryOwner.slug,
+      conflictCampaignTitle: primaryOwner.title,
+    };
+  }
+
+  // Check if alias already exists on this or another campaign
+  const [existingAlias] = await db
+    .select({
+      id: schema.campaignSlugAliases.id,
+      campaignId: schema.campaignSlugAliases.campaignId,
+      ownerSlug: schema.campaigns.slug,
+      ownerTitle: schema.campaigns.title,
+    })
+    .from(schema.campaignSlugAliases)
+    .innerJoin(
+      schema.campaigns,
+      eq(schema.campaignSlugAliases.campaignId, schema.campaigns.id)
+    )
+    .where(eq(schema.campaignSlugAliases.slug, alias))
+    .limit(1);
+
+  if (existingAlias) {
+    if (existingAlias.campaignId === access.campaign.id) {
+      return {
+        ok: false,
+        status: 409,
+        error: `"/e/${alias}" is already attached to this event.`,
+      };
+    }
+
+    if (!options.forceReassign) {
+      return {
+        ok: false,
+        status: 409,
+        error: `"/e/${alias}" is currently assigned to "${existingAlias.ownerTitle}". Confirm to move it to this event.`,
+        conflictCampaignSlug: existingAlias.ownerSlug,
+        conflictCampaignTitle: existingAlias.ownerTitle,
+      };
+    }
+
+    // Verify permission to detach from the previous campaign
+    if (!access.actor.isMasterAdmin) {
+      const sourceAccess = await resolveCampaignAccess(personId, {
+        id: existingAlias.campaignId,
+      });
+      if (!sourceAccess || !canManageCampaignSettings(sourceAccess.permissions)) {
+        return {
+          ok: false,
+          status: 403,
+          error: `Only Master Admin or an Event Lead of "${existingAlias.ownerTitle}" can move "/e/${alias}".`,
+        };
+      }
+    }
+
+    await withTransaction(async (tx) => {
+      await tx
+        .update(schema.campaignSlugAliases)
+        .set({
+          campaignId: access.campaign.id,
+          createdBy: access.actor.personId,
+        })
+        .where(eq(schema.campaignSlugAliases.id, existingAlias.id));
+
+      await recordEventAudit(
+        {
+          campaignId: existingAlias.campaignId,
+          actorPersonId: access.actor.personId,
+          action: "campaign.slug_alias_moved",
+          targetType: "campaign",
+          targetId: existingAlias.campaignId,
+          targetLabel: existingAlias.ownerTitle,
+          metadataJson: {
+            slug: alias,
+            movedToCampaignId: access.campaign.id,
+            movedToSlug: access.campaign.slug,
+          },
+        },
+        tx
+      );
+
+      await recordEventAudit(
+        {
+          campaignId: access.campaign.id,
+          actorPersonId: access.actor.personId,
+          action: "campaign.slug_alias_moved",
+          targetType: "campaign",
+          targetId: access.campaign.id,
+          targetLabel: access.campaign.title,
+          metadataJson: {
+            slug: alias,
+            movedFromCampaignId: existingAlias.campaignId,
+            movedFromSlug: existingAlias.ownerSlug,
+          },
+        },
+        tx
+      );
+    });
+
+    return {
+      ok: true,
+      aliasId: existingAlias.id,
+      slug: alias,
+      movedFromSlug: existingAlias.ownerSlug,
+    };
+  }
+
+  const created = await withTransaction(async (tx) => {
+    const [inserted] = await tx
+      .insert(schema.campaignSlugAliases)
+      .values({
+        campaignId: access.campaign.id,
+        slug: alias,
+        createdBy: access.actor.personId,
+      })
+      .returning();
+
+    await recordEventAudit(
+      {
+        campaignId: access.campaign.id,
+        actorPersonId: access.actor.personId,
+        action: "campaign.slug_alias_added",
+        targetType: "campaign",
+        targetId: access.campaign.id,
+        targetLabel: access.campaign.title,
+        metadataJson: { slug: alias },
+      },
+      tx
+    );
+
+    return inserted;
+  });
+
+  return { ok: true, aliasId: created.id, slug: created.slug };
+}
+
+export async function removeCampaignSlugAliasAsPerson(
+  personId: string,
+  campaignSlug: string,
+  aliasId: string
+): Promise<ServiceResult<{ removedSlug: string }>> {
+  const access = await resolveCampaignAccess(personId, { slug: campaignSlug });
+  if (!access || !canManageCampaignSettings(access.permissions)) {
+    return {
+      ok: false,
+      status: 403,
+      error: "Unauthorized or campaign is archived.",
+    };
+  }
+
+  const [existing] = await db
+    .select()
+    .from(schema.campaignSlugAliases)
+    .where(
+      and(
+        eq(schema.campaignSlugAliases.id, aliasId),
+        eq(schema.campaignSlugAliases.campaignId, access.campaign.id)
+      )
+    )
+    .limit(1);
+
+  if (!existing) {
+    return { ok: false, status: 404, error: "Alias slug not found." };
+  }
+
+  await withTransaction(async (tx) => {
+    await tx
+      .delete(schema.campaignSlugAliases)
+      .where(eq(schema.campaignSlugAliases.id, existing.id));
+
+    await recordEventAudit(
+      {
+        campaignId: access.campaign.id,
+        actorPersonId: access.actor.personId,
+        action: "campaign.slug_alias_removed",
+        targetType: "campaign",
+        targetId: access.campaign.id,
+        targetLabel: access.campaign.title,
+        metadataJson: { slug: existing.slug },
+      },
+      tx
+    );
+  });
+
+  return { ok: true, removedSlug: existing.slug };
+}
+
+export async function renameCampaignPrimarySlugAsPerson(
+  personId: string,
+  currentSlug: string,
+  rawNewSlug: string,
+  options: { keepOldAsAlias?: boolean; forceReassign?: boolean } = {}
+): Promise<ServiceResult<{ slug: string; previousSlug: string }>> {
+  const access = await resolveCampaignAccess(personId, { slug: currentSlug });
+  if (!access || !canManageCampaignSettings(access.permissions)) {
+    return {
+      ok: false,
+      status: 403,
+      error: "Unauthorized or campaign is archived.",
+    };
+  }
+
+  const nextSlug = normalizeCampaignSlug(rawNewSlug);
+  if (!isValidCampaignSlug(nextSlug)) {
+    return {
+      ok: false,
+      status: 400,
+      error:
+        "Slug must be 2-64 lowercase alphanumeric characters or hyphens and cannot be a reserved path.",
+    };
+  }
+
+  const oldSlug = access.campaign.slug;
+  if (nextSlug === oldSlug) {
+    return { ok: true, slug: oldSlug, previousSlug: oldSlug };
+  }
+
+  const [primaryConflict] = await db
+    .select({
+      id: schema.campaigns.id,
+      slug: schema.campaigns.slug,
+      title: schema.campaigns.title,
+    })
+    .from(schema.campaigns)
+    .where(eq(schema.campaigns.slug, nextSlug))
+    .limit(1);
+
+  if (primaryConflict && primaryConflict.id !== access.campaign.id) {
+    return {
+      ok: false,
+      status: 409,
+      error: `"/e/${nextSlug}" is already the primary slug of "${primaryConflict.title}".`,
+      conflictCampaignSlug: primaryConflict.slug,
+      conflictCampaignTitle: primaryConflict.title,
+    };
+  }
+
+  const [aliasConflict] = await db
+    .select({
+      id: schema.campaignSlugAliases.id,
+      campaignId: schema.campaignSlugAliases.campaignId,
+      ownerSlug: schema.campaigns.slug,
+      ownerTitle: schema.campaigns.title,
+    })
+    .from(schema.campaignSlugAliases)
+    .innerJoin(
+      schema.campaigns,
+      eq(schema.campaignSlugAliases.campaignId, schema.campaigns.id)
+    )
+    .where(eq(schema.campaignSlugAliases.slug, nextSlug))
+    .limit(1);
+
+  if (aliasConflict && aliasConflict.campaignId !== access.campaign.id) {
+    if (!options.forceReassign) {
+      return {
+        ok: false,
+        status: 409,
+        error: `"/e/${nextSlug}" is currently an alias on "${aliasConflict.ownerTitle}". Confirm to move it here as the primary slug.`,
+        conflictCampaignSlug: aliasConflict.ownerSlug,
+        conflictCampaignTitle: aliasConflict.ownerTitle,
+      };
+    }
+    if (!access.actor.isMasterAdmin) {
+      const sourceAccess = await resolveCampaignAccess(personId, {
+        id: aliasConflict.campaignId,
+      });
+      if (!sourceAccess || !canManageCampaignSettings(sourceAccess.permissions)) {
+        return {
+          ok: false,
+          status: 403,
+          error: `Only Master Admin or an Event Lead of "${aliasConflict.ownerTitle}" can move "/e/${nextSlug}".`,
+        };
+      }
+    }
+  }
+
+  await withTransaction(async (tx) => {
+    if (aliasConflict) {
+      await tx
+        .delete(schema.campaignSlugAliases)
+        .where(eq(schema.campaignSlugAliases.id, aliasConflict.id));
+
+      if (aliasConflict.campaignId !== access.campaign.id) {
+        await recordEventAudit(
+          {
+            campaignId: aliasConflict.campaignId,
+            actorPersonId: access.actor.personId,
+            action: "campaign.slug_alias_moved",
+            targetType: "campaign",
+            targetId: aliasConflict.campaignId,
+            targetLabel: aliasConflict.ownerTitle,
+            metadataJson: {
+              slug: nextSlug,
+              movedToCampaignId: access.campaign.id,
+              movedToSlug: nextSlug,
+            },
+          },
+          tx
+        );
+      }
+    }
+
+    await tx
+      .update(schema.campaigns)
+      .set({
+        slug: nextSlug,
+        updatedBy: access.actor.personId,
+        updatedAt: new Date(),
+      })
+      .where(eq(schema.campaigns.id, access.campaign.id));
+
+    if (options.keepOldAsAlias) {
+      await tx
+        .insert(schema.campaignSlugAliases)
+        .values({
+          campaignId: access.campaign.id,
+          slug: oldSlug,
+          createdBy: access.actor.personId,
+        })
+        .onConflictDoNothing();
+    }
+
+    await recordEventAudit(
+      {
+        campaignId: access.campaign.id,
+        actorPersonId: access.actor.personId,
+        action: "campaign.slug_renamed",
+        targetType: "campaign",
+        targetId: access.campaign.id,
+        targetLabel: access.campaign.title,
+        metadataJson: {
+          from: oldSlug,
+          to: nextSlug,
+          keepOldAsAlias: Boolean(options.keepOldAsAlias),
+        },
+      },
+      tx
+    );
+  });
+
+  return { ok: true, slug: nextSlug, previousSlug: oldSlug };
 }
 
 export async function changeCampaignStatusAsPerson(
@@ -2351,7 +2819,22 @@ export async function exportCampaignAttendeesAsPerson(
   }
 
   const customFields = (access.campaign.customFieldsJson ?? []) as CustomFieldDefinition[];
-  const customColumns = customFields.map((f) => ({ key: f.key, label: f.label }));
+  const definedKeys = new Set(customFields.map((f) => f.key));
+  const orphanKeys = new Set<string>();
+  for (const a of attendees) {
+    for (const [k, v] of Object.entries(a.customAnswers ?? {})) {
+      if (definedKeys.has(k)) continue;
+      if (v !== null && v !== undefined && v !== "") {
+        orphanKeys.add(k);
+      }
+    }
+  }
+  const customColumns = [
+    ...customFields.map((f) => ({ key: f.key, label: f.label })),
+    ...Array.from(orphanKeys)
+      .sort()
+      .map((key) => ({ key, label: `${key} (Removed)` })),
+  ];
 
   const exportRows: AttendeeExportRow[] = attendees.map((a) => ({
     name: a.name,

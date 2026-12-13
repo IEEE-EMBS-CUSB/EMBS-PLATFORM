@@ -82,6 +82,10 @@ export type EventAuditAction =
   | "campaign.updated"
   | "campaign.status_changed"
   | "campaign.cloned"
+  | "campaign.slug_renamed"
+  | "campaign.slug_alias_added"
+  | "campaign.slug_alias_removed"
+  | "campaign.slug_alias_moved"
   | "registration.approved"
   | "registration.auto_approved"
   | "registration.rejected"
@@ -198,6 +202,31 @@ export const campaigns = pgTable(
     uniqueIndex("campaigns_slug_idx").on(table.slug),
     index("campaigns_season_id_idx").on(table.seasonId),
     index("campaigns_status_idx").on(table.status),
+  ]
+);
+
+// ============================================================================
+// 1b. Campaign Slug Aliases (Multiple Movable Slugs per Campaign)
+// ============================================================================
+
+export const campaignSlugAliases = pgTable(
+  "campaign_slug_aliases",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    campaignId: uuid("campaign_id")
+      .notNull()
+      .references(() => campaigns.id, { onDelete: "cascade" }),
+    slug: text("slug").notNull(),
+    createdBy: uuid("created_by").references(() => persons.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("campaign_slug_aliases_slug_uniq").on(table.slug),
+    index("campaign_slug_aliases_campaign_id_idx").on(table.campaignId),
   ]
 );
 
@@ -495,12 +524,23 @@ export const campaignsRelations = relations(campaigns, ({ one, many }) => ({
     fields: [campaigns.seasonId],
     references: [seasons.id],
   }),
+  slugAliases: many(campaignSlugAliases),
   sessions: many(campaignSessions),
   registrations: many(eventRegistrations),
   staff: many(eventStaff),
   organizers: many(eventOrganizers),
   auditLogs: many(eventAuditLogs),
 }));
+
+export const campaignSlugAliasesRelations = relations(
+  campaignSlugAliases,
+  ({ one }) => ({
+    campaign: one(campaigns, {
+      fields: [campaignSlugAliases.campaignId],
+      references: [campaigns.id],
+    }),
+  })
+);
 
 export const campaignSessionsRelations = relations(
   campaignSessions,

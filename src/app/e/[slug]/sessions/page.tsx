@@ -6,9 +6,10 @@ import { buttonVariants } from "@/components/ui/button";
 import type { CampaignBrandingConfig } from "@/db/schema/events";
 import { formatCairoEventDateTime } from "@/lib/events-slots";
 import { cn } from "@/lib/utils";
+import { getServerSession } from "@/lib/session-cookie";
 import {
   getPublicCampaignAvailability,
-  getPublishedCampaignBySlug,
+  resolvePublicOrDraftPreviewCampaign,
 } from "@/services/events";
 
 export const dynamic = "force-dynamic";
@@ -29,14 +30,19 @@ export default async function EventSessionsListPage({
     );
   }
 
-  const [campaign, availability] = await Promise.all([
-    getPublishedCampaignBySlug(slug),
-    getPublicCampaignAvailability(slug),
+  const session = await getServerSession();
+  const [resolved, availability] = await Promise.all([
+    resolvePublicOrDraftPreviewCampaign(slug, session?.personId),
+    getPublicCampaignAvailability(slug, {
+      allowDraftPreviewForPersonId: session?.personId,
+    }),
   ]);
 
-  if (!campaign || !availability || !campaign.hasSessions) {
+  if (!resolved || !availability || !resolved.campaign.hasSessions) {
     notFound();
   }
+
+  const { campaign, isDraftPreview } = resolved;
 
   const categories = Array.from(
     new Set(availability.sessions.map((s) => s.category))
@@ -52,7 +58,8 @@ export default async function EventSessionsListPage({
 
   return (
     <PublicEventShell
-      slug={campaign.slug}
+      slug={slug}
+      canonicalSlug={campaign.slug}
       title={campaign.title}
       description={campaign.description}
       locationName={campaign.locationName}
@@ -61,6 +68,11 @@ export default async function EventSessionsListPage({
       hasSessions={campaign.hasSessions}
       branding={branding}
       activeSection="sessions"
+      draftPreview={
+        isDraftPreview
+          ? { adminHref: `/events-admin/${encodeURIComponent(campaign.slug)}` }
+          : undefined
+      }
     >
       <div className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -78,7 +90,7 @@ export default async function EventSessionsListPage({
           {categories.length > 1 && (
             <div className="flex flex-wrap gap-1.5">
               <Link
-                href={`/e/${encodeURIComponent(campaign.slug)}/sessions`}
+                href={`/e/${encodeURIComponent(slug)}/sessions`}
                 className={cn(
                   "rounded-full px-3 py-1 text-xs font-semibold transition-colors",
                   !selectedCategory
@@ -94,7 +106,7 @@ export default async function EventSessionsListPage({
                 return (
                   <Link
                     key={cat}
-                    href={`/e/${encodeURIComponent(campaign.slug)}/sessions?category=${encodeURIComponent(cat)}`}
+                    href={`/e/${encodeURIComponent(slug)}/sessions?category=${encodeURIComponent(cat)}`}
                     className={cn(
                       "rounded-full px-3 py-1 text-xs font-semibold transition-colors",
                       active
@@ -184,7 +196,7 @@ export default async function EventSessionsListPage({
 
                 <div className="mt-4 pt-3 border-t border-border">
                   <Link
-                    href={`/e/${encodeURIComponent(campaign.slug)}/sessions/${encodeURIComponent(session.id)}`}
+                    href={`/e/${encodeURIComponent(slug)}/sessions/${encodeURIComponent(session.id)}`}
                     className={cn(
                       buttonVariants({ size: "sm" }),
                       "w-full justify-center gap-1.5",

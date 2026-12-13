@@ -34,6 +34,7 @@ export default async function EventsAdminPage({
       campaigns={data.campaigns.map((c) => ({
         id: c.id,
         slug: c.slug,
+        aliases: c.aliases,
         title: c.title,
         description: c.description,
         status: c.status,

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Calendar,
+  Eye,
   ExternalLink,
   Loader2,
   Plus,
@@ -25,6 +26,7 @@ import { cn } from "@/lib/utils";
 interface CampaignSummary {
   id: string;
   slug: string;
+  aliases?: string[];
   title: string;
   description: string | null;
   status: CampaignStatus;
@@ -279,9 +281,17 @@ export function CampaignsDirectoryView({
                   <h2 className="truncate font-heading text-lg font-bold text-[#002855]">
                     {camp.title}
                   </h2>
-                  <p className="truncate font-mono text-xs text-muted-foreground">
-                    /e/{camp.slug}
-                  </p>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-1.5 font-mono text-xs text-muted-foreground">
+                    <span className="truncate">/e/{camp.slug}</span>
+                    {(camp.aliases ?? []).map((alias) => (
+                      <span
+                        key={alias}
+                        className="rounded bg-[#f5edf7] px-1.5 py-0.5 text-[10px] font-semibold text-[#5a1b63]"
+                      >
+                        /e/{alias}
+                      </span>
+                    ))}
+                  </div>
                 </div>
 
                 {camp.startsAt && (
@@ -315,12 +325,20 @@ export function CampaignsDirectoryView({
               </div>
 
               <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
-                <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground">
-                  <Users className="h-3.5 w-3.5" aria-hidden="true" />
-                  {camp.myRole === "master_admin"
-                    ? "Master Admin"
-                    : camp.myRole ?? "Staff"}
-                </span>
+                {camp.myRole && camp.myRole !== "master_admin" ? (
+                  <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground">
+                    <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                    {camp.myRole === "lead"
+                      ? "Event Lead"
+                      : camp.myRole === "approver"
+                        ? "Approver"
+                        : camp.myRole === "checkin"
+                          ? "Check-in"
+                          : camp.myRole}
+                  </span>
+                ) : (
+                  <span />
+                )}
 
                 <div className="flex items-center gap-2">
                   {camp.status !== "archived" && (
@@ -348,6 +366,20 @@ export function CampaignsDirectoryView({
                       <ExternalLink className="h-3 w-3" aria-hidden="true" />
                     </Link>
                   )}
+                  {camp.status === "draft" &&
+                    (camp.myRole === "master_admin" || camp.myRole === "lead") && (
+                      <Link
+                        href={`/e/${encodeURIComponent(camp.slug)}/register`}
+                        target="_blank"
+                        className={cn(
+                          buttonVariants({ variant: "outline", size: "sm" }),
+                          "gap-1 text-xs"
+                        )}
+                      >
+                        <Eye className="h-3 w-3" aria-hidden="true" />
+                        <span>Preview</span>
+                      </Link>
+                    )}
                   <Link
                     href={`/events-admin/${encodeURIComponent(camp.slug)}`}
                     className={cn(
@@ -498,64 +530,80 @@ export function CampaignsDirectoryView({
                 </div>
               </div>
 
-              <div className="space-y-2 rounded-lg border border-border bg-[#f8f9fb] p-3">
-                <p className="text-xs font-bold uppercase tracking-wider text-[#002855]">
-                  Feature Toggles
-                </p>
+              <div className="space-y-3 rounded-lg border border-border bg-[#f8f9fb] p-3">
                 {[
                   {
-                    label: "Require Egyptian National ID & Photo",
-                    checked: requiresNationalId,
-                    set: setRequiresNationalId,
+                    heading: "Attendee Form Fields",
+                    items: [
+                      {
+                        label: "Require Egyptian National ID & Photo",
+                        checked: requiresNationalId,
+                        set: setRequiresNationalId,
+                      },
+                      {
+                        label: "Show University Field",
+                        checked: requiresUniversity,
+                        set: setRequiresUniversity,
+                      },
+                      {
+                        label: "Show Faculty Field",
+                        checked: requiresFaculty,
+                        set: setRequiresFaculty,
+                      },
+                      {
+                        label: "Show Major / Department Field",
+                        checked: requiresMajor,
+                        set: setRequiresMajor,
+                      },
+                      {
+                        label: "Require Payment Receipt Upload",
+                        checked: requiresPayment,
+                        set: setRequiresPayment,
+                      },
+                    ],
                   },
                   {
-                    label: "Show University Field",
-                    checked: requiresUniversity,
-                    set: setRequiresUniversity,
+                    heading: "Approval & Modules",
+                    items: [
+                      {
+                        label: "Require Manual Approval Before Emailing QR",
+                        checked: requiresApproval,
+                        set: setRequiresApproval,
+                      },
+                      {
+                        label: "Enable Session / Workshop Booking",
+                        checked: hasSessions,
+                        set: setHasSessions,
+                      },
+                      {
+                        label: "Enable On-Site Catering Tracking",
+                        checked: hasCatering,
+                        set: setHasCatering,
+                      },
+                    ],
                   },
-                  {
-                    label: "Show Faculty Field",
-                    checked: requiresFaculty,
-                    set: setRequiresFaculty,
-                  },
-                  {
-                    label: "Show Major / Department Field",
-                    checked: requiresMajor,
-                    set: setRequiresMajor,
-                  },
-                  {
-                    label: "Require Payment Receipt Upload",
-                    checked: requiresPayment,
-                    set: setRequiresPayment,
-                  },
-                  {
-                    label: "Require Manual Approval Before Emailing QR",
-                    checked: requiresApproval,
-                    set: setRequiresApproval,
-                  },
-                  {
-                    label: "Enable Session / Workshop Booking",
-                    checked: hasSessions,
-                    set: setHasSessions,
-                  },
-                  {
-                    label: "Enable On-Site Catering Tracking",
-                    checked: hasCatering,
-                    set: setHasCatering,
-                  },
-                ].map((item) => (
-                  <label
-                    key={item.label}
-                    className="flex cursor-pointer items-center gap-2 text-xs text-foreground"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={item.checked}
-                      onChange={(e) => item.set(e.target.checked)}
-                      className="h-4 w-4 accent-[#772583]"
-                    />
-                    <span>{item.label}</span>
-                  </label>
+                ].map((group) => (
+                  <div key={group.heading} className="space-y-1.5">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-[#002855]">
+                      {group.heading}
+                    </p>
+                    <div className="space-y-1.5">
+                      {group.items.map((item) => (
+                        <label
+                          key={item.label}
+                          className="flex cursor-pointer items-center gap-2 text-xs text-foreground"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={item.checked}
+                            onChange={(e) => item.set(e.target.checked)}
+                            className="h-4 w-4 accent-[#772583]"
+                          />
+                          <span>{item.label}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
                 ))}
               </div>
 

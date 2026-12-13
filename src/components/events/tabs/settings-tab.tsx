@@ -10,6 +10,7 @@ import {
   Copy,
   Download,
   ImageIcon,
+  Link2,
   Loader2,
   Palette,
   Pencil,
@@ -23,9 +24,12 @@ import {
   X,
 } from "lucide-react";
 import {
+  addCampaignSlugAliasAction,
   changeCampaignStatusAction,
   createCampaignSessionAction,
   deleteCampaignSessionAction,
+  removeCampaignSlugAliasAction,
+  renameCampaignPrimarySlugAction,
   updateCampaignSessionAction,
   updateCampaignSettingsAction,
 } from "@/app/events-admin/actions";
@@ -41,7 +45,15 @@ import type {
 } from "@/db/schema/events";
 import { compressImageLosslessly } from "@/lib/client-image-compression";
 import { buildSessionSlots } from "@/lib/events-slots";
-import { MAX_SINGLE_FILE_BYTES } from "@/lib/events-validation";
+import {
+  MAX_SINGLE_FILE_BYTES,
+  normalizeCampaignSlug,
+  validateCampaignSettingsFields,
+} from "@/lib/events-validation";
+import {
+  extractPaletteFromImageSource,
+  isLightHex,
+} from "@/lib/image-palette";
 import {
   formatCairoDateTimeLocal,
   formatDisplayDateTime,
@@ -128,6 +140,67 @@ export function SettingsTab({
     type: "ok" | "err";
     text: string;
   } | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+
+  // Slugs & Aliases state
+  const [aliases, setAliases] = useState(campaign.aliases ?? []);
+  const [newAliasInput, setNewAliasInput] = useState("");
+  const [aliasBusy, setAliasBusy] = useState(false);
+  const [aliasError, setAliasError] = useState<string | null>(null);
+  const [aliasNotice, setAliasNotice] = useState<string | null>(null);
+  const [pendingAliasMove, setPendingAliasMove] = useState<{
+    slug: string;
+    ownerTitle: string;
+  } | null>(null);
+
+  const [renameOpen, setRenameOpen] = useState(false);
+  const [renameInput, setRenameInput] = useState(campaign.slug);
+  const [keepOldAsAlias, setKeepOldAsAlias] = useState(false);
+  const [renameBusy, setRenameBusy] = useState(false);
+  const [renameError, setRenameError] = useState<string | null>(null);
+  const [pendingRenameMove, setPendingRenameMove] = useState<{
+    slug: string;
+    ownerTitle: string;
+  } | null>(null);
+
+  // Extracted color palettes from banner & logo images
+  const [bannerColors, setBannerColors] = useState<string[]>([]);
+  const [logoColors, setLogoColors] = useState<string[]>([]);
+
+  function clearFieldError(key: string) {
+    setFieldErrors((prev) => {
+      if (!(key in prev)) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  }
+
+  function focusFirstErrorField(errors: Record<string, string>) {
+    const firstKey = Object.keys(errors)[0];
+    if (!firstKey || typeof document === "undefined") return;
+    const idMap: Record<string, string> = {
+      title: "set-title",
+      locationUrl: "set-loc-url",
+      "branding.headerImageUrl": "set-header-url",
+      "branding.logoUrl": "set-logo-url",
+      "branding.accentColor": "set-accent",
+      "branding.websiteUrl": "set-website",
+      "branding.fees.amount": "set-fee-amt",
+    };
+    const cfMatch = /^customFields\.(\d+)\.(key|label|options|pattern)$/.exec(firstKey);
+    const targetId = cfMatch
+      ? `cf-${cfMatch[1]}-${cfMatch[2]}`
+      : idMap[firstKey];
+    if (!targetId) return;
+    requestAnimationFrame(() => {
+      const el = document.getElementById(targetId);
+      if (el) {
+        el.scrollIntoView?.({ behavior: "smooth", block: "center" });
+        el.focus?.();
+      }
+    });
+  }
 
   // Campaign settings state
   const [title, setTitle] = useState(campaign.title);
@@ -344,6 +417,32 @@ export function SettingsTab({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [editingSession]);
 
+  // Keep extracted Banner Colors synced whenever a header banner URL exists
+  useEffect(() => {
+    const url = headerImageUrl.trim();
+    if (!url) return;
+    let cancelled = false;
+    void extractPaletteFromImageSource(url, 5).then((colors) => {
+      if (!cancelled) setBannerColors(colors);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [headerImageUrl]);
+
+  // Keep extracted Logo Colors synced whenever a logo URL exists
+  useEffect(() => {
+    const url = logoUrl.trim();
+    if (!url) return;
+    let cancelled = false;
+    void extractPaletteFromImageSource(url, 5).then((colors) => {
+      if (!cancelled) setLogoColors(colors);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [logoUrl]);
+
   function handleDiscardSettings() {
     setTitle(campaign.title);
     setDescription(campaign.description ?? "");
@@ -392,7 +491,105 @@ export function SettingsTab({
       )
     );
     setCustomFields(campaign.customFieldsJson ?? []);
+    setFieldErrors({});
     setFeedback(null);
+  }
+
+  async function handleAddAlias(forceReassign = false) {
+    const targetSlug = normalizeCampaignSlug(
+      forceReassign && pendingAliasMove ? pendingAliasMove.slug : newAliasInput
+    );
+    if (!targetSlug) {
+      setAliasError("Enter a valid slug (e.g. cubes or embs-day).");
+      return;
+    }
+    setAliasBusy(true);
+    setAliasError(null);
+    setAliasNotice(null);
+    try {
+      const res = await addCampaignSlugAliasAction(campaign.slug, targetSlug, {
+        forceReassign,
+      });
+      if (!res.ok) {
+        if (res.status === 409 && res.conflictCampaignTitle && !forceReassign && res.error.includes("Confirm to move")) {
+          setPendingAliasMove({
+            slug: targetSlug,
+            ownerTitle: res.conflictCampaignTitle,
+          });
+          return;
+        }
+        setAliasError(res.error);
+        return;
+      }
+      setPendingAliasMove(null);
+      setNewAliasInput("");
+      setAliases((prev) =>
+        [...prev.filter((a) => a.slug !== res.slug), { id: res.aliasId, slug: res.slug }].sort(
+          (a, b) => a.slug.localeCompare(b.slug)
+        )
+      );
+      setAliasNotice(
+        res.movedFromSlug
+          ? `Moved "/e/${res.slug}" from "/e/${res.movedFromSlug}" to this event.`
+          : `Added alias "/e/${res.slug}".`
+      );
+      router.refresh();
+    } finally {
+      setAliasBusy(false);
+    }
+  }
+
+  async function handleRemoveAlias(aliasId: string, aliasSlug: string) {
+    setAliasBusy(true);
+    setAliasError(null);
+    setAliasNotice(null);
+    try {
+      const res = await removeCampaignSlugAliasAction(campaign.slug, aliasId);
+      if (!res.ok) {
+        setAliasError(res.error);
+        return;
+      }
+      setAliases((prev) => prev.filter((a) => a.id !== aliasId));
+      setAliasNotice(`Removed alias "/e/${aliasSlug}".`);
+      router.refresh();
+    } finally {
+      setAliasBusy(false);
+    }
+  }
+
+  async function handleRenamePrimarySlug(forceReassign = false) {
+    const nextSlug = normalizeCampaignSlug(
+      forceReassign && pendingRenameMove ? pendingRenameMove.slug : renameInput
+    );
+    if (!nextSlug) {
+      setRenameError("Enter a valid new primary slug.");
+      return;
+    }
+    setRenameBusy(true);
+    setRenameError(null);
+    try {
+      const res = await renameCampaignPrimarySlugAction(campaign.slug, nextSlug, {
+        keepOldAsAlias,
+        forceReassign,
+      });
+      if (!res.ok) {
+        if (res.status === 409 && res.conflictCampaignTitle && !forceReassign && res.error.includes("Confirm to move")) {
+          setPendingRenameMove({
+            slug: nextSlug,
+            ownerTitle: res.conflictCampaignTitle,
+          });
+          return;
+        }
+        setRenameError(res.error);
+        return;
+      }
+      setPendingRenameMove(null);
+      setRenameOpen(false);
+      router.replace(`/events-admin/${encodeURIComponent(res.slug)}`);
+      router.refresh();
+    } finally {
+      setRenameBusy(false);
+    }
   }
 
   function toCairoIso(localDt: string): string | null {
@@ -422,6 +619,13 @@ export function SettingsTab({
     const seq = ++uploadSeqRef.current[kind];
     setUploadingSlots((prev) => ({ ...prev, [kind]: true }));
     setSlotFeedback((prev) => ({ ...prev, [kind]: null }));
+
+    // Immediately extract palette from the local file so swatches update right away
+    void extractPaletteFromImageSource(pickedFile, 5).then((colors) => {
+      if (colors.length === 0) return;
+      if (kind === "header") setBannerColors(colors);
+      else setLogoColors(colors);
+    });
     try {
       const optimized = await compressImageLosslessly(pickedFile);
       if (uploadSeqRef.current[kind] !== seq) return;
@@ -496,7 +700,6 @@ export function SettingsTab({
 
   async function handleSaveSettings(e: FormEvent) {
     e.preventDefault();
-    setSaving(true);
     setFeedback(null);
 
     const categoryBookingCaps: Record<string, number> = {};
@@ -519,7 +722,7 @@ export function SettingsTab({
       ...(feeAmount !== ""
         ? {
             fees: {
-              amount: Number(feeAmount) || 0,
+              amount: Number(feeAmount),
               currency: feeCurrency.trim() || "EGP",
               ...(vodafoneCash.trim() ? { vodafoneCash: vodafoneCash.trim() } : {}),
               ...(instaPay.trim() ? { instaPay: instaPay.trim() } : {}),
@@ -531,6 +734,21 @@ export function SettingsTab({
           }
         : {}),
     };
+
+    const clientErrors = validateCampaignSettingsFields({
+      title,
+      locationUrl,
+      brandingJson,
+      customFieldsJson: customFields,
+    });
+    if (Object.keys(clientErrors).length > 0) {
+      setFieldErrors(clientErrors);
+      focusFirstErrorField(clientErrors);
+      return;
+    }
+
+    setFieldErrors({});
+    setSaving(true);
 
     try {
       const res = await updateCampaignSettingsAction(campaign.slug, {
@@ -563,9 +781,15 @@ export function SettingsTab({
       });
 
       if (!res.ok) {
-        setFeedback({ type: "err", text: res.error || "Failed to save settings." });
+        if (res.fieldErrors && Object.keys(res.fieldErrors).length > 0) {
+          setFieldErrors(res.fieldErrors);
+          focusFirstErrorField(res.fieldErrors);
+        } else {
+          setFeedback({ type: "err", text: res.error || "Failed to save settings." });
+        }
         return;
       }
+      setFieldErrors({});
       setSavedSnapshot(currentSettingsSnapshot);
       setFeedback({ type: "ok", text: "Campaign settings saved." });
       router.refresh();
@@ -735,9 +959,298 @@ export function SettingsTab({
         </div>
       </div>
 
+      {/* Public Slugs & Movable Aliases */}
+      <div className="space-y-4 rounded-xl border border-border bg-white p-5 sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h3 className="flex items-center gap-1.5 font-heading text-sm font-bold text-[#002855]">
+              <Link2 className="h-4 w-4 text-[#772583]" aria-hidden="true" />
+              <span>Public Slugs &amp; Aliases</span>
+            </h3>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              Assign multiple public URLs (such as <code>/e/cubes-2027</code> and{" "}
+              <code>/e/cubes</code>) to this event. Aliases can be moved to newer editions later.
+            </p>
+          </div>
+        </div>
+
+        {/* Primary Slug Row */}
+        <div className="rounded-lg border border-border bg-[#f8f9fb] p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <span className="rounded bg-[#772583] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
+                Primary
+              </span>
+              <code className="truncate font-mono text-xs font-semibold text-[#002855]">
+                /e/{campaign.slug}
+              </code>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => copyUrl(`slug-${campaign.slug}`, registerPublicUrl)}
+                className="h-7 gap-1 text-[11px]"
+              >
+                {copiedId === `slug-${campaign.slug}` ? (
+                  <Check className="h-3 w-3 text-[#1e6b0a]" />
+                ) : (
+                  <Copy className="h-3 w-3" />
+                )}
+                Copy
+              </Button>
+              {!readOnly && !renameOpen && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setRenameInput(campaign.slug);
+                    setKeepOldAsAlias(false);
+                    setRenameError(null);
+                    setPendingRenameMove(null);
+                    setRenameOpen(true);
+                  }}
+                  className="h-7 gap-1 text-[11px]"
+                >
+                  <Pencil className="h-3 w-3" />
+                  Change Primary Slug
+                </Button>
+              )}
+            </div>
+          </div>
+
+          {renameOpen && !readOnly && (
+            <div className="mt-3 space-y-2.5 border-t border-border pt-3">
+              <p className="text-[11px] text-amber-800">
+                Changing the primary slug updates this event&apos;s admin URL and future email/QR links.
+                Leave &quot;Keep old slug as an alias&quot; unchecked to free <code>/e/{campaign.slug}</code> for another event.
+              </p>
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <Label htmlFor="rename-primary-slug" className="text-xs">
+                    New Primary Slug
+                  </Label>
+                  <Input
+                    id="rename-primary-slug"
+                    value={renameInput}
+                    onChange={(e) => {
+                      setRenameInput(e.target.value);
+                      setRenameError(null);
+                      setPendingRenameMove(null);
+                    }}
+                    placeholder="e.g. cubes-2027"
+                    className="h-9 bg-white font-mono text-xs"
+                  />
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={renameBusy}
+                    onClick={() => {
+                      setRenameOpen(false);
+                      setRenameError(null);
+                      setPendingRenameMove(null);
+                    }}
+                    className="h-9 text-xs"
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={renameBusy}
+                    onClick={() => handleRenamePrimarySlug(false)}
+                    className="h-9 bg-[#772583] text-xs text-white hover:bg-[#5a1b63]"
+                  >
+                    {renameBusy ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      "Confirm Slug Change"
+                    )}
+                  </Button>
+                </div>
+              </div>
+              <label className="flex cursor-pointer items-center gap-2 text-xs text-foreground">
+                <input
+                  type="checkbox"
+                  checked={keepOldAsAlias}
+                  onChange={(e) => setKeepOldAsAlias(e.target.checked)}
+                  className="h-4 w-4 accent-[#772583]"
+                />
+                <span>Keep &quot;/e/{campaign.slug}&quot; as an alias so existing links still work</span>
+              </label>
+              {pendingRenameMove && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-300 bg-amber-50 p-2.5 text-xs text-amber-900">
+                  <span>
+                    <code>/e/{pendingRenameMove.slug}</code> is currently an alias on{" "}
+                    <strong>{pendingRenameMove.ownerTitle}</strong>. Move it here as the primary slug?
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setPendingRenameMove(null)}
+                      className="h-7 text-[11px]"
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={renameBusy}
+                      onClick={() => handleRenamePrimarySlug(true)}
+                      className="h-7 bg-amber-700 text-[11px] text-white hover:bg-amber-800"
+                    >
+                      Move &amp; Set Primary
+                    </Button>
+                  </div>
+                </div>
+              )}
+              {renameError && (
+                <p role="alert" className="text-xs font-medium text-[#ba0c2f]">
+                  {renameError}
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Aliases List & Add Alias Input */}
+        <div className="space-y-2.5">
+          {aliases.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {aliases.map((a) => {
+                const aliasUrl = `${portalOrigin}/e/${encodeURIComponent(a.slug)}/register`;
+                return (
+                  <div
+                    key={a.id}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-[#f8f9fb] px-2.5 py-1.5 text-xs"
+                  >
+                    <code className="font-mono font-medium text-[#002855]">
+                      /e/{a.slug}
+                    </code>
+                    <button
+                      type="button"
+                      onClick={() => copyUrl(`alias-${a.id}`, aliasUrl)}
+                      aria-label={`Copy alias link /e/${a.slug}`}
+                      className="rounded p-0.5 text-muted-foreground hover:bg-white hover:text-[#002855]"
+                    >
+                      {copiedId === `alias-${a.id}` ? (
+                        <Check className="h-3.5 w-3.5 text-[#1e6b0a]" />
+                      ) : (
+                        <Copy className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                    {!readOnly && (
+                      <button
+                        type="button"
+                        disabled={aliasBusy}
+                        onClick={() => handleRemoveAlias(a.id, a.slug)}
+                        aria-label={`Remove alias /e/${a.slug}`}
+                        className="rounded p-0.5 text-[#ba0c2f] hover:bg-[#ba0c2f]/10 disabled:opacity-50"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {!readOnly && (
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+              <div className="min-w-0 flex-1 space-y-1">
+                <Label htmlFor="add-alias-slug" className="text-xs">
+                  Add alias slug
+                </Label>
+                <Input
+                  id="add-alias-slug"
+                  value={newAliasInput}
+                  onChange={(e) => {
+                    setNewAliasInput(e.target.value);
+                    setAliasError(null);
+                    setPendingAliasMove(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      void handleAddAlias(false);
+                    }
+                  }}
+                  placeholder="e.g. cubes"
+                  className="h-9 font-mono text-xs"
+                />
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={aliasBusy}
+                onClick={() => handleAddAlias(false)}
+                className="h-9 gap-1.5 border-[#772583]/40 text-xs font-semibold text-[#772583] hover:bg-[#f5edf7]"
+              >
+                {aliasBusy ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Plus className="h-3.5 w-3.5" />
+                )}
+                Add Alias
+              </Button>
+            </div>
+          )}
+
+          {pendingAliasMove && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
+              <span>
+                <code>/e/{pendingAliasMove.slug}</code> is currently pointing to{" "}
+                <strong>{pendingAliasMove.ownerTitle}</strong>. Move it to this event?
+              </span>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setPendingAliasMove(null)}
+                  className="h-7 text-[11px]"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={aliasBusy}
+                  onClick={() => handleAddAlias(true)}
+                  className="h-7 bg-amber-700 text-[11px] text-white hover:bg-amber-800"
+                >
+                  Move Alias Here
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {aliasError && (
+            <p role="alert" className="text-xs font-medium text-[#ba0c2f]">
+              {aliasError}
+            </p>
+          )}
+          {aliasNotice && (
+            <p role="status" className="text-xs font-medium text-[#1e6b0a]">
+              {aliasNotice}
+            </p>
+          )}
+        </div>
+      </div>
+
       {/* Main Campaign Settings Form */}
       <form
         id="campaign-settings-form"
+        noValidate
         onSubmit={handleSaveSettings}
         className="space-y-6 rounded-xl border border-border bg-white p-5 sm:p-6"
       >
@@ -751,9 +1264,22 @@ export function SettingsTab({
             <Input
               id="set-title"
               disabled={readOnly}
+              aria-invalid={Boolean(fieldErrors.title)}
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
+              onChange={(e) => {
+                setTitle(e.target.value);
+                clearFieldError("title");
+              }}
+              className={cn(
+                fieldErrors.title &&
+                  "border-[#ba0c2f] ring-1 ring-[#ba0c2f]/30 focus-visible:border-[#ba0c2f]"
+              )}
             />
+            {fieldErrors.title && (
+              <p role="alert" className="text-xs font-medium text-[#ba0c2f]">
+                {fieldErrors.title}
+              </p>
+            )}
           </div>
           <div className="space-y-1.5 sm:col-span-2">
             <Label htmlFor="set-desc">Description</Label>
@@ -785,10 +1311,23 @@ export function SettingsTab({
               id="set-loc-url"
               type="url"
               disabled={readOnly}
+              aria-invalid={Boolean(fieldErrors.locationUrl)}
               value={locationUrl}
-              onChange={(e) => setLocationUrl(e.target.value)}
+              onChange={(e) => {
+                setLocationUrl(e.target.value);
+                clearFieldError("locationUrl");
+              }}
               placeholder="https://maps.google.com/..."
+              className={cn(
+                fieldErrors.locationUrl &&
+                  "border-[#ba0c2f] ring-1 ring-[#ba0c2f]/30 focus-visible:border-[#ba0c2f]"
+              )}
             />
+            {fieldErrors.locationUrl && (
+              <p role="alert" className="text-xs font-medium text-[#ba0c2f]">
+                {fieldErrors.locationUrl}
+              </p>
+            )}
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="set-start">Starts At (Cairo Time)</Label>
@@ -848,30 +1387,60 @@ export function SettingsTab({
           </div>
         </div>
 
-        {/* Feature Toggles */}
-        <div className="grid gap-2.5 rounded-lg border border-border bg-[#f8f9fb] p-4 sm:grid-cols-2">
+        {/* Grouped Feature Toggles */}
+        <div className="grid gap-4 rounded-xl border border-border bg-[#f8f9fb] p-4 md:grid-cols-3">
           {[
-            { label: "Registration Open", v: isRegistrationOpen, set: setIsRegistrationOpen },
-            { label: "Session Booking Open", v: isBookingOpen, set: setIsBookingOpen },
-            { label: "Require National ID & Photo", v: requiresNationalId, set: setRequiresNationalId },
-            { label: "Show University Field", v: requiresUniversity, set: setRequiresUniversity },
-            { label: "Show Faculty Field", v: requiresFaculty, set: setRequiresFaculty },
-            { label: "Show Major / Department Field", v: requiresMajor, set: setRequiresMajor },
-            { label: "Require Payment Receipt", v: requiresPayment, set: setRequiresPayment },
-            { label: "Require Manual Approval", v: requiresApproval, set: setRequiresApproval },
-            { label: "Enable Sessions / Workshops", v: hasSessions, set: setHasSessions },
-            { label: "Enable Catering Tracking", v: hasCatering, set: setHasCatering },
-          ].map((t) => (
-            <label key={t.label} className="flex cursor-pointer items-center gap-2 text-xs font-medium">
-              <input
-                type="checkbox"
-                disabled={readOnly}
-                checked={t.v}
-                onChange={(e) => t.set(e.target.checked)}
-                className="h-4 w-4 accent-[#772583]"
-              />
-              <span>{t.label}</span>
-            </label>
+            {
+              heading: "Registration & Approval",
+              items: [
+                { label: "Registration Open", v: isRegistrationOpen, set: setIsRegistrationOpen },
+                { label: "Session Booking Open", v: isBookingOpen, set: setIsBookingOpen },
+                { label: "Require Manual Approval", v: requiresApproval, set: setRequiresApproval },
+              ],
+            },
+            {
+              heading: "Attendee Form Fields",
+              items: [
+                { label: "Require National ID & Photo", v: requiresNationalId, set: setRequiresNationalId },
+                { label: "Show University Field", v: requiresUniversity, set: setRequiresUniversity },
+                { label: "Show Faculty Field", v: requiresFaculty, set: setRequiresFaculty },
+                { label: "Show Major / Department Field", v: requiresMajor, set: setRequiresMajor },
+                { label: "Require Payment Receipt", v: requiresPayment, set: setRequiresPayment },
+              ],
+            },
+            {
+              heading: "Event Modules",
+              items: [
+                { label: "Enable Sessions / Workshops", v: hasSessions, set: setHasSessions },
+                { label: "Enable Catering Tracking", v: hasCatering, set: setHasCatering },
+              ],
+            },
+          ].map((group) => (
+            <div
+              key={group.heading}
+              className="min-w-0 space-y-2.5 rounded-lg border border-border/70 bg-white p-3.5"
+            >
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[#002855]">
+                {group.heading}
+              </p>
+              <div className="space-y-2">
+                {group.items.map((t) => (
+                  <label
+                    key={t.label}
+                    className="flex cursor-pointer items-center gap-2 text-xs font-medium text-foreground"
+                  >
+                    <input
+                      type="checkbox"
+                      disabled={readOnly}
+                      checked={t.v}
+                      onChange={(e) => t.set(e.target.checked)}
+                      className="h-4 w-4 shrink-0 accent-[#772583]"
+                    />
+                    <span>{t.label}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
           ))}
         </div>
 
@@ -1008,22 +1577,38 @@ export function SettingsTab({
                   </p>
                 )}
 
-                <details className="text-[11px] text-muted-foreground">
+                <details
+                  open={Boolean(fieldErrors["branding.headerImageUrl"])}
+                  className="text-[11px] text-muted-foreground"
+                >
                   <summary className="cursor-pointer font-medium hover:text-[#002855]">
                     Or paste banner URL directly
                   </summary>
-                  <div className="mt-1.5">
+                  <div className="mt-1.5 space-y-1">
                     <Label htmlFor="set-header-url" className="sr-only">
                       Header Banner URL
                     </Label>
                     <Input
                       id="set-header-url"
                       disabled={readOnly}
+                      aria-invalid={Boolean(fieldErrors["branding.headerImageUrl"])}
                       value={headerImageUrl}
-                      onChange={(e) => setHeaderImageUrl(e.target.value)}
+                      onChange={(e) => {
+                        setHeaderImageUrl(e.target.value);
+                        clearFieldError("branding.headerImageUrl");
+                      }}
                       placeholder="https://res.cloudinary.com/..."
-                      className="h-8 bg-white text-xs"
+                      className={cn(
+                        "h-8 bg-white text-xs",
+                        fieldErrors["branding.headerImageUrl"] &&
+                          "border-[#ba0c2f] ring-1 ring-[#ba0c2f]/30"
+                      )}
                     />
+                    {fieldErrors["branding.headerImageUrl"] && (
+                      <p role="alert" className="text-xs font-medium text-[#ba0c2f]">
+                        {fieldErrors["branding.headerImageUrl"]}
+                      </p>
+                    )}
                   </div>
                 </details>
               </div>
@@ -1112,22 +1697,38 @@ export function SettingsTab({
                   </p>
                 )}
 
-                <details className="text-[11px] text-muted-foreground">
+                <details
+                  open={Boolean(fieldErrors["branding.logoUrl"])}
+                  className="text-[11px] text-muted-foreground"
+                >
                   <summary className="cursor-pointer font-medium hover:text-[#002855]">
                     Or paste logo URL directly
                   </summary>
-                  <div className="mt-1.5">
+                  <div className="mt-1.5 space-y-1">
                     <Label htmlFor="set-logo-url" className="sr-only">
                       Event Logo URL
                     </Label>
                     <Input
                       id="set-logo-url"
                       disabled={readOnly}
+                      aria-invalid={Boolean(fieldErrors["branding.logoUrl"])}
                       value={logoUrl}
-                      onChange={(e) => setLogoUrl(e.target.value)}
+                      onChange={(e) => {
+                        setLogoUrl(e.target.value);
+                        clearFieldError("branding.logoUrl");
+                      }}
                       placeholder="https://res.cloudinary.com/..."
-                      className="h-8 bg-white text-xs"
+                      className={cn(
+                        "h-8 bg-white text-xs",
+                        fieldErrors["branding.logoUrl"] &&
+                          "border-[#ba0c2f] ring-1 ring-[#ba0c2f]/30"
+                      )}
                     />
+                    {fieldErrors["branding.logoUrl"] && (
+                      <p role="alert" className="text-xs font-medium text-[#ba0c2f]">
+                        {fieldErrors["branding.logoUrl"]}
+                      </p>
+                    )}
                   </div>
                 </details>
               </div>
@@ -1208,12 +1809,118 @@ export function SettingsTab({
                 <Input
                   id="set-accent"
                   disabled={readOnly}
+                  aria-invalid={Boolean(fieldErrors["branding.accentColor"])}
                   value={accentColor}
-                  onChange={(e) => setAccentColor(e.target.value)}
+                  onChange={(e) => {
+                    setAccentColor(e.target.value);
+                    clearFieldError("branding.accentColor");
+                  }}
                   placeholder="#ffc627"
-                  className="h-8 w-24 bg-white font-mono text-xs"
+                  className={cn(
+                    "h-8 w-24 bg-white font-mono text-xs",
+                    fieldErrors["branding.accentColor"] &&
+                      "border-[#ba0c2f] ring-1 ring-[#ba0c2f]/30"
+                  )}
                 />
               </div>
+
+              {fieldErrors["branding.accentColor"] && (
+                <p role="alert" className="text-xs font-medium text-[#ba0c2f]">
+                  {fieldErrors["branding.accentColor"]}
+                </p>
+              )}
+
+              {/* Extracted Banner Colors Row */}
+              {headerImageUrl.trim() && bannerColors.length > 0 && (
+                <div className="space-y-1.5 border-t border-border/70 pt-2">
+                  <span className="block text-[11px] font-semibold text-muted-foreground">
+                    Banner Colors
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {bannerColors.map((hex) => {
+                      const active =
+                        accentColor.trim().toLowerCase() === hex.toLowerCase();
+                      return (
+                        <button
+                          key={`banner-${hex}`}
+                          type="button"
+                          disabled={readOnly}
+                          onClick={() => {
+                            setAccentColor(hex);
+                            clearFieldError("branding.accentColor");
+                          }}
+                          title={`Banner color (${hex})`}
+                          aria-label={`Select banner color ${hex}`}
+                          aria-pressed={active}
+                          className={cn(
+                            "flex h-7 w-7 items-center justify-center rounded-full border-2 transition-transform hover:scale-105 disabled:opacity-50",
+                            active
+                              ? "border-[#002855] ring-2 ring-[#772583]/35 ring-offset-1"
+                              : "border-white shadow-xs"
+                          )}
+                          style={{ backgroundColor: hex }}
+                        >
+                          {active && (
+                            <Check
+                              className={cn(
+                                "h-3.5 w-3.5 stroke-[2.5]",
+                                isLightHex(hex) ? "text-[#002855]" : "text-white"
+                              )}
+                              aria-hidden="true"
+                            />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Extracted Logo Colors Row */}
+              {logoUrl.trim() && logoColors.length > 0 && (
+                <div className="space-y-1.5 border-t border-border/70 pt-2">
+                  <span className="block text-[11px] font-semibold text-muted-foreground">
+                    Logo Colors
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {logoColors.map((hex) => {
+                      const active =
+                        accentColor.trim().toLowerCase() === hex.toLowerCase();
+                      return (
+                        <button
+                          key={`logo-${hex}`}
+                          type="button"
+                          disabled={readOnly}
+                          onClick={() => {
+                            setAccentColor(hex);
+                            clearFieldError("branding.accentColor");
+                          }}
+                          title={`Logo color (${hex})`}
+                          aria-label={`Select logo color ${hex}`}
+                          aria-pressed={active}
+                          className={cn(
+                            "flex h-7 w-7 items-center justify-center rounded-full border-2 transition-transform hover:scale-105 disabled:opacity-50",
+                            active
+                              ? "border-[#002855] ring-2 ring-[#772583]/35 ring-offset-1"
+                              : "border-white shadow-xs"
+                          )}
+                          style={{ backgroundColor: hex }}
+                        >
+                          {active && (
+                            <Check
+                              className={cn(
+                                "h-3.5 w-3.5 stroke-[2.5]",
+                                isLightHex(hex) ? "text-[#002855]" : "text-white"
+                              )}
+                              aria-hidden="true"
+                            />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {/* Live preview strip */}
               <div className="overflow-hidden rounded-md border border-border bg-white">
@@ -1238,11 +1945,24 @@ export function SettingsTab({
               <Input
                 id="set-website"
                 disabled={readOnly}
+                aria-invalid={Boolean(fieldErrors["branding.websiteUrl"])}
                 value={websiteUrl}
-                onChange={(e) => setWebsiteUrl(e.target.value)}
+                onChange={(e) => {
+                  setWebsiteUrl(e.target.value);
+                  clearFieldError("branding.websiteUrl");
+                }}
                 placeholder="https://embs.ieeecusb.org/events/cubes"
-                className="bg-white"
+                className={cn(
+                  "bg-white",
+                  fieldErrors["branding.websiteUrl"] &&
+                    "border-[#ba0c2f] ring-1 ring-[#ba0c2f]/30"
+                )}
               />
+              {fieldErrors["branding.websiteUrl"] && (
+                <p role="alert" className="text-xs font-medium text-[#ba0c2f]">
+                  {fieldErrors["branding.websiteUrl"]}
+                </p>
+              )}
               <p className="text-[11px] text-muted-foreground">
                 Displays a back-link button in the public event header pointing to
                 your editorial event mini-site.
@@ -1267,9 +1987,22 @@ export function SettingsTab({
                   type="number"
                   min={0}
                   disabled={readOnly}
+                  aria-invalid={Boolean(fieldErrors["branding.fees.amount"])}
                   value={feeAmount}
-                  onChange={(e) => setFeeAmount(e.target.value)}
+                  onChange={(e) => {
+                    setFeeAmount(e.target.value);
+                    clearFieldError("branding.fees.amount");
+                  }}
+                  className={cn(
+                    fieldErrors["branding.fees.amount"] &&
+                      "border-[#ba0c2f] ring-1 ring-[#ba0c2f]/30"
+                  )}
                 />
+                {fieldErrors["branding.fees.amount"] && (
+                  <p role="alert" className="text-xs font-medium text-[#ba0c2f]">
+                    {fieldErrors["branding.fees.amount"]}
+                  </p>
+                )}
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="set-fee-cur">Currency</Label>
@@ -1422,36 +2155,71 @@ export function SettingsTab({
             )}
           </div>
 
-          {customFields.map((cf, idx) => (
+          {customFields.map((cf, idx) => {
+            const keyErr = fieldErrors[`customFields.${idx}.key`];
+            const labelErr = fieldErrors[`customFields.${idx}.label`];
+            const optionsErr = fieldErrors[`customFields.${idx}.options`];
+            const patternErr = fieldErrors[`customFields.${idx}.pattern`];
+            const hasRowError = Boolean(keyErr || labelErr || optionsErr || patternErr);
+            return (
             <div
               key={idx}
-              className="grid gap-2.5 rounded-lg border border-border bg-[#f8f9fb] p-3 text-xs sm:grid-cols-6"
+              className={cn(
+                "grid gap-2.5 rounded-lg border bg-[#f8f9fb] p-3 text-xs sm:grid-cols-6",
+                hasRowError ? "border-[#ba0c2f] bg-[#ba0c2f]/[0.03]" : "border-border"
+              )}
             >
-              <Input
-                disabled={readOnly}
-                value={cf.key}
-                onChange={(e) => {
-                  const v = e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, "");
-                  setCustomFields((prev) =>
-                    prev.map((item, i) => (i === idx ? { ...item, key: v } : item))
-                  );
-                }}
-                placeholder="key_name"
-                className="h-9"
-              />
-              <Input
-                disabled={readOnly}
-                value={cf.label}
-                onChange={(e) =>
-                  setCustomFields((prev) =>
-                    prev.map((item, i) =>
-                      i === idx ? { ...item, label: e.target.value } : item
-                    )
-                  )
-                }
-                placeholder="Field Label"
-                className="h-9 sm:col-span-2"
-              />
+              <div className="min-w-0 space-y-1">
+                <Input
+                  id={`cf-${idx}-key`}
+                  disabled={readOnly}
+                  aria-invalid={Boolean(keyErr)}
+                  value={cf.key}
+                  onChange={(e) => {
+                    const v = e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, "");
+                    clearFieldError(`customFields.${idx}.key`);
+                    setCustomFields((prev) =>
+                      prev.map((item, i) => (i === idx ? { ...item, key: v } : item))
+                    );
+                  }}
+                  placeholder="key_name"
+                  className={cn(
+                    "h-9",
+                    keyErr && "border-[#ba0c2f] ring-1 ring-[#ba0c2f]/30"
+                  )}
+                />
+                {keyErr && (
+                  <p role="alert" className="text-[11px] font-medium text-[#ba0c2f]">
+                    {keyErr}
+                  </p>
+                )}
+              </div>
+              <div className="min-w-0 space-y-1 sm:col-span-2">
+                <Input
+                  id={`cf-${idx}-label`}
+                  disabled={readOnly}
+                  aria-invalid={Boolean(labelErr)}
+                  value={cf.label}
+                  onChange={(e) => {
+                    clearFieldError(`customFields.${idx}.label`);
+                    setCustomFields((prev) =>
+                      prev.map((item, i) =>
+                        i === idx ? { ...item, label: e.target.value } : item
+                      )
+                    );
+                  }}
+                  placeholder="Field Label"
+                  className={cn(
+                    "h-9",
+                    labelErr && "border-[#ba0c2f] ring-1 ring-[#ba0c2f]/30"
+                  )}
+                />
+                {labelErr && (
+                  <p role="alert" className="text-[11px] font-medium text-[#ba0c2f]">
+                    {labelErr}
+                  </p>
+                )}
+              </div>
               <select
                 aria-label={`Field type for ${cf.label || cf.key}`}
                 disabled={readOnly}
@@ -1571,11 +2339,14 @@ export function SettingsTab({
               </div>
 
               {cf.type === "select" && (
-                <div className="sm:col-span-6">
+                <div className="space-y-1 sm:col-span-6">
                   <Input
+                    id={`cf-${idx}-options`}
                     disabled={readOnly}
+                    aria-invalid={Boolean(optionsErr)}
                     value={(cf.options ?? []).join(", ")}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      clearFieldError(`customFields.${idx}.options`);
                       setCustomFields((prev) =>
                         prev.map((item, i) =>
                           i === idx
@@ -1588,31 +2359,50 @@ export function SettingsTab({
                               }
                             : item
                         )
-                      )
-                    }
+                      );
+                    }}
                     placeholder="Comma-separated options: Option A, Option B, Option C"
-                    className="h-8 text-xs"
+                    className={cn(
+                      "h-8 text-xs",
+                      optionsErr && "border-[#ba0c2f] ring-1 ring-[#ba0c2f]/30"
+                    )}
                   />
+                  {optionsErr && (
+                    <p role="alert" className="text-[11px] font-medium text-[#ba0c2f]">
+                      {optionsErr}
+                    </p>
+                  )}
                 </div>
               )}
 
               {cf.validator === "regex" && (
-                <div className="sm:col-span-6">
+                <div className="space-y-1 sm:col-span-6">
                   <Input
+                    id={`cf-${idx}-pattern`}
                     disabled={readOnly}
+                    aria-invalid={Boolean(patternErr)}
                     value={cf.pattern ?? ""}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      clearFieldError(`customFields.${idx}.pattern`);
                       setCustomFields((prev) =>
                         prev.map((item, i) =>
                           i === idx
                             ? { ...item, pattern: e.target.value || undefined }
                             : item
                         )
-                      )
-                    }
+                      );
+                    }}
                     placeholder="Regex pattern (e.g. ^EMBS-\d{3}$)"
-                    className="h-8 font-mono text-xs"
+                    className={cn(
+                      "h-8 font-mono text-xs",
+                      patternErr && "border-[#ba0c2f] ring-1 ring-[#ba0c2f]/30"
+                    )}
                   />
+                  {patternErr && (
+                    <p role="alert" className="text-[11px] font-medium text-[#ba0c2f]">
+                      {patternErr}
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -1634,13 +2424,20 @@ export function SettingsTab({
                 />
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
 
         {!readOnly && (
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
             <span className="text-xs text-muted-foreground">
-              {isDirty ? (
+              {Object.keys(fieldErrors).length > 0 ? (
+                <span className="inline-flex items-center gap-1.5 font-semibold text-[#ba0c2f]">
+                  <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                  Fix {Object.keys(fieldErrors).length} highlighted field
+                  {Object.keys(fieldErrors).length === 1 ? "" : "s"} to save.
+                </span>
+              ) : isDirty ? (
                 <span className="inline-flex items-center gap-1.5 font-semibold text-amber-700">
                   <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
                   You have unsaved settings changes.
@@ -1683,18 +2480,39 @@ export function SettingsTab({
       </form>
 
       {/* Sticky Floating Unsaved Changes Bar (impossible to miss while scrolling) */}
-      {isDirty && (
+      {(isDirty || Object.keys(fieldErrors).length > 0) && (
         <div
           role="region"
           aria-label="Unsaved campaign settings"
-          className="sticky bottom-3 z-30 flex flex-col gap-2.5 rounded-xl border-2 border-[#772583] bg-white px-4 py-3 shadow-lg sm:flex-row sm:items-center sm:justify-between"
+          className={cn(
+            "sticky bottom-3 z-30 flex flex-col gap-2.5 rounded-xl border-2 bg-white px-4 py-3 shadow-lg sm:flex-row sm:items-center sm:justify-between",
+            Object.keys(fieldErrors).length > 0
+              ? "border-[#ba0c2f]"
+              : "border-[#772583]"
+          )}
         >
-          <div className="flex items-center gap-2 text-xs font-semibold text-[#002855] sm:text-sm">
+          <div
+            className={cn(
+              "flex items-center gap-2 text-xs font-semibold sm:text-sm",
+              Object.keys(fieldErrors).length > 0
+                ? "text-[#ba0c2f]"
+                : "text-[#002855]"
+            )}
+          >
             <AlertCircle
-              className="h-4 w-4 shrink-0 text-[#772583]"
+              className={cn(
+                "h-4 w-4 shrink-0",
+                Object.keys(fieldErrors).length > 0
+                  ? "text-[#ba0c2f]"
+                  : "text-[#772583]"
+              )}
               aria-hidden="true"
             />
-            <span>You have unsaved campaign settings changes.</span>
+            <span>
+              {Object.keys(fieldErrors).length > 0
+                ? `Please fix ${Object.keys(fieldErrors).length} highlighted field${Object.keys(fieldErrors).length === 1 ? "" : "s"} before saving.`
+                : "You have unsaved campaign settings changes."}
+            </span>
           </div>
           <div className="flex items-center justify-end gap-2">
             <Button

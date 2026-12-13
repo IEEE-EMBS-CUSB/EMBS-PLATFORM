@@ -5,10 +5,11 @@ import type {
   CampaignBrandingConfig,
   CustomFieldDefinition,
 } from "@/db/schema/events";
+import { getServerSession } from "@/lib/session-cookie";
 import {
   getPublicCampaignAvailability,
-  getPublishedCampaignBySlug,
   getRegistrationLookupOptions,
+  resolvePublicOrDraftPreviewCampaign,
 } from "@/services/events";
 
 export const dynamic = "force-dynamic";
@@ -19,22 +20,27 @@ export default async function EventRegisterPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const [campaign, availability, lookups] = await Promise.all([
-    getPublishedCampaignBySlug(slug),
-    getPublicCampaignAvailability(slug),
+  const session = await getServerSession();
+  const [resolved, availability, lookups] = await Promise.all([
+    resolvePublicOrDraftPreviewCampaign(slug, session?.personId),
+    getPublicCampaignAvailability(slug, {
+      allowDraftPreviewForPersonId: session?.personId,
+    }),
     getRegistrationLookupOptions(),
   ]);
 
-  if (!campaign || !availability) {
+  if (!resolved || !availability) {
     notFound();
   }
 
+  const { campaign, isDraftPreview } = resolved;
   const branding = (campaign.brandingJson ?? {}) as CampaignBrandingConfig;
   const customFields = (campaign.customFieldsJson ?? []) as CustomFieldDefinition[];
 
   return (
     <PublicEventShell
-      slug={campaign.slug}
+      slug={slug}
+      canonicalSlug={campaign.slug}
       title={campaign.title}
       description={campaign.description}
       locationName={campaign.locationName}
@@ -43,6 +49,11 @@ export default async function EventRegisterPage({
       hasSessions={campaign.hasSessions}
       branding={branding}
       activeSection="register"
+      draftPreview={
+        isDraftPreview
+          ? { adminHref: `/events-admin/${encodeURIComponent(campaign.slug)}` }
+          : undefined
+      }
     >
       <EventRegisterForm
         slug={campaign.slug}
@@ -61,6 +72,7 @@ export default async function EventRegisterPage({
         customFields={customFields}
         universities={lookups.universities}
         faculties={lookups.faculties}
+        isDraftPreview={isDraftPreview}
       />
     </PublicEventShell>
   );

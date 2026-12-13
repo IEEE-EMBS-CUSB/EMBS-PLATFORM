@@ -732,6 +732,53 @@ export function AttendeesTab({
                 </div>
               )}
 
+              {(() => {
+                const activeKeys = new Set(campaign.customFieldsJson.map((f) => f.key));
+                const orphanedEntries = Object.entries(inspecting.customAnswers ?? {}).filter(
+                  ([key, val]) =>
+                    !activeKeys.has(key) &&
+                    val !== null &&
+                    val !== undefined &&
+                    val !== ""
+                );
+                if (orphanedEntries.length === 0) return null;
+                return (
+                  <div className="space-y-2 border-t border-border pt-3">
+                    <h4 className="font-heading text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                      Previously Collected Answers (Removed Fields)
+                    </h4>
+                    {orphanedEntries.map(([key, rawVal]) => (
+                      <div
+                        key={key}
+                        className="rounded-lg border border-dashed border-border bg-[#f8f9fb] p-2.5 text-xs"
+                      >
+                        <p className="font-mono text-[11px] font-semibold text-[#002855]">
+                          {key}
+                        </p>
+                        {typeof rawVal === "string" && rawVal.startsWith("http") ? (
+                          <a
+                            href={rawVal}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-[#00629b] hover:underline"
+                          >
+                            Open uploaded file <ExternalLink className="h-3 w-3" />
+                          </a>
+                        ) : (
+                          <p className="text-muted-foreground">
+                            {rawVal === true
+                              ? "Yes"
+                              : rawVal === false
+                                ? "No"
+                                : String(rawVal)}
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
+
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
                 <div className="flex flex-wrap items-center gap-2">
                   {inspecting.ticketPath && (

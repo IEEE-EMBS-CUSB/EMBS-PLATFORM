@@ -2,9 +2,10 @@ import { notFound } from "next/navigation";
 import { PublicEventShell } from "@/components/events/public-event-shell";
 import { SessionBookingForm } from "@/components/events/session-booking-form";
 import type { CampaignBrandingConfig } from "@/db/schema/events";
+import { getServerSession } from "@/lib/session-cookie";
 import {
   getPublicCampaignAvailability,
-  getPublishedCampaignBySlug,
+  resolvePublicOrDraftPreviewCampaign,
 } from "@/services/events";
 
 export const dynamic = "force-dynamic";
@@ -15,16 +16,20 @@ export default async function SingleSessionBookingPage({
   params: Promise<{ slug: string; sessionId: string }>;
 }) {
   const { slug, sessionId } = await params;
+  const sessionUser = await getServerSession();
 
-  const [campaign, availability] = await Promise.all([
-    getPublishedCampaignBySlug(slug),
-    getPublicCampaignAvailability(slug),
+  const [resolved, availability] = await Promise.all([
+    resolvePublicOrDraftPreviewCampaign(slug, sessionUser?.personId),
+    getPublicCampaignAvailability(slug, {
+      allowDraftPreviewForPersonId: sessionUser?.personId,
+    }),
   ]);
 
-  if (!campaign || !availability || !campaign.hasSessions) {
+  if (!resolved || !availability || !resolved.campaign.hasSessions) {
     notFound();
   }
 
+  const { campaign, isDraftPreview } = resolved;
   const session = availability.sessions.find((s) => s.id === sessionId);
   if (!session) {
     notFound();
@@ -34,7 +39,8 @@ export default async function SingleSessionBookingPage({
 
   return (
     <PublicEventShell
-      slug={campaign.slug}
+      slug={slug}
+      canonicalSlug={campaign.slug}
       title={campaign.title}
       description={campaign.description}
       locationName={campaign.locationName}
@@ -43,11 +49,16 @@ export default async function SingleSessionBookingPage({
       hasSessions={campaign.hasSessions}
       branding={branding}
       activeSection="sessions"
+      draftPreview={
+        isDraftPreview
+          ? { adminHref: `/events-admin/${encodeURIComponent(campaign.slug)}` }
+          : undefined
+      }
     >
       <SessionBookingForm
         slug={campaign.slug}
         session={session}
-        isBookingOpen={availability.isBookingOpen}
+        isBookingOpen={availability.isBookingOpen && !isDraftPreview}
         requiresNationalId={campaign.requiresNationalId}
       />
     </PublicEventShell>

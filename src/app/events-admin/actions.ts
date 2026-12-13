@@ -10,6 +10,7 @@ import type {
 import { getServerSession } from "@/lib/session-cookie";
 import {
   addCampaignOrganizerAsPerson,
+  addCampaignSlugAliasAsPerson,
   approveRegistrationAsPerson,
   assignCampaignStaffAsPerson,
   cancelBookingAsPerson,
@@ -22,7 +23,9 @@ import {
   deleteCampaignSessionAsPerson,
   quickScanCheckInAsPerson,
   rejectAndDeleteRegistrationAsPerson,
+  removeCampaignSlugAliasAsPerson,
   removeCampaignStaffAsPerson,
+  renameCampaignPrimarySlugAsPerson,
   resendRegistrationQrAsPerson,
   resetBookingAttendanceAsPerson,
   resetRegistrationArrivalAsPerson,
@@ -33,13 +36,20 @@ import {
   verifyRegistrationFieldAsPerson,
 } from "@/services/events";
 
-function safeRevalidate(slug?: string) {
+function safeRevalidate(slug?: string, extraSlugs: string[] = []) {
   try {
     revalidatePath("/events-admin");
-    if (slug) {
-      revalidatePath(`/events-admin/${slug}`);
-      revalidatePath(`/e/${slug}/register`);
-      revalidatePath(`/e/${slug}/sessions`);
+    const allSlugs = new Set<string>();
+    if (slug) allSlugs.add(slug);
+    for (const s of extraSlugs) {
+      if (s) allSlugs.add(s);
+    }
+    for (const s of allSlugs) {
+      revalidatePath(`/events-admin/${s}`);
+      revalidatePath(`/events-admin/${s}/checkin`);
+      revalidatePath(`/e/${s}`);
+      revalidatePath(`/e/${s}/register`);
+      revalidatePath(`/e/${s}/sessions`);
     }
   } catch {
     // Outside Next.js request context
@@ -120,6 +130,56 @@ export async function changeCampaignStatusAction(
   if (!personId) return { ok: false as const, error: "Sign in required." };
   const res = await changeCampaignStatusAsPerson(personId, slug, nextStatus);
   if (res.ok) safeRevalidate(slug);
+  return res;
+}
+
+export async function addCampaignSlugAliasAction(
+  slug: string,
+  aliasSlug: string,
+  options?: { forceReassign?: boolean }
+) {
+  const personId = await requirePersonId();
+  if (!personId) return { ok: false as const, error: "Sign in required." };
+  const res = await addCampaignSlugAliasAsPerson(
+    personId,
+    slug,
+    aliasSlug,
+    options
+  );
+  if (res.ok) {
+    safeRevalidate(
+      slug,
+      [res.slug, res.movedFromSlug ?? ""].filter(Boolean)
+    );
+  }
+  return res;
+}
+
+export async function removeCampaignSlugAliasAction(
+  slug: string,
+  aliasId: string
+) {
+  const personId = await requirePersonId();
+  if (!personId) return { ok: false as const, error: "Sign in required." };
+  const res = await removeCampaignSlugAliasAsPerson(personId, slug, aliasId);
+  if (res.ok) safeRevalidate(slug, [res.removedSlug]);
+  return res;
+}
+
+export async function renameCampaignPrimarySlugAction(
+  slug: string,
+  newSlug: string,
+  options?: { keepOldAsAlias?: boolean; forceReassign?: boolean }
+) {
+  const personId = await requirePersonId();
+  if (!personId) return { ok: false as const, error: "Sign in required." };
+  const res = await renameCampaignPrimarySlugAsPerson(
+    personId,
+    slug,
+    newSlug,
+    options
+  );
+  if (res.ok) safeRevalidate(res.slug, [res.previousSlug]);
   return res;
 }
 

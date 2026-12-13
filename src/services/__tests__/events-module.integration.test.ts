@@ -7,6 +7,7 @@ import * as schema from "@/db/schema";
 import { hashPassword } from "@/lib/password";
 import { cloneSeasonAsActor } from "@/services/hr-ops/seasons.service";
 import {
+  addCampaignSlugAliasAsPerson,
   approveRegistrationAsPerson,
   assignCampaignStaffAsPerson,
   bookCampaignSession,
@@ -27,6 +28,9 @@ import {
   importCampaignOrganizersAsPerson,
   registerForCampaign,
   rejectAndDeleteRegistrationAsPerson,
+  removeCampaignSlugAliasAsPerson,
+  renameCampaignPrimarySlugAsPerson,
+  resolvePublicOrDraftPreviewCampaign,
   revokeAttendeeSelfBooking,
   setRegistrationCateringAsPerson,
   updateCampaignSettingsAsPerson,
@@ -817,5 +821,194 @@ describe("Events Module Real PostgreSQL Integration", () => {
       { resolveMx: mockMx, sendEmail: mockEmail }
     );
     expect(withMajorOnly.ok).toBe(true);
+  }, 30_000);
+
+  it("supports multi-slug aliases, moving aliases across events, renaming primary slug, draft preview auth, and mid-campaign custom field edits", async () => {
+    const slug2027 = `cubes-2027-${RUN_ID}`;
+    const slug2028 = `cubes-2028-${RUN_ID}`;
+    const sharedAlias = `cubes-alias-${RUN_ID}`;
+
+    const c27 = await createCampaignAsPerson(masterPersonId, {
+      title: "CUBES 2027",
+      slug: slug2027,
+      seasonId,
+      requiresNationalId: false,
+      requiresUniversity: false,
+      requiresFaculty: false,
+      requiresMajor: false,
+      requiresPayment: false,
+      requiresApproval: false,
+      hasSessions: false,
+      hasCatering: false,
+    });
+    expect(c27.ok).toBe(true);
+    if (!c27.ok) return;
+    createdCampaignIds.push(c27.campaignId);
+
+    const c28 = await createCampaignAsPerson(masterPersonId, {
+      title: "CUBES 2028",
+      slug: slug2028,
+      seasonId,
+      requiresNationalId: false,
+      requiresUniversity: false,
+      requiresFaculty: false,
+      requiresMajor: false,
+      requiresPayment: false,
+      requiresApproval: false,
+      hasSessions: false,
+      hasCatering: false,
+    });
+    expect(c28.ok).toBe(true);
+    if (!c28.ok) return;
+    createdCampaignIds.push(c28.campaignId);
+
+    // Assign lead + checkin staff on c27 while it is still DRAFT
+    await assignCampaignStaffAsPerson(masterPersonId, slug2027, leadPersonId, "lead");
+    await assignCampaignStaffAsPerson(masterPersonId, slug2027, checkinPersonId, "checkin");
+
+    // 1. Draft preview authorization: Master & Lead allowed; Check-in & unauthenticated denied
+    const draftAsMaster = await resolvePublicOrDraftPreviewCampaign(slug2027, masterPersonId);
+    expect(draftAsMaster?.isDraftPreview).toBe(true);
+    expect(draftAsMaster?.campaign.id).toBe(c27.campaignId);
+
+    const draftAsLead = await resolvePublicOrDraftPreviewCampaign(slug2027, leadPersonId);
+    expect(draftAsLead?.isDraftPreview).toBe(true);
+
+    const draftAsCheckin = await resolvePublicOrDraftPreviewCampaign(slug2027, checkinPersonId);
+    expect(draftAsCheckin).toBeNull();
+
+    const draftAsAnon = await resolvePublicOrDraftPreviewCampaign(slug2027, null);
+    expect(draftAsAnon).toBeNull();
+
+    // 2. Add alias /e/cubes-<RUN_ID> to CUBES 2027 and verify draft preview works on alias too
+    const addAlias27 = await addCampaignSlugAliasAsPerson(
+      masterPersonId,
+      slug2027,
+      sharedAlias
+    );
+    expect(addAlias27.ok).toBe(true);
+    const aliasDraftPreview = await resolvePublicOrDraftPreviewCampaign(sharedAlias, leadPersonId);
+    expect(aliasDraftPreview?.campaign.id).toBe(c27.campaignId);
+    expect(aliasDraftPreview?.isDraftPreview).toBe(true);
+
+    // Publish CUBES 2027 with an initial custom field, open registration, and register via alias
+    await updateCampaignSettingsAsPerson(masterPersonId, slug2027, {
+      isRegistrationOpen: true,
+      customFieldsJson: [
+        { key: "tshirt", label: "T-Shirt Size", type: "select", options: ["M", "L"], required: true },
+      ],
+    });
+    await changeCampaignStatusAsPerson(masterPersonId, slug2027, "published");
+
+    const mockMx = vi.fn().mockResolvedValue([{ exchange: "mx.example.com", priority: 10 }]);
+    const mockEmail = vi.fn().mockResolvedValue({ skipped: false });
+
+    const regViaAlias = await registerForCampaign(
+      {
+        slug: sharedAlias,
+        name: "Alias Attendee",
+        email: `${RUN_ID}-alias@example.com`,
+        phone: "01033445566",
+        isMale: true,
+        customAnswers: { tshirt: "L" },
+      },
+      { resolveMx: mockMx, sendEmail: mockEmail }
+    );
+    expect(regViaAlias.ok).toBe(true);
+
+    // 3. Mid-campaign custom field edits: remove "tshirt", add new required "track"
+    const updateFields = await updateCampaignSettingsAsPerson(masterPersonId, slug2027, {
+      customFieldsJson: [
+        { key: "track", label: "Preferred Track", type: "text", required: true },
+      ],
+    });
+    expect(updateFields.ok).toBe(true);
+
+    // New attendee must satisfy new required field "track"
+    const missingNewField = await registerForCampaign(
+      {
+        slug: slug2027,
+        name: "Missing Track",
+        email: `${RUN_ID}-notrack@example.com`,
+        phone: "01033445567",
+        isMale: false,
+        customAnswers: {},
+      },
+      { resolveMx: mockMx, sendEmail: mockEmail }
+    );
+    expect(missingNewField.ok).toBe(false);
+
+    const regAfterEdit = await registerForCampaign(
+      {
+        slug: slug2027,
+        name: "New Schema Attendee",
+        email: `${RUN_ID}-track@example.com`,
+        phone: "01033445568",
+        isMale: false,
+        customAnswers: { track: "Bioinformatics" },
+      },
+      { resolveMx: mockMx, sendEmail: mockEmail }
+    );
+    expect(regAfterEdit.ok).toBe(true);
+
+    // Export still includes BOTH the new column and the removed "tshirt" column with preserved answer "L"
+    const csvRes = await exportCampaignAttendeesAsPerson(masterPersonId, slug2027, "csv");
+    expect(csvRes.ok).toBe(true);
+    if (csvRes.ok && typeof csvRes.body === "string") {
+      expect(csvRes.body).toContain("Preferred Track");
+      expect(csvRes.body).toContain("Bioinformatics");
+      expect(csvRes.body).toContain("tshirt");
+      expect(csvRes.body).toContain(",L");
+    }
+
+    // 4. Moving alias from CUBES 2027 to CUBES 2028 returns 409 conflict unless forceReassign=true
+    const conflictMove = await addCampaignSlugAliasAsPerson(
+      masterPersonId,
+      slug2028,
+      sharedAlias
+    );
+    expect(conflictMove.ok).toBe(false);
+    if (!conflictMove.ok) {
+      expect(conflictMove.status).toBe(409);
+      expect(conflictMove.conflictCampaignSlug).toBe(slug2027);
+    }
+
+    const forcedMove = await addCampaignSlugAliasAsPerson(
+      masterPersonId,
+      slug2028,
+      sharedAlias,
+      { forceReassign: true }
+    );
+    expect(forcedMove.ok).toBe(true);
+
+    await changeCampaignStatusAsPerson(masterPersonId, slug2028, "published");
+    const availNow = await getPublicCampaignAvailability(sharedAlias);
+    expect(availNow?.title).toBe("CUBES 2028");
+    expect(availNow?.slug).toBe(slug2028);
+
+    // 5. Primary slug rename frees the old primary slug (when keepOldAsAlias=false)
+    const renamedSlug28 = `cubes-2029-${RUN_ID}`;
+    const renameRes = await renameCampaignPrimarySlugAsPerson(
+      masterPersonId,
+      slug2028,
+      renamedSlug28,
+      { keepOldAsAlias: false }
+    );
+    expect(renameRes.ok).toBe(true);
+
+    // Old slug2028 is now free and no longer resolves to CUBES 2028
+    expect(await getPublicCampaignAvailability(slug2028)).toBeNull();
+    expect((await getPublicCampaignAvailability(renamedSlug28))?.title).toBe("CUBES 2028");
+
+    // Removing the alias works cleanly
+    if (forcedMove.ok) {
+      const rmRes = await removeCampaignSlugAliasAsPerson(
+        masterPersonId,
+        renamedSlug28,
+        forcedMove.aliasId
+      );
+      expect(rmRes.ok).toBe(true);
+      expect(await getPublicCampaignAvailability(sharedAlias)).toBeNull();
+    }
   }, 30_000);
 });

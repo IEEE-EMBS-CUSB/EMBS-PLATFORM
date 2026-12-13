@@ -8,9 +8,15 @@ import type {
 } from "@/db/schema/events";
 import type { SessionSlotInfo } from "@/lib/events-slots";
 
+export interface AdminCampaignSlugAlias {
+  id: string;
+  slug: string;
+}
+
 export interface AdminCampaignViewData {
   id: string;
   slug: string;
+  aliases?: AdminCampaignSlugAlias[];
   title: string;
   description: string | null;
   locationName: string | null;

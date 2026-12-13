@@ -141,6 +141,22 @@ const VALID_EGYPTIAN_GOVERNORATES = new Set([
 ]);
 
 const CAMPAIGN_SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])$/;
+export const RESERVED_CAMPAIGN_SLUGS = new Set([
+  "api",
+  "e",
+  "hr",
+  "member",
+  "attendee",
+  "login",
+  "access",
+  "checkin",
+  "events-admin",
+  "leaderboards",
+  "robots.txt",
+  "favicon.ico",
+  "icon.png",
+  "apple-icon.png",
+]);
 const BASIC_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const EGYPTIAN_MOBILE_E164_PATTERN = /^\+201[0125]\d{8}$/;
 
@@ -158,7 +174,7 @@ export function normalizeCampaignSlug(raw: string): string {
 }
 
 export function isValidCampaignSlug(slug: string): boolean {
-  return CAMPAIGN_SLUG_PATTERN.test(slug);
+  return CAMPAIGN_SLUG_PATTERN.test(slug) && !RESERVED_CAMPAIGN_SLUGS.has(slug);
 }
 
 // ============================================================================
@@ -293,6 +309,101 @@ export const campaignBrandingSchema: z.ZodType<CampaignBrandingConfig> = z.objec
     .optional(),
   categoryBookingCaps: z.record(z.string().min(1), z.number().int().min(1)).optional(),
 });
+
+/**
+ * Produces a field-keyed error map for campaign settings inputs so both the
+ * server action and the SettingsTab UI highlight every offending input inline.
+ */
+export function validateCampaignSettingsFields(input: {
+  title?: string;
+  locationUrl?: string | null;
+  brandingJson?: CampaignBrandingConfig;
+  customFieldsJson?: CustomFieldDefinition[];
+}): Record<string, string> {
+  const errors: Record<string, string> = {};
+
+  if (input.title !== undefined && !input.title.trim()) {
+    errors.title = "Event title is required.";
+  }
+
+  if (input.locationUrl && input.locationUrl.trim()) {
+    try {
+      const parsed = new URL(input.locationUrl.trim());
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+        errors.locationUrl = "Location URL must start with http:// or https://.";
+      }
+    } catch {
+      errors.locationUrl = "Please enter a valid Google Maps or venue URL.";
+    }
+  }
+
+  if (input.brandingJson) {
+    const parsedBranding = campaignBrandingSchema.safeParse(input.brandingJson);
+    if (!parsedBranding.success) {
+      for (const issue of parsedBranding.error.issues) {
+        const key = `branding.${issue.path.join(".") || "root"}`;
+        if (!errors[key]) {
+          if (key === "branding.headerImageUrl") {
+            errors[key] = "Header banner URL must be a valid URL.";
+          } else if (key === "branding.logoUrl") {
+            errors[key] = "Event logo URL must be a valid URL.";
+          } else if (key === "branding.websiteUrl") {
+            errors[key] = "Event website URL must be a valid URL.";
+          } else if (key === "branding.accentColor") {
+            errors[key] = "Accent color must be a 6-digit hex code (e.g. #ffc627).";
+          } else if (key === "branding.fees.amount") {
+            errors[key] = "Fee amount must be 0 or greater.";
+          } else {
+            errors[key] = issue.message;
+          }
+        }
+      }
+    }
+  }
+
+  if (input.customFieldsJson) {
+    const seenKeys = new Map<string, number>();
+    input.customFieldsJson.forEach((cf, idx) => {
+      const key = (cf.key ?? "").trim();
+      const label = (cf.label ?? "").trim();
+
+      if (!key) {
+        errors[`customFields.${idx}.key`] = "Field key is required.";
+      } else if (!/^[a-z0-9_]+$/.test(key)) {
+        errors[`customFields.${idx}.key`] =
+          "Key may only contain lowercase letters, digits, or underscores.";
+      } else if (key.length > 64) {
+        errors[`customFields.${idx}.key`] = "Key must be at most 64 characters.";
+      } else if (seenKeys.has(key)) {
+        errors[`customFields.${idx}.key`] = `Duplicate field key "${key}".`;
+      } else {
+        seenKeys.set(key, idx);
+      }
+
+      if (!label) {
+        errors[`customFields.${idx}.label`] = "Field label is required.";
+      } else if (label.length > 120) {
+        errors[`customFields.${idx}.label`] =
+          "Label must be at most 120 characters.";
+      }
+
+      if (cf.type === "select" && (!cf.options || cf.options.length === 0)) {
+        errors[`customFields.${idx}.options`] =
+          "Select fields need at least one comma-separated option.";
+      }
+
+      if (cf.validator === "regex" && cf.pattern) {
+        try {
+          new RegExp(cf.pattern);
+        } catch {
+          errors[`customFields.${idx}.pattern`] = "Invalid regular expression.";
+        }
+      }
+    });
+  }
+
+  return errors;
+}
 
 function validateTextValue(
   field: CustomFieldDefinition,

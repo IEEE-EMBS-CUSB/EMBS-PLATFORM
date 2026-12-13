@@ -23,6 +23,7 @@ import {
   getAdminCampaignOrganizers,
   getAdminCampaignSessions,
   getAdminCampaignStaff,
+  getCampaignSlugAliases,
   getCampaignStatisticsAndAudit,
   resolveCampaignAccess,
   resolvePortalOrigin,
@@ -47,11 +48,12 @@ export default async function CampaignAdminPage({
     notFound();
   }
 
-  const [attendees, sessions, organizers, staff, stats] = await Promise.all([
+  const [attendees, sessions, organizers, staff, aliases, stats] = await Promise.all([
     getAdminCampaignAttendees(session.personId, slug),
     getAdminCampaignSessions(session.personId, slug),
     getAdminCampaignOrganizers(session.personId, slug),
     getAdminCampaignStaff(session.personId, slug),
+    getCampaignSlugAliases(access.campaign.id),
     canViewCampaignStats(access.permissions)
       ? getCampaignStatisticsAndAudit(session.personId, slug)
       : Promise.resolve(null),
@@ -64,6 +66,7 @@ export default async function CampaignAdminPage({
       campaign={{
         id: c.id,
         slug: c.slug,
+        aliases,
         title: c.title,
         description: c.description,
         locationName: c.locationName,

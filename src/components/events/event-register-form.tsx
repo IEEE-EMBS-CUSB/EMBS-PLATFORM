@@ -46,6 +46,7 @@ interface EventRegisterFormProps {
   customFields: CustomFieldDefinition[];
   universities: LookupOption[];
   faculties: LookupOption[];
+  isDraftPreview?: boolean;
 }
 
 const FILE_INPUT_CLASS =
@@ -74,6 +75,7 @@ export function EventRegisterForm({
   customFields,
   universities,
   faculties,
+  isDraftPreview = false,
 }: EventRegisterFormProps) {
   const errorRef = useRef<HTMLDivElement>(null);
 
@@ -137,7 +139,7 @@ export function EventRegisterForm({
     }
   }, [error]);
 
-  if (!isRegistrationOpen) {
+  if (!isRegistrationOpen && !isDraftPreview) {
     return (
       <div className="rounded-xl border border-border bg-white p-6 text-center shadow-xs sm:p-8">
         <AlertCircle
@@ -212,6 +214,7 @@ export function EventRegisterForm({
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    if (isDraftPreview) return;
     setError(null);
 
     if (requiresUniversity && !universityId) {
@@ -764,13 +767,22 @@ export function EventRegisterForm({
         </div>
       )}
 
-      <div className="flex justify-end border-t border-border pt-4">
+      <div className="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
+        {isDraftPreview && !isRegistrationOpen ? (
+          <p className="text-xs font-medium text-amber-800">
+            Registration is currently closed; attendees will see &quot;Registration Closed&quot; until you open it and publish.
+          </p>
+        ) : (
+          <span />
+        )}
         <Button
           type="submit"
-          disabled={submitting || isCompressingAny}
+          disabled={isDraftPreview || submitting || isCompressingAny}
           className="h-11 w-full bg-[#772583] px-6 font-semibold text-white hover:bg-[#5a1b63] sm:w-auto"
         >
-          {submitting || isCompressingAny ? (
+          {isDraftPreview ? (
+            "Preview Only (Publish to Accept Registrations)"
+          ) : submitting || isCompressingAny ? (
             <>
               <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
               {isCompressingAny ? "Optimizing Images..." : "Submitting..."}

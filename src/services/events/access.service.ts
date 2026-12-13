@@ -117,19 +117,34 @@ export async function resolveCampaignAccess(
   const actor = await resolveEventActor(personId);
   if (!actor) return null;
 
-  const whereClause = campaignSlugOrId.id
-    ? eq(schema.campaigns.id, campaignSlugOrId.id)
-    : campaignSlugOrId.slug
-      ? eq(schema.campaigns.slug, campaignSlugOrId.slug)
-      : null;
+  let campaign: typeof schema.campaigns.$inferSelect | undefined;
+  if (campaignSlugOrId.id) {
+    [campaign] = await db
+      .select()
+      .from(schema.campaigns)
+      .where(eq(schema.campaigns.id, campaignSlugOrId.id))
+      .limit(1);
+  } else if (campaignSlugOrId.slug) {
+    const normalizedSlug = campaignSlugOrId.slug.trim().toLowerCase();
+    [campaign] = await db
+      .select()
+      .from(schema.campaigns)
+      .where(eq(schema.campaigns.slug, normalizedSlug))
+      .limit(1);
 
-  if (!whereClause) return null;
-
-  const [campaign] = await db
-    .select()
-    .from(schema.campaigns)
-    .where(whereClause)
-    .limit(1);
+    if (!campaign) {
+      const [aliasMatch] = await db
+        .select({ campaign: schema.campaigns })
+        .from(schema.campaignSlugAliases)
+        .innerJoin(
+          schema.campaigns,
+          eq(schema.campaignSlugAliases.campaignId, schema.campaigns.id)
+        )
+        .where(eq(schema.campaignSlugAliases.slug, normalizedSlug))
+        .limit(1);
+      campaign = aliasMatch?.campaign;
+    }
+  }
 
   if (!campaign) return null;
 
@@ -301,17 +316,33 @@ export async function listAccessibleCampaigns(input: {
   });
 
   const campaignIds = filteredCampaigns.map((c) => c.id);
-  const registrations =
+  const [registrations, aliasRows] =
     campaignIds.length > 0
-      ? await db
-          .select({
-            campaignId: schema.eventRegistrations.campaignId,
-            approvedAt: schema.eventRegistrations.approvedAt,
-            confirmedAt: schema.eventRegistrations.confirmedAt,
-          })
-          .from(schema.eventRegistrations)
-          .where(inArray(schema.eventRegistrations.campaignId, campaignIds))
-      : [];
+      ? await Promise.all([
+          db
+            .select({
+              campaignId: schema.eventRegistrations.campaignId,
+              approvedAt: schema.eventRegistrations.approvedAt,
+              confirmedAt: schema.eventRegistrations.confirmedAt,
+            })
+            .from(schema.eventRegistrations)
+            .where(inArray(schema.eventRegistrations.campaignId, campaignIds)),
+          db
+            .select({
+              campaignId: schema.campaignSlugAliases.campaignId,
+              slug: schema.campaignSlugAliases.slug,
+            })
+            .from(schema.campaignSlugAliases)
+            .where(inArray(schema.campaignSlugAliases.campaignId, campaignIds)),
+        ])
+      : [[], []];
+
+  const aliasesByCampaign = new Map<string, string[]>();
+  for (const row of aliasRows) {
+    const arr = aliasesByCampaign.get(row.campaignId) ?? [];
+    arr.push(row.slug);
+    aliasesByCampaign.set(row.campaignId, arr);
+  }
 
   const countsByCampaign = new Map<
     string,
@@ -342,6 +373,7 @@ export async function listAccessibleCampaigns(input: {
       };
       return {
         ...c,
+        aliases: (aliasesByCampaign.get(c.id) ?? []).sort(),
         seasonName: c.seasonId ? seasonNameById.get(c.seasonId) ?? "Unassigned" : "Unassigned",
         myRole: actor.isMasterAdmin
           ? ("master_admin" as const)

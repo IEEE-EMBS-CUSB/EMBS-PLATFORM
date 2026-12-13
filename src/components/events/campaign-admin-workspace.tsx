@@ -147,7 +147,8 @@ export function CampaignAdminWorkspace({
               <span>Quick QR Check-In</span>
             </Link>
           )}
-          {campaign.status === "published" && (
+          {(campaign.status === "published" ||
+            (campaign.status === "draft" && permissions.canManageSettings)) && (
             <>
               <Link
                 href={`/e/${encodeURIComponent(campaign.slug)}/register`}
@@ -157,7 +158,9 @@ export function CampaignAdminWorkspace({
                   "gap-1.5 text-xs"
                 )}
               >
-                <span>Public Register</span>
+                <span>
+                  {campaign.status === "draft" ? "Preview Register" : "Public Register"}
+                </span>
                 <ExternalLink className="h-3.5 w-3.5" />
               </Link>
               {campaign.hasSessions && (
@@ -169,7 +172,9 @@ export function CampaignAdminWorkspace({
                     "gap-1.5 text-xs"
                   )}
                 >
-                  <span>Public Sessions</span>
+                  <span>
+                    {campaign.status === "draft" ? "Preview Sessions" : "Public Sessions"}
+                  </span>
                   <ExternalLink className="h-3.5 w-3.5" />
                 </Link>
               )}

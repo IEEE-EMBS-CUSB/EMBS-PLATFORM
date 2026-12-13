@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ArrowLeft, Calendar, ExternalLink, MapPin } from "lucide-react";
+import { ArrowLeft, Calendar, Eye, ExternalLink, MapPin } from "lucide-react";
 import { EmbsMark } from "@/components/brand/embs-mark";
 import { EventDescriptionMarkdown } from "@/components/events/event-description-markdown";
 import {
@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 
 interface PublicEventShellProps {
   slug: string;
+  canonicalSlug?: string;
   title: string;
   description?: string | null;
   locationName?: string | null;
@@ -21,11 +22,15 @@ interface PublicEventShellProps {
   hasSessions: boolean;
   branding?: CampaignBrandingConfig;
   activeSection: "register" | "sessions" | "ticket";
+  draftPreview?: {
+    adminHref: string;
+  };
   children: ReactNode;
 }
 
 export function PublicEventShell({
   slug,
+  canonicalSlug,
   title,
   description,
   locationName,
@@ -34,8 +39,10 @@ export function PublicEventShell({
   hasSessions,
   branding,
   activeSection,
+  draftPreview,
   children,
 }: PublicEventShellProps) {
+  const storageSlug = canonicalSlug ?? slug;
   const accentColor =
     branding?.accentColor && /^#[0-9a-fA-F]{6}$/.test(branding.accentColor)
       ? branding.accentColor
@@ -78,6 +85,34 @@ export function PublicEventShell({
       </header>
 
       <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
+        {draftPreview && (
+          <div
+            role="status"
+            className="mb-5 flex flex-col gap-2.5 rounded-xl border-2 border-[#ffc627] bg-[#fff9e6] px-4 py-3.5 text-[#002855] shadow-xs sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div className="flex items-start gap-2.5">
+              <Eye
+                className="mt-0.5 h-4 w-4 shrink-0 text-[#772583]"
+                aria-hidden="true"
+              />
+              <div className="min-w-0">
+                <p className="font-heading text-sm font-bold text-[#002855]">
+                  Draft Preview &mdash; Only you can see this page
+                </p>
+                <p className="text-xs text-[#002855]/80">
+                  This event is still a draft and hidden from the public. Only Master Admin and assigned Event Leads have preview access.
+                </p>
+              </div>
+            </div>
+            <Link
+              href={draftPreview.adminHref}
+              className="inline-flex shrink-0 items-center justify-center rounded-md border border-[#002855]/25 bg-white px-3 py-1.5 text-xs font-semibold text-[#002855] hover:bg-[#f5edf7]"
+            >
+              Back to Event Admin
+            </Link>
+          </div>
+        )}
+
         {/* Event Hero Banner Card */}
         <div className="mb-6 overflow-hidden rounded-xl border border-border bg-white shadow-xs">
           {branding?.headerImageUrl ? (
@@ -152,10 +187,12 @@ export function PublicEventShell({
 
               {/* Minimal Portal Task Switcher: My Ticket / Registration / Sessions */}
               <nav aria-label="Event portal sections" className="flex flex-wrap items-center gap-1.5">
-                <SavedTicketNavTab
-                  slug={slug}
-                  isActive={activeSection === "ticket"}
-                />
+                {!draftPreview && (
+                  <SavedTicketNavTab
+                    slug={storageSlug}
+                    isActive={activeSection === "ticket"}
+                  />
+                )}
                 <Link
                   href={`/e/${encodeURIComponent(slug)}/register`}
                   className={cn(
@@ -187,7 +224,9 @@ export function PublicEventShell({
           </div>
         </div>
 
-        {activeSection !== "ticket" && <SavedTicketBanner slug={slug} />}
+        {activeSection !== "ticket" && !draftPreview && (
+          <SavedTicketBanner slug={storageSlug} />
+        )}
 
         {children}
       </main>

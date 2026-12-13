@@ -43,7 +43,7 @@ import {
   consumeRateLimit,
   RATE_LIMIT_POLICIES,
 } from "@/lib/rate-limit";
-import { recordEventAudit } from "./access.service";
+import { recordEventAudit, resolveCampaignAccess } from "./access.service";
 
 const OTHER_SENTINEL_NAME = "Other";
 
@@ -125,18 +125,69 @@ export interface PublicCampaignAvailability {
   }>;
 }
 
-export async function getPublishedCampaignBySlug(slug: string) {
-  const [campaign] = await db
+export async function findCampaignByAnySlug(slug: string) {
+  const normalized = slug.trim().toLowerCase();
+  if (!normalized) return null;
+
+  const [direct] = await db
     .select()
     .from(schema.campaigns)
-    .where(
-      and(
-        eq(schema.campaigns.slug, slug),
-        eq(schema.campaigns.status, "published")
-      )
-    )
+    .where(eq(schema.campaigns.slug, normalized))
     .limit(1);
-  return campaign ?? null;
+
+  if (direct) return direct;
+
+  const [aliased] = await db
+    .select({ campaign: schema.campaigns })
+    .from(schema.campaignSlugAliases)
+    .innerJoin(
+      schema.campaigns,
+      eq(schema.campaignSlugAliases.campaignId, schema.campaigns.id)
+    )
+    .where(eq(schema.campaignSlugAliases.slug, normalized))
+    .limit(1);
+
+  return aliased?.campaign ?? null;
+}
+
+export async function getPublishedCampaignBySlug(slug: string) {
+  const campaign = await findCampaignByAnySlug(slug);
+  if (!campaign || campaign.status !== "published") {
+    return null;
+  }
+  return campaign;
+}
+
+/**
+ * Resolves a public event page for either:
+ * 1) Any visitor when the campaign is `published` (matching primary slug or alias), OR
+ * 2) Authorized preview when the campaign is `draft` and `sessionPersonId` is Master Admin
+ *    or an assigned Event Lead for that campaign.
+ */
+export async function resolvePublicOrDraftPreviewCampaign(
+  slug: string,
+  sessionPersonId?: string | null
+): Promise<{
+  campaign: typeof schema.campaigns.$inferSelect;
+  isDraftPreview: boolean;
+} | null> {
+  const campaign = await findCampaignByAnySlug(slug);
+  if (!campaign) return null;
+
+  if (campaign.status === "published") {
+    return { campaign, isDraftPreview: false };
+  }
+
+  if (campaign.status === "draft" && sessionPersonId) {
+    const access = await resolveCampaignAccess(sessionPersonId, {
+      id: campaign.id,
+    });
+    if (access && (access.actor.isMasterAdmin || access.staffRole === "lead")) {
+      return { campaign, isDraftPreview: true };
+    }
+  }
+
+  return null;
 }
 
 export async function getRegistrationLookupOptions() {
@@ -160,9 +211,17 @@ export async function getRegistrationLookupOptions() {
 }
 
 export async function getPublicCampaignAvailability(
-  slug: string
+  slug: string,
+  options?: { allowDraftPreviewForPersonId?: string | null }
 ): Promise<PublicCampaignAvailability | null> {
-  const campaign = await getPublishedCampaignBySlug(slug);
+  const campaign = options?.allowDraftPreviewForPersonId
+    ? (
+        await resolvePublicOrDraftPreviewCampaign(
+          slug,
+          options.allowDraftPreviewForPersonId
+        )
+      )?.campaign ?? null
+    : await getPublishedCampaignBySlug(slug);
   if (!campaign) return null;
 
   const now = new Date();
@@ -1324,11 +1383,7 @@ export async function getAttendeeSelfServiceTicket(
     return { ok: false, status: 404, error: "Invalid ticket link." };
   }
 
-  const [campaign] = await db
-    .select()
-    .from(schema.campaigns)
-    .where(eq(schema.campaigns.slug, slug.trim().toLowerCase()))
-    .limit(1);
+  const campaign = await findCampaignByAnySlug(slug);
 
   if (!campaign) {
     return { ok: false, status: 404, error: "Event not found." };
