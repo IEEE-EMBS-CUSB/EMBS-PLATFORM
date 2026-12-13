@@ -160,6 +160,9 @@ export const campaigns = pgTable(
     maxSessionsPerAttendee: integer("max_sessions_per_attendee"),
     // Feature toggles
     requiresNationalId: boolean("requires_national_id").notNull().default(true),
+    requiresUniversity: boolean("requires_university").notNull().default(true),
+    requiresFaculty: boolean("requires_faculty").notNull().default(true),
+    requiresMajor: boolean("requires_major").notNull().default(true),
     requiresPayment: boolean("requires_payment").notNull().default(false),
     requiresApproval: boolean("requires_approval").notNull().default(true),
     hasSessions: boolean("has_sessions").notNull().default(true),
@@ -274,17 +277,17 @@ export const eventRegistrations = pgTable(
     email: text("email").notNull(),
     phone: text("phone").notNull(),
     nationalId: text("national_id"),
-    // Always mandatory attendee fields
+    // Mandatory core + toggleable academic attendee fields
     isMale: boolean("is_male").notNull(),
-    universityId: integer("university_id")
-      .notNull()
-      .references(() => universities.id, { onDelete: "restrict" }),
-    facultyId: integer("faculty_id")
-      .notNull()
-      .references(() => faculties.id, { onDelete: "restrict" }),
+    universityId: integer("university_id").references(() => universities.id, {
+      onDelete: "restrict",
+    }),
+    facultyId: integer("faculty_id").references(() => faculties.id, {
+      onDelete: "restrict",
+    }),
     otherUniversityName: text("other_university_name"),
     otherFacultyName: text("other_faculty_name"),
-    major: text("major").notNull(),
+    major: text("major"),
     // Uploaded documents (Cloudinary URLs)
     nationalIdImg: text("national_id_img"),
     paymentImg: text("payment_img"),

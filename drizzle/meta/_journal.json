@@ -176,6 +176,13 @@
       "when": 1797027407819,
       "tag": "0024_tasks_target_check_constraints",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797113807819,
+      "tag": "0025_toggleable_academic_fields",
+      "breakpoints": true
     }
   ]
 }

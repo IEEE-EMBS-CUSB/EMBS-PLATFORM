@@ -92,6 +92,9 @@ export function CampaignsDirectoryView({
   const [seasonId, setSeasonId] = useState(activeSeasonId ?? "");
   const [maxRegistrations, setMaxRegistrations] = useState("");
   const [requiresNationalId, setRequiresNationalId] = useState(true);
+  const [requiresUniversity, setRequiresUniversity] = useState(true);
+  const [requiresFaculty, setRequiresFaculty] = useState(true);
+  const [requiresMajor, setRequiresMajor] = useState(true);
   const [requiresPayment, setRequiresPayment] = useState(false);
   const [requiresApproval, setRequiresApproval] = useState(true);
   const [hasSessions, setHasSessions] = useState(true);
@@ -124,12 +127,18 @@ export function CampaignsDirectoryView({
       const res = await createCampaignAction({
         title: title.trim(),
         slug: slug.trim() || normalizeCampaignSlug(title),
-        description: description.trim() || null,
+        description:
+          description.trim().length > 0
+            ? description.replace(/\r\n?/g, "\n")
+            : null,
         locationName: locationName.trim() || null,
         locationUrl: locationUrl.trim() || null,
         seasonId: seasonId || null,
         maxRegistrations: maxRegistrations ? Number(maxRegistrations) : null,
         requiresNationalId,
+        requiresUniversity,
+        requiresFaculty,
+        requiresMajor,
         requiresPayment,
         requiresApproval,
         hasSessions,
@@ -456,12 +465,15 @@ export function CampaignsDirectoryView({
                 <Label htmlFor="new-camp-desc">Description</Label>
                 <textarea
                   id="new-camp-desc"
-                  rows={2}
+                  rows={3}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                  placeholder="Short event summary..."
+                  placeholder="Short event summary (Markdown supported)..."
                 />
+                <p className="text-[11px] text-muted-foreground">
+                  Supports Markdown (bold, italic, lists, links). Line breaks and spacing are preserved.
+                </p>
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2">
@@ -495,6 +507,21 @@ export function CampaignsDirectoryView({
                     label: "Require Egyptian National ID & Photo",
                     checked: requiresNationalId,
                     set: setRequiresNationalId,
+                  },
+                  {
+                    label: "Show University Field",
+                    checked: requiresUniversity,
+                    set: setRequiresUniversity,
+                  },
+                  {
+                    label: "Show Faculty Field",
+                    checked: requiresFaculty,
+                    set: setRequiresFaculty,
+                  },
+                  {
+                    label: "Show Major / Department Field",
+                    checked: requiresMajor,
+                    set: setRequiresMajor,
                   },
                   {
                     label: "Require Payment Receipt Upload",

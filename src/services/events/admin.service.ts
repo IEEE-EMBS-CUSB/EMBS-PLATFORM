@@ -86,6 +86,9 @@ export async function createCampaignAsPerson(
     maxRegistrations?: number | null;
     maxSessionsPerAttendee?: number | null;
     requiresNationalId?: boolean;
+    requiresUniversity?: boolean;
+    requiresFaculty?: boolean;
+    requiresMajor?: boolean;
     requiresPayment?: boolean;
     requiresApproval?: boolean;
     hasSessions?: boolean;
@@ -136,7 +139,10 @@ export async function createCampaignAsPerson(
           seasonId,
           slug,
           title,
-          description: input.description?.trim() || null,
+          description:
+            input.description && input.description.trim().length > 0
+              ? input.description.replace(/\r\n?/g, "\n")
+              : null,
           locationName: input.locationName?.trim() || null,
           locationUrl: input.locationUrl?.trim() || null,
           status: "draft",
@@ -155,6 +161,9 @@ export async function createCampaignAsPerson(
               ? Math.floor(input.maxSessionsPerAttendee)
               : null,
           requiresNationalId: input.requiresNationalId ?? true,
+          requiresUniversity: input.requiresUniversity ?? true,
+          requiresFaculty: input.requiresFaculty ?? true,
+          requiresMajor: input.requiresMajor ?? true,
           requiresPayment: input.requiresPayment ?? false,
           requiresApproval: input.requiresApproval ?? true,
           hasSessions: input.hasSessions ?? true,
@@ -215,6 +224,9 @@ export async function updateCampaignSettingsAsPerson(
     maxRegistrations?: number | null;
     maxSessionsPerAttendee?: number | null;
     requiresNationalId?: boolean;
+    requiresUniversity?: boolean;
+    requiresFaculty?: boolean;
+    requiresMajor?: boolean;
     requiresPayment?: boolean;
     requiresApproval?: boolean;
     hasSessions?: boolean;
@@ -290,7 +302,9 @@ export async function updateCampaignSettingsAsPerson(
         title: nextTitle,
         description:
           input.description !== undefined
-            ? input.description?.trim() || null
+            ? input.description && input.description.trim().length > 0
+              ? input.description.replace(/\r\n?/g, "\n")
+              : null
             : access.campaign.description,
         locationName:
           input.locationName !== undefined
@@ -329,6 +343,12 @@ export async function updateCampaignSettingsAsPerson(
             : access.campaign.maxSessionsPerAttendee,
         requiresNationalId:
           input.requiresNationalId ?? access.campaign.requiresNationalId,
+        requiresUniversity:
+          input.requiresUniversity ?? access.campaign.requiresUniversity,
+        requiresFaculty:
+          input.requiresFaculty ?? access.campaign.requiresFaculty,
+        requiresMajor:
+          input.requiresMajor ?? access.campaign.requiresMajor,
         requiresPayment:
           input.requiresPayment ?? access.campaign.requiresPayment,
         requiresApproval:
@@ -706,11 +726,11 @@ export async function getAdminCampaignAttendees(personId: string, slug: string) 
       facultyName: schema.faculties.name,
     })
     .from(schema.eventRegistrations)
-    .innerJoin(
+    .leftJoin(
       schema.universities,
       eq(schema.eventRegistrations.universityId, schema.universities.id)
     )
-    .innerJoin(
+    .leftJoin(
       schema.faculties,
       eq(schema.eventRegistrations.facultyId, schema.faculties.id)
     )
@@ -727,12 +747,12 @@ export async function getAdminCampaignAttendees(personId: string, slug: string) 
     nationalId: reg.nationalId,
     isMale: reg.isMale,
     university: reg.otherUniversityName
-      ? `${universityName} (${reg.otherUniversityName})`
-      : universityName,
+      ? `${universityName ?? "Other"} (${reg.otherUniversityName})`
+      : (universityName ?? ""),
     faculty: reg.otherFacultyName
-      ? `${facultyName} (${reg.otherFacultyName})`
-      : facultyName,
-    major: reg.major,
+      ? `${facultyName ?? "Other"} (${reg.otherFacultyName})`
+      : (facultyName ?? ""),
+    major: reg.major ?? "",
     nationalIdImg: reg.nationalIdImg,
     paymentImg: reg.paymentImg,
     customAnswers: (reg.customAnswersJson ?? {}) as CustomAnswersMap,
@@ -780,11 +800,11 @@ export async function getAdminAttendeeDetail(
       facultyName: schema.faculties.name,
     })
     .from(schema.eventRegistrations)
-    .innerJoin(
+    .leftJoin(
       schema.universities,
       eq(schema.eventRegistrations.universityId, schema.universities.id)
     )
-    .innerJoin(
+    .leftJoin(
       schema.faculties,
       eq(schema.eventRegistrations.facultyId, schema.faculties.id)
     )
@@ -831,12 +851,12 @@ export async function getAdminAttendeeDetail(
       nationalId: reg.nationalId,
       isMale: reg.isMale,
       university: reg.otherUniversityName
-        ? `${universityName} (${reg.otherUniversityName})`
-        : universityName,
+        ? `${universityName ?? "Other"} (${reg.otherUniversityName})`
+        : (universityName ?? ""),
       faculty: reg.otherFacultyName
-        ? `${facultyName} (${reg.otherFacultyName})`
-        : facultyName,
-      major: reg.major,
+        ? `${facultyName ?? "Other"} (${reg.otherFacultyName})`
+        : (facultyName ?? ""),
+      major: reg.major ?? "",
       nationalIdImg: reg.nationalIdImg,
       paymentImg: reg.paymentImg,
       customAnswers: (reg.customAnswersJson ?? {}) as CustomAnswersMap,
@@ -2445,7 +2465,8 @@ export async function getCampaignStatisticsAndAudit(
   const tally = (values: string[]) => {
     const m = new Map<string, number>();
     for (const v of values) {
-      const k = v.trim() || "Unknown";
+      const k = v.trim();
+      if (!k) continue;
       m.set(k, (m.get(k) ?? 0) + 1);
     }
     return Array.from(m.entries())

@@ -51,6 +51,9 @@ export default async function EventRegisterPage({
         closedReason={availability.registrationClosedReason}
         remainingRegistrations={availability.remainingRegistrations}
         requiresNationalId={campaign.requiresNationalId}
+        requiresUniversity={campaign.requiresUniversity}
+        requiresFaculty={campaign.requiresFaculty}
+        requiresMajor={campaign.requiresMajor}
         requiresPayment={campaign.requiresPayment}
         requiresApproval={campaign.requiresApproval}
         hasSessions={campaign.hasSessions}

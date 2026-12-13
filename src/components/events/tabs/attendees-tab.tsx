@@ -343,11 +343,13 @@ export function AttendeesTab({
                     </td>
 
                     <td className="px-3.5 py-3 align-top text-xs text-muted-foreground">
-                      <p className="font-medium text-foreground">
-                        {att.university}
-                      </p>
-                      <p>{att.faculty}</p>
-                      <p>{att.major}</p>
+                      {att.university && (
+                        <p className="font-medium text-foreground">
+                          {att.university}
+                        </p>
+                      )}
+                      {att.faculty && <p>{att.faculty}</p>}
+                      {att.major && <p>{att.major}</p>}
                       <p className="mt-0.5 text-[11px]">
                         {att.isMale ? "Male" : "Female"}
                       </p>
@@ -600,9 +602,15 @@ export function AttendeesTab({
                 {inspecting.nationalId && (
                   <p><strong>National ID:</strong> {inspecting.nationalId}</p>
                 )}
-                <p><strong>University:</strong> {inspecting.university}</p>
-                <p><strong>Faculty:</strong> {inspecting.faculty}</p>
-                <p className="sm:col-span-2"><strong>Major:</strong> {inspecting.major}</p>
+                {inspecting.university && (
+                  <p><strong>University:</strong> {inspecting.university}</p>
+                )}
+                {inspecting.faculty && (
+                  <p><strong>Faculty:</strong> {inspecting.faculty}</p>
+                )}
+                {inspecting.major && (
+                  <p className="sm:col-span-2"><strong>Major / Department:</strong> {inspecting.major}</p>
+                )}
               </div>
 
               {(inspecting.nationalIdImg || inspecting.paymentImg) && (

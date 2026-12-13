@@ -8,7 +8,6 @@ import {
   CreditCard,
   FileUp,
   Loader2,
-  Upload,
 } from "lucide-react";
 import { SearchableComboSelect } from "@/components/events/searchable-combo-select";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -37,6 +36,9 @@ interface EventRegisterFormProps {
   closedReason?: string | null;
   remainingRegistrations: number | null;
   requiresNationalId: boolean;
+  requiresUniversity?: boolean;
+  requiresFaculty?: boolean;
+  requiresMajor?: boolean;
   requiresPayment: boolean;
   requiresApproval: boolean;
   hasSessions: boolean;
@@ -62,6 +64,9 @@ export function EventRegisterForm({
   closedReason,
   remainingRegistrations,
   requiresNationalId,
+  requiresUniversity = true,
+  requiresFaculty = true,
+  requiresMajor = true,
   requiresPayment,
   requiresApproval,
   hasSessions,
@@ -209,11 +214,11 @@ export function EventRegisterForm({
     e.preventDefault();
     setError(null);
 
-    if (!universityId) {
+    if (requiresUniversity && !universityId) {
       setError("Please select or enter your University.");
       return;
     }
-    if (!facultyId) {
+    if (requiresFaculty && !facultyId) {
       setError("Please select or enter your Faculty.");
       return;
     }
@@ -247,15 +252,21 @@ export function EventRegisterForm({
       formData.set("phone", phone.trim());
       if (nationalId.trim()) formData.set("nationalId", nationalId.trim());
       formData.set("isMale", isMale);
-      formData.set("universityId", universityId);
-      if (universityId === "other") {
-        formData.set("otherUniversityName", otherUniversityName.trim());
+      if (requiresUniversity) {
+        formData.set("universityId", universityId);
+        if (universityId === "other") {
+          formData.set("otherUniversityName", otherUniversityName.trim());
+        }
       }
-      formData.set("facultyId", facultyId);
-      if (facultyId === "other") {
-        formData.set("otherFacultyName", otherFacultyName.trim());
+      if (requiresFaculty) {
+        formData.set("facultyId", facultyId);
+        if (facultyId === "other") {
+          formData.set("otherFacultyName", otherFacultyName.trim());
+        }
       }
-      formData.set("major", major.trim());
+      if (requiresMajor) {
+        formData.set("major", major.trim());
+      }
 
       if (requiresNationalId && nationalIdFile) {
         formData.set("nationalIdImg", nationalIdFile);
@@ -401,45 +412,58 @@ export function EventRegisterForm({
         )}
       </div>
 
-      {/* Academic Information (Always Mandatory, Searchable with Auto-Other) */}
-      <div className="grid gap-4 border-t border-border pt-5 sm:grid-cols-2">
-        <SearchableComboSelect
-          id="reg-university"
-          label="University *"
-          placeholder="Search or type your university..."
-          options={universities}
-          selectedId={universityId}
-          otherText={otherUniversityName}
-          onChange={({ selectedId, otherText }) => {
-            setUniversityId(selectedId);
-            setOtherUniversityName(otherText);
-          }}
-        />
+      {/* Toggleable Academic Information */}
+      {(requiresUniversity || requiresFaculty || requiresMajor) && (
+        <div className="grid gap-4 border-t border-border pt-5 sm:grid-cols-2">
+          {requiresUniversity && (
+            <SearchableComboSelect
+              id="reg-university"
+              label="University *"
+              placeholder="Search or type your university..."
+              options={universities}
+              selectedId={universityId}
+              otherText={otherUniversityName}
+              onChange={({ selectedId, otherText }) => {
+                setUniversityId(selectedId);
+                setOtherUniversityName(otherText);
+              }}
+            />
+          )}
 
-        <SearchableComboSelect
-          id="reg-faculty"
-          label="Faculty *"
-          placeholder="Search or type your faculty..."
-          options={faculties}
-          selectedId={facultyId}
-          otherText={otherFacultyName}
-          onChange={({ selectedId, otherText }) => {
-            setFacultyId(selectedId);
-            setOtherFacultyName(otherText);
-          }}
-        />
+          {requiresFaculty && (
+            <SearchableComboSelect
+              id="reg-faculty"
+              label="Faculty *"
+              placeholder="Search or type your faculty..."
+              options={faculties}
+              selectedId={facultyId}
+              otherText={otherFacultyName}
+              onChange={({ selectedId, otherText }) => {
+                setFacultyId(selectedId);
+                setOtherFacultyName(otherText);
+              }}
+            />
+          )}
 
-        <div className="min-w-0 space-y-1.5 sm:col-span-2">
-          <Label htmlFor="reg-major">Major / Department *</Label>
-          <Input
-            id="reg-major"
-            required
-            value={major}
-            onChange={(e) => setMajor(e.target.value)}
-            placeholder="e.g. Systems and Biomedical Engineering"
-          />
+          {requiresMajor && (
+            <div
+              className={cn(
+                "min-w-0 space-y-1.5",
+                requiresUniversity === requiresFaculty && "sm:col-span-2"
+              )}
+            >
+              <Label htmlFor="reg-major">Major / Department *</Label>
+              <Input
+                id="reg-major"
+                required
+                value={major}
+                onChange={(e) => setMajor(e.target.value)}
+                placeholder="e.g. Systems and Biomedical Engineering"
+              />
+            </div>
+          )}
         </div>
-      </div>
+      )}
 
       {/* Event Registration Fee (shown whenever configured, even if receipt upload is not required) */}
       {hasFeeInfo && fees && (
@@ -551,13 +575,9 @@ export function EventRegisterForm({
         </div>
       )}
 
-      {/* Dynamic Campaign Custom Fields */}
+      {/* Dynamic Campaign Custom Fields (seamless, no extra section title) */}
       {customFields.length > 0 && (
-        <div className="space-y-4 border-t border-border pt-5">
-          <h3 className="font-heading text-sm font-bold text-[#002855]">
-            Additional Details
-          </h3>
-          <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-2">
             {customFields.map((field) => {
               const id = `custom-${field.key}`;
               const labelText = `${field.label}${field.required ? " *" : ""}`;
@@ -728,7 +748,6 @@ export function EventRegisterForm({
                 </div>
               );
             })}
-          </div>
         </div>
       )}
 
@@ -745,15 +764,11 @@ export function EventRegisterForm({
         </div>
       )}
 
-      <div className="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
-        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <Upload className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>Max 2 MB per file · 4 MB total uploads</span>
-        </p>
+      <div className="flex justify-end border-t border-border pt-4">
         <Button
           type="submit"
           disabled={submitting || isCompressingAny}
-          className="h-11 bg-[#772583] px-6 font-semibold text-white hover:bg-[#5a1b63]"
+          className="h-11 w-full bg-[#772583] px-6 font-semibold text-white hover:bg-[#5a1b63] sm:w-auto"
         >
           {submitting || isCompressingAny ? (
             <>

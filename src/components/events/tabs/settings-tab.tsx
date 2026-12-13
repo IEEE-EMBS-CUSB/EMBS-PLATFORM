@@ -158,6 +158,13 @@ export function SettingsTab({
   const [requiresNationalId, setRequiresNationalId] = useState(
     campaign.requiresNationalId
   );
+  const [requiresUniversity, setRequiresUniversity] = useState(
+    campaign.requiresUniversity
+  );
+  const [requiresFaculty, setRequiresFaculty] = useState(
+    campaign.requiresFaculty
+  );
+  const [requiresMajor, setRequiresMajor] = useState(campaign.requiresMajor);
   const [requiresPayment, setRequiresPayment] = useState(campaign.requiresPayment);
   const [requiresApproval, setRequiresApproval] = useState(
     campaign.requiresApproval
@@ -246,7 +253,10 @@ export function SettingsTab({
     () =>
       JSON.stringify({
         title: title.trim(),
-        description: description.trim(),
+        description:
+          description.trim().length > 0
+            ? description.replace(/\r\n?/g, "\n")
+            : "",
         locationName: locationName.trim(),
         locationUrl: locationUrl.trim(),
         startsAt,
@@ -257,6 +267,9 @@ export function SettingsTab({
         isRegistrationOpen,
         isBookingOpen,
         requiresNationalId,
+        requiresUniversity,
+        requiresFaculty,
+        requiresMajor,
         requiresPayment,
         requiresApproval,
         hasSessions,
@@ -287,6 +300,9 @@ export function SettingsTab({
       isRegistrationOpen,
       isBookingOpen,
       requiresNationalId,
+      requiresUniversity,
+      requiresFaculty,
+      requiresMajor,
       requiresPayment,
       requiresApproval,
       hasSessions,
@@ -349,6 +365,9 @@ export function SettingsTab({
     setIsRegistrationOpen(campaign.isRegistrationOpen);
     setIsBookingOpen(campaign.isBookingOpen);
     setRequiresNationalId(campaign.requiresNationalId);
+    setRequiresUniversity(campaign.requiresUniversity);
+    setRequiresFaculty(campaign.requiresFaculty);
+    setRequiresMajor(campaign.requiresMajor);
     setRequiresPayment(campaign.requiresPayment);
     setRequiresApproval(campaign.requiresApproval);
     setHasSessions(campaign.hasSessions);
@@ -516,7 +535,10 @@ export function SettingsTab({
     try {
       const res = await updateCampaignSettingsAction(campaign.slug, {
         title: title.trim(),
-        description: description.trim() || null,
+        description:
+          description.trim().length > 0
+            ? description.replace(/\r\n?/g, "\n")
+            : null,
         locationName: locationName.trim() || null,
         locationUrl: locationUrl.trim() || null,
         startsAt: toCairoIso(startsAt),
@@ -529,6 +551,9 @@ export function SettingsTab({
           ? Number(maxSessionsPerAttendee)
           : null,
         requiresNationalId,
+        requiresUniversity,
+        requiresFaculty,
+        requiresMajor,
         requiresPayment,
         requiresApproval,
         hasSessions,
@@ -734,12 +759,15 @@ export function SettingsTab({
             <Label htmlFor="set-desc">Description</Label>
             <textarea
               id="set-desc"
-              rows={2}
+              rows={4}
               disabled={readOnly}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
             />
+            <p className="text-[11px] text-muted-foreground">
+              Supports Markdown (<code>**bold**</code>, <code>*italic*</code>, headings, lists, links). Line breaks and spacing are preserved.
+            </p>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="set-loc-name">Venue / Location Name</Label>
@@ -826,6 +854,9 @@ export function SettingsTab({
             { label: "Registration Open", v: isRegistrationOpen, set: setIsRegistrationOpen },
             { label: "Session Booking Open", v: isBookingOpen, set: setIsBookingOpen },
             { label: "Require National ID & Photo", v: requiresNationalId, set: setRequiresNationalId },
+            { label: "Show University Field", v: requiresUniversity, set: setRequiresUniversity },
+            { label: "Show Faculty Field", v: requiresFaculty, set: setRequiresFaculty },
+            { label: "Show Major / Department Field", v: requiresMajor, set: setRequiresMajor },
             { label: "Require Payment Receipt", v: requiresPayment, set: setRequiresPayment },
             { label: "Require Manual Approval", v: requiresApproval, set: setRequiresApproval },
             { label: "Enable Sessions / Workshops", v: hasSessions, set: setHasSessions },
