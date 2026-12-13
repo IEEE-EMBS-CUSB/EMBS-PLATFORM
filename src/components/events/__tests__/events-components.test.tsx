@@ -88,11 +88,102 @@ describe("Events UI Components", () => {
     expect(screen.getByLabelText(/Major \/ Department \*/i)).toBeRequired();
     expect(screen.getByText(/150 EGP/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/T-Shirt Size \*/i)).toBeInTheDocument();
+    expect(screen.queryByText("Additional Details")).toBeNull();
+    expect(screen.queryByText(/Max 2 MB per file/i)).toBeNull();
+    expect(screen.queryByText(/4 MB total uploads/i)).toBeNull();
 
     // Typing an unlisted university shows clean "Use ..." option without exposing "Other" internals
     await user.type(screen.getByLabelText(/University \*/i), "My Custom Uni");
     expect(screen.getByText(/Use “My Custom Uni”/i)).toBeInTheDocument();
     expect(screen.queryByText(/saved as custom \(Other\)/i)).toBeNull();
+  });
+
+  it("EventRegisterForm hides toggled-off academic fields and submits without them", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        ok: true,
+        autoApproved: true,
+        message: "Registration confirmed!",
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <EventRegisterForm
+        slug="open-talk"
+        title="Open Talk"
+        isRegistrationOpen={true}
+        remainingRegistrations={null}
+        requiresNationalId={false}
+        requiresUniversity={false}
+        requiresFaculty={false}
+        requiresMajor={false}
+        requiresPayment={false}
+        requiresApproval={false}
+        hasSessions={false}
+        branding={{}}
+        customFields={[
+          {
+            key: "company",
+            label: "Company / Role",
+            type: "text",
+            required: false,
+          },
+        ]}
+        universities={[{ id: 1, name: "Cairo University" }]}
+        faculties={[{ id: 1, name: "Engineering" }]}
+      />
+    );
+
+    expect(screen.queryByLabelText(/University/i)).toBeNull();
+    expect(screen.queryByLabelText(/Faculty/i)).toBeNull();
+    expect(screen.queryByLabelText(/Major \/ Department/i)).toBeNull();
+    expect(screen.queryByText("Additional Details")).toBeNull();
+    expect(screen.queryByText(/Max 2 MB per file/i)).toBeNull();
+
+    await user.type(screen.getByLabelText(/Full Name \*/i), "Nour Hassan");
+    await user.type(screen.getByLabelText(/Email Address \*/i), "nour@example.com");
+    await user.type(screen.getByLabelText(/Phone Number/i), "01012345678");
+    await user.selectOptions(screen.getByLabelText(/Gender \*/i), "female");
+    await user.type(screen.getByLabelText(/Company \/ Role/i), "Biomedical Engineer");
+    await user.click(screen.getByRole("button", { name: /Submit Registration/i }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+    const sentBody = fetchMock.mock.calls[0][1].body as FormData;
+    expect(sentBody.get("universityId")).toBeNull();
+    expect(sentBody.get("facultyId")).toBeNull();
+    expect(sentBody.get("major")).toBeNull();
+    expect(screen.getByText(/You're Registered!/i)).toBeInTheDocument();
+  });
+
+  it("EventRegisterForm can toggle university, faculty, and department independently", () => {
+    render(
+      <EventRegisterForm
+        slug="uni-only"
+        title="Uni Only Event"
+        isRegistrationOpen={true}
+        remainingRegistrations={null}
+        requiresNationalId={false}
+        requiresUniversity={true}
+        requiresFaculty={false}
+        requiresMajor={true}
+        requiresPayment={false}
+        requiresApproval={false}
+        hasSessions={false}
+        branding={{}}
+        customFields={[]}
+        universities={[{ id: 1, name: "Cairo University" }]}
+        faculties={[{ id: 1, name: "Engineering" }]}
+      />
+    );
+
+    expect(screen.getByLabelText(/University \*/i)).toBeRequired();
+    expect(screen.queryByLabelText(/Faculty/i)).toBeNull();
+    expect(screen.getByLabelText(/Major \/ Department \*/i)).toBeRequired();
   });
 
   it("EventRegisterForm still shows configured fee even when payment receipt upload is not required", () => {

@@ -17,6 +17,9 @@ import {
   confirmRegistrationArrivalAsPerson,
   createCampaignAsPerson,
   createCampaignSessionAsPerson,
+  exportCampaignAttendeesAsPerson,
+  getAdminAttendeeDetail,
+  getAdminCampaignAttendees,
   getAttendeeSelfServiceTicket,
   getCampaignStatisticsAndAudit,
   getPublicCampaignAvailability,
@@ -706,5 +709,113 @@ describe("Events Module Real PostgreSQL Integration", () => {
     });
     expect(blockedRevoke.ok).toBe(false);
     if (!blockedRevoke.ok) expect(blockedRevoke.status).toBe(400);
+  }, 30_000);
+
+  it("allows toggling university, faculty, and department fields independently during registration and admin queries", async () => {
+    const slug = `toggle-acad-${RUN_ID}`;
+    const created = await createCampaignAsPerson(masterPersonId, {
+      title: "Public Talk Without Academic Fields",
+      slug,
+      seasonId,
+      requiresNationalId: false,
+      requiresUniversity: false,
+      requiresFaculty: false,
+      requiresMajor: false,
+      requiresPayment: false,
+      requiresApproval: false,
+      hasSessions: false,
+      hasCatering: false,
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    createdCampaignIds.push(created.campaignId);
+
+    await updateCampaignSettingsAsPerson(masterPersonId, slug, {
+      isRegistrationOpen: true,
+    });
+    await changeCampaignStatusAsPerson(masterPersonId, slug, "published");
+
+    const availability = await getPublicCampaignAvailability(slug);
+    expect(availability?.requiresUniversity).toBe(false);
+    expect(availability?.requiresFaculty).toBe(false);
+    expect(availability?.requiresMajor).toBe(false);
+
+    const mockMx = vi
+      .fn()
+      .mockResolvedValue([{ exchange: "mx.example.com", priority: 10 }]);
+    const mockEmail = vi.fn().mockResolvedValue({ skipped: false });
+
+    // 1. Registering without university, faculty, or major succeeds
+    const regRes = await registerForCampaign(
+      {
+        slug,
+        name: "Public Guest",
+        email: `${RUN_ID}-guest@example.com`,
+        phone: "01022334455",
+        isMale: true,
+      },
+      { resolveMx: mockMx, sendEmail: mockEmail }
+    );
+    expect(regRes.ok).toBe(true);
+    if (!regRes.ok) return;
+
+    // 2. Admin list, detail, export, and stats all work with null academic fields (no innerJoin drop)
+    const attendees = await getAdminCampaignAttendees(masterPersonId, slug);
+    expect(attendees).toHaveLength(1);
+    expect(attendees?.[0].university).toBe("");
+    expect(attendees?.[0].faculty).toBe("");
+    expect(attendees?.[0].major).toBe("");
+
+    const detail = await getAdminAttendeeDetail(
+      masterPersonId,
+      slug,
+      regRes.registrationId
+    );
+    expect(detail).not.toBeNull();
+    expect(detail?.attendee.university).toBe("");
+
+    const csvExport = await exportCampaignAttendeesAsPerson(
+      masterPersonId,
+      slug,
+      "csv"
+    );
+    expect(csvExport.ok).toBe(true);
+
+    const stats = await getCampaignStatisticsAndAudit(masterPersonId, slug);
+    expect(stats?.funnel.totalRegistered).toBe(1);
+    expect(stats?.demographics.topUniversities).toHaveLength(0);
+    expect(stats?.demographics.topFaculties).toHaveLength(0);
+    expect(stats?.demographics.topMajors).toHaveLength(0);
+
+    // 3. Re-enabling only requiresMajor enforces major while still allowing omitted university & faculty
+    const updateRes = await updateCampaignSettingsAsPerson(masterPersonId, slug, {
+      requiresMajor: true,
+    });
+    expect(updateRes.ok).toBe(true);
+
+    const missingMajor = await registerForCampaign(
+      {
+        slug,
+        name: "Missing Dept Guest",
+        email: `${RUN_ID}-nodept@example.com`,
+        phone: "01022334456",
+        isMale: false,
+      },
+      { resolveMx: mockMx, sendEmail: mockEmail }
+    );
+    expect(missingMajor.ok).toBe(false);
+
+    const withMajorOnly = await registerForCampaign(
+      {
+        slug,
+        name: "Dept Only Guest",
+        email: `${RUN_ID}-deptonly@example.com`,
+        phone: "01022334457",
+        isMale: false,
+        major: "Biomedical Engineering",
+      },
+      { resolveMx: mockMx, sendEmail: mockEmail }
+    );
+    expect(withMajorOnly.ok).toBe(true);
   }, 30_000);
 });

@@ -64,6 +64,9 @@ export async function createCampaignAction(input: {
   maxRegistrations?: number | null;
   maxSessionsPerAttendee?: number | null;
   requiresNationalId?: boolean;
+  requiresUniversity?: boolean;
+  requiresFaculty?: boolean;
+  requiresMajor?: boolean;
   requiresPayment?: boolean;
   requiresApproval?: boolean;
   hasSessions?: boolean;
@@ -91,6 +94,9 @@ export async function updateCampaignSettingsAction(
     maxRegistrations?: number | null;
     maxSessionsPerAttendee?: number | null;
     requiresNationalId?: boolean;
+    requiresUniversity?: boolean;
+    requiresFaculty?: boolean;
+    requiresMajor?: boolean;
     requiresPayment?: boolean;
     requiresApproval?: boolean;
     hasSessions?: boolean;

@@ -24,6 +24,9 @@ export interface AdminCampaignViewData {
   maxRegistrations: number | null;
   maxSessionsPerAttendee: number | null;
   requiresNationalId: boolean;
+  requiresUniversity: boolean;
+  requiresFaculty: boolean;
+  requiresMajor: boolean;
   requiresPayment: boolean;
   requiresApproval: boolean;
   hasSessions: boolean;

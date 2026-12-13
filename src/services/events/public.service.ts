@@ -98,6 +98,9 @@ export interface PublicCampaignAvailability {
   isBookingOpen: boolean;
   hasSessions: boolean;
   requiresNationalId: boolean;
+  requiresUniversity: boolean;
+  requiresFaculty: boolean;
+  requiresMajor: boolean;
   maxRegistrations: number | null;
   registeredCount: number;
   remainingRegistrations: number | null;
@@ -277,6 +280,9 @@ export async function getPublicCampaignAvailability(
     isBookingOpen: campaign.hasSessions && campaign.isBookingOpen,
     hasSessions: campaign.hasSessions,
     requiresNationalId: campaign.requiresNationalId,
+    requiresUniversity: campaign.requiresUniversity,
+    requiresFaculty: campaign.requiresFaculty,
+    requiresMajor: campaign.requiresMajor,
     maxRegistrations: campaign.maxRegistrations,
     registeredCount,
     remainingRegistrations,
@@ -362,11 +368,11 @@ export async function registerForCampaign(
     phone: string;
     nationalId?: string | null;
     isMale: boolean | string | null | undefined;
-    universityId: string | number | null | undefined;
-    facultyId: string | number | null | undefined;
+    universityId?: string | number | null;
+    facultyId?: string | number | null;
     otherUniversityName?: string | null;
     otherFacultyName?: string | null;
-    major: string;
+    major?: string | null;
     customAnswers?: Record<string, unknown>;
     files?: UploadedRegistrationFile[];
   },
@@ -405,18 +411,19 @@ export async function registerForCampaign(
     };
   }
 
-  // Mandatory core fields (gender, university, faculty, major are always mandatory)
+  // Mandatory core fields (academic fields are toggleable per campaign)
   const nameCheck = validateAttendeeName(input.name);
   if (!nameCheck.ok) {
     return { ok: false, status: 400, error: nameCheck.error };
   }
   const name = nameCheck.value;
   const email = (input.email ?? "").trim().toLowerCase();
-  const major = (input.major ?? "").trim();
+  const trimmedMajor = (input.major ?? "").trim();
 
-  if (!major) {
-    return { ok: false, status: 400, error: "Major / specialization is required." };
+  if (campaign.requiresMajor && !trimmedMajor) {
+    return { ok: false, status: 400, error: "Major / department is required." };
   }
+  const major = campaign.requiresMajor ? trimmedMajor : null;
 
   let isMale: boolean;
   if (input.isMale === true || input.isMale === "true" || input.isMale === "male") {
@@ -581,21 +588,25 @@ export async function registerForCampaign(
     };
   }
 
-  // Validate university and faculty BEFORE uploading to Cloudinary so invalid
-  // lookup IDs never waste Cloudinary uploads.
+  // Validate enabled university and faculty BEFORE uploading to Cloudinary so
+  // invalid lookup IDs never waste Cloudinary uploads.
   try {
-    await resolveUniversityOrFaculty(
-      db,
-      input.universityId,
-      input.otherUniversityName,
-      "university"
-    );
-    await resolveUniversityOrFaculty(
-      db,
-      input.facultyId,
-      input.otherFacultyName,
-      "faculty"
-    );
+    if (campaign.requiresUniversity) {
+      await resolveUniversityOrFaculty(
+        db,
+        input.universityId,
+        input.otherUniversityName,
+        "university"
+      );
+    }
+    if (campaign.requiresFaculty) {
+      await resolveUniversityOrFaculty(
+        db,
+        input.facultyId,
+        input.otherFacultyName,
+        "faculty"
+      );
+    }
   } catch (lookupErr) {
     return {
       ok: false,
@@ -768,18 +779,22 @@ export async function registerForCampaign(
         }
       }
 
-      const resolvedUni = await resolveUniversityOrFaculty(
-        tx,
-        input.universityId,
-        input.otherUniversityName,
-        "university"
-      );
-      const resolvedFac = await resolveUniversityOrFaculty(
-        tx,
-        input.facultyId,
-        input.otherFacultyName,
-        "faculty"
-      );
+      const resolvedUni = campaign.requiresUniversity
+        ? await resolveUniversityOrFaculty(
+            tx,
+            input.universityId,
+            input.otherUniversityName,
+            "university"
+          )
+        : null;
+      const resolvedFac = campaign.requiresFaculty
+        ? await resolveUniversityOrFaculty(
+            tx,
+            input.facultyId,
+            input.otherFacultyName,
+            "faculty"
+          )
+        : null;
 
       const [inserted] = await tx
         .insert(schema.eventRegistrations)
@@ -790,10 +805,10 @@ export async function registerForCampaign(
           phone: normalizedPhone,
           nationalId,
           isMale,
-          universityId: resolvedUni.id,
-          facultyId: resolvedFac.id,
-          otherUniversityName: resolvedUni.otherName,
-          otherFacultyName: resolvedFac.otherName,
+          universityId: resolvedUni?.id ?? null,
+          facultyId: resolvedFac?.id ?? null,
+          otherUniversityName: resolvedUni?.otherName ?? null,
+          otherFacultyName: resolvedFac?.otherName ?? null,
           major,
           nationalIdImg: nationalIdImgUrl,
           paymentImg: paymentImgUrl,

@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { ArrowLeft, Calendar, ExternalLink, MapPin } from "lucide-react";
 import { EmbsMark } from "@/components/brand/embs-mark";
+import { EventDescriptionMarkdown } from "@/components/events/event-description-markdown";
 import {
   SavedTicketBanner,
   SavedTicketNavTab,
@@ -182,11 +183,7 @@ export function PublicEventShell({
               </nav>
             </div>
 
-            {description && (
-              <p className="text-sm leading-relaxed text-muted-foreground">
-                {description}
-              </p>
-            )}
+            {description && <EventDescriptionMarkdown content={description} />}
           </div>
         </div>
 

@@ -565,8 +565,10 @@ export function QuickQrCheckInView({
               </p>
               <p className="text-xs text-muted-foreground">
                 {latestResult.attendee.email} ·{" "}
-                {formatPhoneDisplay(latestResult.attendee.phone)} ·{" "}
-                {latestResult.attendee.university}
+                {formatPhoneDisplay(latestResult.attendee.phone)}
+                {latestResult.attendee.university
+                  ? ` · ${latestResult.attendee.university}`
+                  : ""}
               </p>
               {latestResult.sessionBooking?.slotStart && (
                 <p className="mt-1 text-xs font-bold text-[#5a1b63]">
