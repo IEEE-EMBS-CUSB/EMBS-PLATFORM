@@ -183,6 +183,13 @@
       "when": 1797113807819,
       "tag": "0025_toggleable_academic_fields",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797426800000,
+      "tag": "0026_contact_inquiries",
+      "breakpoints": true
     }
   ]
 }

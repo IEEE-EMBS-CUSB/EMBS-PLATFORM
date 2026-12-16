@@ -73,4 +73,32 @@ describe("mailer", () => {
       })
     );
   });
+
+  it("forwards replyTo header when provided", async () => {
+    process.env.TESTING = "false";
+    process.env.SMTP_FROM = "IEEE EMBS <events@embs.ieeecusb.org>";
+
+    const mockTransporter: MailTransporter = {
+      verify: vi.fn().mockResolvedValue(true),
+      sendMail: vi.fn().mockResolvedValue({ messageId: "msg-2" }),
+    };
+
+    const result = await sendEventEmail(
+      {
+        to: "embs@ieeecusb.org",
+        replyTo: "omar@example.com",
+        subject: "New Contact Inquiry",
+        html: "<p>Hello</p>",
+      },
+      mockTransporter
+    );
+
+    expect(result).toEqual({ skipped: false });
+    expect(mockTransporter.sendMail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: "embs@ieeecusb.org",
+        replyTo: "omar@example.com",
+      })
+    );
+  });
 });

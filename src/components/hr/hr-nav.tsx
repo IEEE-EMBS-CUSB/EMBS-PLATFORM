@@ -8,6 +8,7 @@ import {
   FileSpreadsheet,
   History,
   LayoutDashboard,
+  Mail,
   Megaphone,
   QrCode,
   ShieldCheck,
@@ -32,7 +33,8 @@ export type HrTabKey =
   | "tasks"
   | "ledger"
   | "feedback"
-  | "publishing";
+  | "publishing"
+  | "inquiries";
 
 export interface HrNavItem {
   key: HrTabKey;
@@ -123,6 +125,14 @@ export const HR_NAV_ITEMS: readonly HrNavItem[] = [
     href: "/hr/publishing",
     icon: Trophy,
     section: "operations",
+  },
+  {
+    key: "inquiries",
+    label: "Inquiries",
+    mobileLabel: "Inbox",
+    href: "/hr/inquiries",
+    icon: Mail,
+    section: "governance",
   },
 ];
 

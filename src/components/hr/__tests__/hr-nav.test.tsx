@@ -45,6 +45,10 @@ describe("HrNav Component", () => {
       "href",
       "/hr/publishing"
     );
+    expect(screen.getByRole("link", { name: /inquiries/i })).toHaveAttribute(
+      "href",
+      "/hr/inquiries"
+    );
     expect(screen.queryByRole("link", { name: /events/i })).not.toBeInTheDocument();
   });
 
@@ -66,6 +70,7 @@ describe("HrNav Component", () => {
     expect(screen.getByRole("link", { name: /tasks & work/i })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /feedback/i })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /publishing/i })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /inquiries/i })).not.toBeInTheDocument();
   });
 
   it("filters navigation links for director (assignments, committees, roster, ledger, feedback, overview)", () => {
@@ -82,6 +87,7 @@ describe("HrNav Component", () => {
     expect(screen.queryByRole("link", { name: /seasons/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /attendance/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /publishing/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /inquiries/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /events/i })).not.toBeInTheDocument();
   });
 
@@ -99,6 +105,7 @@ describe("HrNav Component", () => {
     expect(screen.queryByRole("link", { name: /committees/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /roster/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /publishing/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /inquiries/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /events/i })).not.toBeInTheDocument();
   });
 
@@ -116,6 +123,7 @@ describe("HrNav Component", () => {
     expect(screen.queryByRole("link", { name: /committees/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /roster/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /publishing/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /inquiries/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /events/i })).not.toBeInTheDocument();
   });
 });

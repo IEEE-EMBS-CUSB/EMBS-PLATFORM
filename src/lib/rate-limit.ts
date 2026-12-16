@@ -49,6 +49,16 @@ export const RATE_LIMIT_POLICIES = {
     windowSeconds: 15 * 60,
     lockoutSeconds: 15 * 60,
   },
+  publicContactIp: {
+    maxAttempts: 20,
+    windowSeconds: 15 * 60,
+    lockoutSeconds: 15 * 60,
+  },
+  publicContactEmail: {
+    maxAttempts: 5,
+    windowSeconds: 15 * 60,
+    lockoutSeconds: 15 * 60,
+  },
 } as const satisfies Record<string, RateLimitPolicy>;
 
 export function extractClientIp(
