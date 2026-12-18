@@ -6,6 +6,7 @@ import {
   buildSessionCookieOptions,
   SESSION_COOKIE_NAME,
 } from "@/lib/session-cookie";
+import { MAIN_LEADERBOARDS_URL } from "@/lib/url";
 import {
   decodeSessionToken,
   encodeSessionToken,
@@ -79,6 +80,21 @@ export function proxy(request: NextRequest) {
     }
     return response;
   };
+
+  // Root "/" is login-gated: send authenticated users to their dashboard, otherwise /login
+  if (pathname === "/") {
+    const destination = sessionUser
+      ? getLandingDestination(sessionUser)
+      : "/login";
+    return attachSessionCookie(
+      NextResponse.redirect(new URL(destination, request.url))
+    );
+  }
+
+  // Legacy portal leaderboard routes redirect to the main website leaderboards
+  if (pathname === "/leaderboards" || pathname.startsWith("/leaderboards/")) {
+    return NextResponse.redirect(MAIN_LEADERBOARDS_URL);
+  }
 
   // If visiting login/access page while already authenticated:
   // If explicitly bounced with ?session=invalid, clear the stale cookie to prevent redirect loops.
@@ -193,6 +209,7 @@ export const config = {
     "/login",
     "/access",
     "/checkin",
+    "/leaderboards",
     "/leaderboards/:path*",
     "/member/:path*",
     "/attendee/:path*",

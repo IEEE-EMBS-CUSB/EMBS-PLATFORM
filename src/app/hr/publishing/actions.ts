@@ -12,10 +12,6 @@ function safeRevalidatePublishing() {
   try {
     revalidatePath("/hr", "layout");
     revalidatePath("/hr/publishing");
-    revalidatePath("/leaderboards");
-    revalidatePath("/leaderboards/history");
-    revalidatePath("/leaderboards/committees/[slug]", "page");
-    revalidatePath("/");
   } catch {
     // Outside Next.js request context
   }

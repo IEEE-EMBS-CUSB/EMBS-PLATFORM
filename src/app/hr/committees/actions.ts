@@ -26,8 +26,6 @@ function safeRevalidate() {
     revalidatePath("/hr/seasons");
     revalidatePath("/hr/roster");
     revalidatePath("/hr/tasks");
-    revalidatePath("/leaderboards");
-    revalidatePath("/");
   } catch {
     // Outside Next.js request context
   }

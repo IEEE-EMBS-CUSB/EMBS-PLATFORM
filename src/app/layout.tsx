@@ -33,7 +33,7 @@ export const metadata: Metadata = {
     template: "%s | IEEE EMBS CUSB Portal",
   },
   description:
-    "Member and attendee performance portal and published monthly leaderboards for IEEE EMBS Cairo University Student Branch.",
+    "Login-gated member, attendee, and HR operations portal for IEEE EMBS Cairo University Student Branch.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

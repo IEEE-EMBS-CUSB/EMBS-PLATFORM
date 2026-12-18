@@ -9,6 +9,7 @@ import {
 } from "@/components/events/saved-ticket-banner";
 import type { CampaignBrandingConfig } from "@/db/schema/events";
 import { formatCairoEventDateTime } from "@/lib/events-slots";
+import { MAIN_SITE_URL } from "@/lib/url";
 import { cn } from "@/lib/utils";
 
 interface PublicEventShellProps {
@@ -53,12 +54,12 @@ export function PublicEventShell({
       {/* Locked IEEE EMBS solid #772583 top bar */}
       <header className="sticky top-0 z-30 border-b border-[#5a1b63] bg-[#772583] text-white">
         <div className="mx-auto flex h-16 max-w-4xl items-center justify-between gap-3 px-4 sm:px-6">
-          <Link
-            href="/"
+          <a
+            href={MAIN_SITE_URL}
             className="shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
           >
             <EmbsMark inverted />
-          </Link>
+          </a>
 
           <div className="flex min-w-0 items-center gap-2">
             {branding?.websiteUrl && (

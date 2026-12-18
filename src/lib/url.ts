@@ -1,3 +1,6 @@
+export const MAIN_SITE_URL = "https://embs.ieeecusb.org/";
+export const MAIN_LEADERBOARDS_URL = "https://embs.ieeecusb.org/leaderboards";
+
 /**
  * Validates that a URL uses an explicit http:// or https:// scheme.
  * Safe for use in both client and server modules to guard external links.

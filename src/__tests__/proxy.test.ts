@@ -316,4 +316,66 @@ describe("Next.js session proxy", () => {
     );
     expect(authScan.status).toBe(200);
   });
+
+  it("gates root / to /login when unauthenticated and to the user dashboard when authenticated", () => {
+    const unauthRoot = proxy(new NextRequest("http://localhost:3000/"));
+    expect(unauthRoot.status).toBe(307);
+    expect(unauthRoot.headers.get("location")).toBe("http://localhost:3000/login");
+
+    const memberToken = makeMemberToken("member", "mem-101");
+    const memberRoot = proxy(
+      new NextRequest("http://localhost:3000/", {
+        headers: { cookie: `${SESSION_COOKIE_NAME}=${memberToken}` },
+      })
+    );
+    expect(memberRoot.status).toBe(307);
+    expect(memberRoot.headers.get("location")).toBe("http://localhost:3000/member");
+    expect(memberRoot.headers.get("set-cookie")).toContain(
+      `Max-Age=${SESSION_DURATION_SECONDS}`
+    );
+
+    const hrToken = makeMemberToken("hr_admin", "hr-1");
+    const hrRoot = proxy(
+      new NextRequest("http://localhost:3000/", {
+        headers: { cookie: `${SESSION_COOKIE_NAME}=${hrToken}` },
+      })
+    );
+    expect(hrRoot.status).toBe(307);
+    expect(hrRoot.headers.get("location")).toBe("http://localhost:3000/hr");
+
+    const attendeeToken = makeMemberToken("attendee", "att-201");
+    const attendeeRoot = proxy(
+      new NextRequest("http://localhost:3000/", {
+        headers: { cookie: `${SESSION_COOKIE_NAME}=${attendeeToken}` },
+      })
+    );
+    expect(attendeeRoot.status).toBe(307);
+    expect(attendeeRoot.headers.get("location")).toBe("http://localhost:3000/attendee");
+  });
+
+  it("redirects legacy /leaderboards routes to https://embs.ieeecusb.org/leaderboards", () => {
+    const rootLeaderboard = proxy(
+      new NextRequest("http://localhost:3000/leaderboards")
+    );
+    expect(rootLeaderboard.status).toBe(307);
+    expect(rootLeaderboard.headers.get("location")).toBe(
+      "https://embs.ieeecusb.org/leaderboards"
+    );
+
+    const committeeLeaderboard = proxy(
+      new NextRequest("http://localhost:3000/leaderboards/committees/ai-and-machine-learning")
+    );
+    expect(committeeLeaderboard.status).toBe(307);
+    expect(committeeLeaderboard.headers.get("location")).toBe(
+      "https://embs.ieeecusb.org/leaderboards"
+    );
+
+    const historyLeaderboard = proxy(
+      new NextRequest("http://localhost:3000/leaderboards/history")
+    );
+    expect(historyLeaderboard.status).toBe(307);
+    expect(historyLeaderboard.headers.get("location")).toBe(
+      "https://embs.ieeecusb.org/leaderboards"
+    );
+  });
 });

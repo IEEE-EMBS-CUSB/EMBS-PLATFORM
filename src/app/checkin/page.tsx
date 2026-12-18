@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { EmbsMark } from "@/components/brand/embs-mark";
 import { QrCheckinHandler } from "@/components/member/qr-checkin-handler";
 import { getServerSession } from "@/lib/session-cookie";
+import { MAIN_SITE_URL } from "@/lib/url";
 
 export const metadata: Metadata = {
   title: "Session Check-In · IEEE EMBS CUSB",
@@ -54,9 +54,9 @@ export default async function CheckinPage({ searchParams }: CheckinPageProps) {
     <div className="flex min-h-screen flex-col bg-background">
       <header className="sticky top-0 z-30 border-b border-[#5a1b63] bg-[#772583] text-white">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
-          <Link href="/" className="rounded-md">
+          <a href={MAIN_SITE_URL} className="rounded-md">
             <EmbsMark inverted />
-          </Link>
+          </a>
           <span className="text-xs font-semibold text-white/90">
             {session.fullName}
           </span>

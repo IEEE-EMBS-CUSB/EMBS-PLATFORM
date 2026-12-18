@@ -10,6 +10,7 @@ import { EmptyState } from "@/components/states/empty-state";
 import { MemberDashboardLoadingState } from "@/components/states/loading-state";
 import { formatDisplayDate, formatDisplayDateTime } from "@/lib/format";
 import { requireMemberSession } from "@/lib/portal-guards";
+import { MAIN_LEADERBOARDS_URL } from "@/lib/url";
 import { getMemberDashboard, getMemberTasks } from "@/services/member.service";
 
 export const metadata: Metadata = {
@@ -93,19 +94,13 @@ async function MemberDashboardContent() {
           </p>
         </div>
 
-        <Link
-          href={
-            profile.committee.slug === "leadership"
-              ? "/leaderboards"
-              : `/leaderboards/committees/${profile.committee.slug}`
-          }
+        <a
+          href={MAIN_LEADERBOARDS_URL}
           className="inline-flex items-center gap-1 text-sm font-semibold text-[#00629b] hover:text-[#002855] hover:underline"
         >
-          {profile.committee.slug === "leadership"
-            ? "Chapter leaderboards"
-            : "Committee leaderboard"}
+          Chapter leaderboards
           <ArrowRight className="h-4 w-4" aria-hidden="true" />
-        </Link>
+        </a>
       </div>
 
       {/* Real-time Middle-80% Member Engagement Progress */}
