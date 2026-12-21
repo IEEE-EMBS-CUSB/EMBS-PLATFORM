@@ -43,6 +43,7 @@ import {
   type ContextPickerOption,
 } from "@/lib/context-picker";
 import { formatDisplayName, getFullNameTitle } from "@/lib/display-name";
+import { MAIN_LEADERBOARDS_URL, MAIN_SITE_URL } from "@/lib/url";
 import { cn } from "@/lib/utils";
 import type { ParticipantType } from "@/types";
 
@@ -223,12 +224,12 @@ export function PortalShell({
       <header className="sticky top-0 z-30 border-b border-[#5a1b63] bg-[#772583] text-white">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
-            <Link
-              href="/"
+            <a
+              href={MAIN_SITE_URL}
               className="shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
             >
               <EmbsMark inverted />
-            </Link>
+            </a>
 
             <span
               className="h-5 w-px shrink-0 bg-white/25"
@@ -254,13 +255,13 @@ export function PortalShell({
                 <span>Events</span>
               </Link>
             )}
-            <Link
-              href="/leaderboards"
+            <a
+              href={MAIN_LEADERBOARDS_URL}
               className="hidden items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-white/90 transition-colors hover:bg-white/15 hover:text-white md:inline-flex"
             >
               <Trophy className="h-4 w-4" aria-hidden="true" />
               <span>Leaderboard</span>
-            </Link>
+            </a>
             <LogoutButton className="hidden border-white/30 bg-white/10 text-white hover:bg-white/20 hover:text-white lg:inline-flex" />
 
             <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
@@ -307,14 +308,14 @@ export function PortalShell({
                       Events Workspace
                     </Link>
                   )}
-                  <Link
-                    href="/leaderboards"
+                  <a
+                    href={MAIN_LEADERBOARDS_URL}
                     onClick={() => setMobileOpen(false)}
                     className="flex min-h-11 items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-[#00629b] hover:bg-[#ebf3f8]"
                   >
                     <Trophy className="h-4 w-4" aria-hidden="true" />
                     Leaderboard
-                  </Link>
+                  </a>
                   <LogoutButton className="h-11 w-full justify-center" />
                 </div>
               </SheetContent>

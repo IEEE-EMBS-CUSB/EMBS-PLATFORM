@@ -433,6 +433,7 @@ export async function getHrNavNotifications(
       activeHrMembers,
       hrTrackedJoinRows,
       monthOptions,
+      newContactInquiries,
     ] = await Promise.all([
       db
         .select({
@@ -550,6 +551,12 @@ export async function getHrNavNotifications(
       canPublishLeaderboard(profile.role)
         ? getPublishingMonthOptions(seasonId)
         : Promise.resolve([]),
+      canAccessHrModule(profile.role, "inquiries")
+        ? db
+            .select({ id: schema.contactInquiries.id })
+            .from(schema.contactInquiries)
+            .where(eq(schema.contactInquiries.status, "new"))
+        : Promise.resolve([]),
     ]);
 
     const hrCommitteeId =
@@ -620,6 +627,19 @@ export async function getHrNavNotifications(
           label: `${dueReviewCount} ended month${dueReviewCount === 1 ? "" : "s"} ready to publish`,
         };
       }
+    }
+
+    // 2b. /hr/inquiries — unread public website contact inquiries (master_admin only)
+    if (
+      canAccessHrModule(profile.role, "inquiries") &&
+      newContactInquiries.length > 0
+    ) {
+      const count = newContactInquiries.length;
+      badges["/hr/inquiries"] = {
+        count,
+        tone: "purple",
+        label: `${count} new contact inquir${count === 1 ? "y" : "ies"}`,
+      };
     }
 
     // 3. /hr/attendance — active live QR check-in windows

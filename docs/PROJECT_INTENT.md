@@ -111,10 +111,10 @@ The platform enforces a 7-tier role model implemented in [`src/lib/permissions.t
 - **6-Digit Nonce & QR Code**: Opening check-in generates a persistent 6-digit numeric code with `checkinStartsAt` and `checkinEndsAt`. A high-contrast projector modal displays both QR and numeric codes.
 - **Member Self-Check-in**: Members enter the code via the `LiveCheckinCard` on `/member/attendance`. The action verifies active season, committee authorization, duplicate prevention, and window expiration. On success, attendance is recorded and points are posted directly to `score_ledger`.
 
-### Leaderboard Publishing (`/hr/publishing` & `/leaderboards`)
+### Leaderboard Publishing (`/hr/publishing` & Public API)
 - **Monthly Aggregation**: Per-committee ranks are computed deterministically from `score_ledger` entries for the specified month (members and HR members only; HR members appear exclusively on the Human Resources board).
 - **Snapshot Freezing**: Clicking "Publish Month" stores the per-committee rankings in `monthly_snapshots`. Once frozen, rankings never shift even if past data is reviewed.
-- **Public Showcase**: `/` and `/leaderboards` showcase each committee's #1 Committee Leader, with per-committee full monthly standings at `/leaderboards/committees/[slug]` and historical month archives at `/leaderboards/history`.
+- **Public Showcase**: The public home page and leaderboards are hosted on `https://embs.ieeecusb.org/` (`https://embs.ieeecusb.org/leaderboards`), powered by this portal's read-only `/api/public/leaderboards/*` endpoints. Legacy `/leaderboards*` paths on the portal redirect to `https://embs.ieeecusb.org/leaderboards`.
 
 ---
 
@@ -122,11 +122,12 @@ The platform enforces a 7-tier role model implemented in [`src/lib/permissions.t
 
 Access is enforced server-side via `src/proxy.ts` and portal layout guards:
 
+- `/`: Login-gated entry point that redirects unauthenticated visitors to `/login` and authenticated users to their role dashboard (`/hr`, `/member`, or `/attendee`).
 - `/login`: Unified credentials authentication with automated landing destination resolution (`/hr`, `/member`, or `/attendee` based on role).
 - `/hr/*`: Accessible to operational roles (`master_admin`, `director`, `hr_admin`, `hr_member`, `committee_head`). Sub-navigation tabs are filtered by role permissions.
 - `/member/*`: Accessible to all active roster members. Includes performance metrics, attendance log with live check-in, task deliverables, and published feedback. Member navigation badges (`getMemberNavNotifications`) are strictly scoped to the currently active pinned `membershipId` (strict per-committee context separation), so switching contexts hides due assignments/tasks, live committee check-ins, and feedback belonging to a person's other hats until they switch back.
 - `/attendee/*`: Accessible to attendees. Isolated from member ranking ladders, points, and HR notes.
-- `/leaderboards/*`: Public view of frozen monthly rankings and committee standings.
+- `/leaderboards/*`: Redirects to `https://embs.ieeecusb.org/leaderboards`. Portal logo/home links point to `https://embs.ieeecusb.org/`.
 
 ---
 

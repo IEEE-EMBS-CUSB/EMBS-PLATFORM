@@ -306,6 +306,15 @@ describe("RBAC Permissions Engine", () => {
       expect(canSwitchStatisticsSeason("hr_member")).toBe(false);
       expect(canSwitchStatisticsSeason("committee_head")).toBe(false);
       expect(canSwitchStatisticsSeason("member")).toBe(false);
+
+      // Contact Inquiries module (strictly master_admin only)
+      expect(canAccessHrModule("master_admin", "inquiries")).toBe(true);
+      expect(canAccessHrModule("hr_admin", "inquiries")).toBe(false);
+      expect(canAccessHrModule("director", "inquiries")).toBe(false);
+      expect(canAccessHrModule("hr_member", "inquiries")).toBe(false);
+      expect(canAccessHrModule("committee_head", "inquiries")).toBe(false);
+      expect(canAccessHrModule("member", "inquiries")).toBe(false);
+      expect(canAccessHrModule("attendee", "inquiries")).toBe(false);
     });
   });
 

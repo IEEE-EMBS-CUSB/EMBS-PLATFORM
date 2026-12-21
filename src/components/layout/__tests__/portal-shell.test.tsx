@@ -83,6 +83,19 @@ describe("PortalShell", () => {
     expect(
       screen.queryByRole("link", { name: /activities/i })
     ).not.toBeInTheDocument();
+
+    const logoLink = within(header).getByRole("link", {
+      name: /ieee embs cairo university student branch/i,
+    });
+    expect(logoLink).toHaveAttribute("href", "https://embs.ieeecusb.org/");
+
+    const leaderboardLink = within(header).getByRole("link", {
+      name: /leaderboard/i,
+    });
+    expect(leaderboardLink).toHaveAttribute(
+      "href",
+      "https://embs.ieeecusb.org/leaderboards"
+    );
   });
 
   it("places unified interactive ContextSwitcher in top bar for committee heads on /member and keeps role labeled Head", async () => {

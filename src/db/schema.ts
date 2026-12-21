@@ -62,6 +62,12 @@ export const snapshotStatusEnum = pgEnum("snapshot_status", [
   "published",
 ]);
 
+export const contactInquiryStatusEnum = pgEnum("contact_inquiry_status", [
+  "new",
+  "read",
+  "replied",
+]);
+
 // ============================================================================
 // 1. Seasons
 // Master anchor for all chapter data. Every operational record is scoped to a season.
@@ -758,6 +764,38 @@ export const authRateLimits = pgTable(
     }),
   },
   (table) => [index("auth_rate_limits_locked_until_idx").on(table.lockedUntil)]
+);
+
+// ============================================================================
+// 13. Contact Inquiries (Public Website Server-to-Server Submissions)
+// Stores inquiries forwarded from the public IEEE EMBS website for Master Admin review.
+// ============================================================================
+
+export const contactInquiries = pgTable(
+  "contact_inquiries",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    name: text("name").notNull(),
+    email: text("email").notNull(),
+    organization: text("organization"),
+    topic: text("topic").notNull(),
+    message: text("message").notNull(),
+    status: contactInquiryStatusEnum("status").notNull().default("new"),
+    submittedAt: timestamp("submitted_at", { withTimezone: true, mode: "date" })
+      .defaultNow()
+      .notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("contact_inquiries_status_idx").on(table.status),
+    index("contact_inquiries_submitted_at_idx").on(table.submittedAt),
+    index("contact_inquiries_created_at_idx").on(table.createdAt),
+  ]
 );
 
 // ============================================================================

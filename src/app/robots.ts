@@ -5,8 +5,15 @@ export default function robots(): MetadataRoute.Robots {
     rules: [
       {
         userAgent: "*",
-        allow: ["/", "/leaderboards"],
-        disallow: ["/hr", "/member", "/attendee", "/login", "/checkin", "/api"],
+        disallow: [
+          "/hr",
+          "/member",
+          "/attendee",
+          "/events-admin",
+          "/login",
+          "/checkin",
+          "/api",
+        ],
       },
     ],
   };

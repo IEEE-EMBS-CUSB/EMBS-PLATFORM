@@ -37,7 +37,8 @@ export type HrModuleName =
   | "tasks"
   | "ledger"
   | "feedback"
-  | "publishing";
+  | "publishing"
+  | "inquiries";
 
 export type WorkItemType = "assignment" | "task";
 
@@ -142,6 +143,14 @@ export function canManageRubrics(role: MembershipRole): boolean {
  */
 export function canPublishLeaderboard(role: MembershipRole): boolean {
   return role === "master_admin" || role === "hr_admin";
+}
+
+/**
+ * View and manage public website contact inquiries.
+ * Strictly restricted to master_admin.
+ */
+export function canManageContactInquiries(role: MembershipRole): boolean {
+  return role === "master_admin";
 }
 
 /**
@@ -463,6 +472,9 @@ export function canAccessHrModule(
 
     case "publishing":
       return role === "master_admin" || role === "hr_admin";
+
+    case "inquiries":
+      return role === "master_admin";
 
     case "attendance":
       return (

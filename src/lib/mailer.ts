@@ -9,6 +9,7 @@ export interface EmailAttachment {
 
 export interface EventEmailOptions {
   to: string;
+  replyTo?: string;
   subject: string;
   html: string;
   text?: string;
@@ -20,6 +21,7 @@ export interface MailTransporter {
   sendMail(options: {
     from?: string;
     to: string;
+    replyTo?: string;
     subject: string;
     html: string;
     text?: string;
@@ -92,6 +94,7 @@ export async function sendEventEmail(
       await transporter.sendMail({
         from: process.env.SMTP_FROM || process.env.SMTP_USER,
         to: options.to,
+        ...(options.replyTo ? { replyTo: options.replyTo } : {}),
         subject: options.subject,
         html: options.html,
         text: options.text,

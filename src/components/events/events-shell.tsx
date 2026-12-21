@@ -19,6 +19,7 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { formatDisplayName, getFullNameTitle } from "@/lib/display-name";
+import { MAIN_LEADERBOARDS_URL, MAIN_SITE_URL } from "@/lib/url";
 
 interface EventsShellProps {
   userName: string;
@@ -43,20 +44,23 @@ export function EventsShell({
       <header className="sticky top-0 z-30 border-b border-[#5a1b63] bg-[#772583] text-white">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
-            <Link
-              href="/events-admin"
+            <a
+              href={MAIN_SITE_URL}
               className="shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
             >
               <EmbsMark inverted />
-            </Link>
+            </a>
             <span
               className="h-5 w-px shrink-0 bg-white/25"
               aria-hidden="true"
             />
-            <span className="inline-flex min-w-0 items-center gap-1.5 rounded-full border border-white/25 bg-white/12 px-2.5 py-1 text-xs font-semibold text-white">
+            <Link
+              href="/events-admin"
+              className="inline-flex min-w-0 items-center gap-1.5 rounded-full border border-white/25 bg-white/12 px-2.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-white/20"
+            >
               <CalendarDays className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span className="truncate">Events Workspace</span>
-            </span>
+            </Link>
           </div>
 
           <div className="flex shrink-0 items-center gap-2 sm:gap-3">
@@ -67,13 +71,13 @@ export function EventsShell({
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               <span>{backPortalLabel}</span>
             </Link>
-            <Link
-              href="/leaderboards"
+            <a
+              href={MAIN_LEADERBOARDS_URL}
               className="hidden items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-white/90 transition-colors hover:bg-white/15 hover:text-white lg:inline-flex"
             >
               <Trophy className="h-4 w-4" aria-hidden="true" />
               <span>Leaderboard</span>
-            </Link>
+            </a>
             <LogoutButton className="hidden border-white/30 bg-white/10 text-white hover:bg-white/20 hover:text-white md:inline-flex" />
 
             <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
@@ -123,14 +127,14 @@ export function EventsShell({
                     <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                     {backPortalLabel}
                   </Link>
-                  <Link
-                    href="/leaderboards"
+                  <a
+                    href={MAIN_LEADERBOARDS_URL}
                     onClick={() => setMobileOpen(false)}
                     className="flex min-h-11 items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-[#00629b] hover:bg-[#ebf3f8]"
                   >
                     <Trophy className="h-4 w-4" aria-hidden="true" />
                     Leaderboard
-                  </Link>
+                  </a>
                 </div>
                 <div className="mt-6 border-t border-border pt-4">
                   <LogoutButton className="h-11 w-full justify-center" />
