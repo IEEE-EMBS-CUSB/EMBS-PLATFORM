@@ -14,6 +14,11 @@ import {
   Utensils,
 } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
+import {
+  buildPublicEventPath,
+  buildPublicEventUrl,
+  usesDedicatedEventsHost,
+} from "@/lib/events-routing";
 import { cn } from "@/lib/utils";
 import { AttendeesTab } from "./tabs/attendees-tab";
 import { OrganizersTab } from "./tabs/organizers-tab";
@@ -48,6 +53,7 @@ interface CampaignAdminWorkspaceProps {
   stats: AdminStatsData | null;
   permissions: AdminPermissionsFlags;
   portalOrigin: string;
+  eventsOrigin?: string;
 }
 
 export function CampaignAdminWorkspace({
@@ -59,7 +65,28 @@ export function CampaignAdminWorkspace({
   stats,
   permissions,
   portalOrigin,
+  eventsOrigin,
 }: CampaignAdminWorkspaceProps) {
+  const effectiveEventsOrigin = eventsOrigin ?? portalOrigin;
+  const usesExternalEventsHost = usesDedicatedEventsHost(effectiveEventsOrigin);
+  const registerHref =
+    campaign.status === "draft"
+      ? buildPublicEventPath(campaign.slug, "register", {
+          dedicatedHost: false,
+          preview: true,
+        })
+      : usesExternalEventsHost
+        ? buildPublicEventUrl(effectiveEventsOrigin, campaign.slug, "register")
+        : buildPublicEventPath(campaign.slug, "register");
+  const sessionsHref =
+    campaign.status === "draft"
+      ? buildPublicEventPath(campaign.slug, "sessions", {
+          dedicatedHost: false,
+          preview: true,
+        })
+      : usesExternalEventsHost
+        ? buildPublicEventUrl(effectiveEventsOrigin, campaign.slug, "sessions")
+        : buildPublicEventPath(campaign.slug, "sessions");
   const [activeTab, setActiveTab] = useState<TabKey>("attendees");
 
   const tabs: Array<{ key: TabKey; label: string; icon: typeof Users; visible: boolean }> = [
@@ -150,9 +177,10 @@ export function CampaignAdminWorkspace({
           {(campaign.status === "published" ||
             (campaign.status === "draft" && permissions.canManageSettings)) && (
             <>
-              <Link
-                href={`/e/${encodeURIComponent(campaign.slug)}/register`}
+              <a
+                href={registerHref}
                 target="_blank"
+                rel="noopener noreferrer"
                 className={cn(
                   buttonVariants({ variant: "outline", size: "sm" }),
                   "gap-1.5 text-xs"
@@ -162,11 +190,12 @@ export function CampaignAdminWorkspace({
                   {campaign.status === "draft" ? "Preview Register" : "Public Register"}
                 </span>
                 <ExternalLink className="h-3.5 w-3.5" />
-              </Link>
+              </a>
               {campaign.hasSessions && (
-                <Link
-                  href={`/e/${encodeURIComponent(campaign.slug)}/sessions`}
+                <a
+                  href={sessionsHref}
                   target="_blank"
+                  rel="noopener noreferrer"
                   className={cn(
                     buttonVariants({ variant: "outline", size: "sm" }),
                     "gap-1.5 text-xs"
@@ -176,7 +205,7 @@ export function CampaignAdminWorkspace({
                     {campaign.status === "draft" ? "Preview Sessions" : "Public Sessions"}
                   </span>
                   <ExternalLink className="h-3.5 w-3.5" />
-                </Link>
+                </a>
               )}
             </>
           )}
@@ -241,6 +270,7 @@ export function CampaignAdminWorkspace({
             sessions={sessions}
             permissions={permissions}
             portalOrigin={portalOrigin}
+            eventsOrigin={effectiveEventsOrigin}
           />
         )}
         {activeTab === "staff" && (

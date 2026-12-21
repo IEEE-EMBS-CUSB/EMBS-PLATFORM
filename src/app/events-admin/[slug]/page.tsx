@@ -27,6 +27,7 @@ import {
   getCampaignStatisticsAndAudit,
   resolveCampaignAccess,
   resolvePortalOrigin,
+  resolvePublicEventsOrigin,
 } from "@/services/events";
 
 export const dynamic = "force-dynamic";
@@ -96,6 +97,7 @@ export default async function CampaignAdminPage({
       staff={staff ?? []}
       stats={stats}
       portalOrigin={resolvePortalOrigin()}
+      eventsOrigin={resolvePublicEventsOrigin()}
       permissions={{
         isMasterAdmin: access.actor.isMasterAdmin,
         staffRole: access.staffRole,

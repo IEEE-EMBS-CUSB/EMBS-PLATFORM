@@ -3,6 +3,7 @@ import QRCode from "qrcode";
 import { AlertCircle } from "lucide-react";
 import { AttendeeTicketView } from "@/components/events/attendee-ticket-view";
 import { PublicEventShell } from "@/components/events/public-event-shell";
+import { isRequestOnEventsHost } from "@/lib/events-routing-server";
 import {
   getAttendeeSelfServiceTicket,
   getPublishedCampaignBySlug,
@@ -18,8 +19,11 @@ export default async function AttendeeSelfServiceTicketPage({
   params: Promise<{ slug: string; id: string }>;
   searchParams: Promise<{ t?: string }>;
 }) {
-  const { slug, id } = await params;
-  const sp = await searchParams;
+  const [{ slug, id }, sp, dedicatedHost] = await Promise.all([
+    params,
+    searchParams,
+    isRequestOnEventsHost(),
+  ]);
   const token = (sp.t ?? "").trim();
 
   const result = await getAttendeeSelfServiceTicket(slug, id, token);
@@ -45,6 +49,7 @@ export default async function AttendeeSelfServiceTicketPage({
         hasSessions={campaign.hasSessions}
         branding={(campaign.brandingJson ?? {}) as CampaignBrandingConfig}
         activeSection="ticket"
+        dedicatedEventsHost={dedicatedHost}
       >
         <div className="rounded-xl border border-[#ba0c2f]/30 bg-white p-6 text-center shadow-xs sm:p-8">
           <AlertCircle
@@ -84,6 +89,7 @@ export default async function AttendeeSelfServiceTicketPage({
       hasSessions={data.campaign.hasSessions}
       branding={data.campaign.brandingJson}
       activeSection="ticket"
+      dedicatedEventsHost={dedicatedHost}
     >
       <AttendeeTicketView data={data} token={token} qrDataUrl={qrDataUrl} />
     </PublicEventShell>

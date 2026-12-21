@@ -22,6 +22,7 @@ import {
   MAX_SINGLE_FILE_BYTES,
   MAX_TOTAL_UPLOAD_BYTES,
 } from "@/lib/events-validation";
+import { buildPublicEventPath } from "@/lib/events-routing";
 import { cn } from "@/lib/utils";
 
 interface LookupOption {
@@ -46,6 +47,7 @@ interface EventRegisterFormProps {
   customFields: CustomFieldDefinition[];
   universities: LookupOption[];
   faculties: LookupOption[];
+  dedicatedEventsHost?: boolean;
   isDraftPreview?: boolean;
 }
 
@@ -75,6 +77,7 @@ export function EventRegisterForm({
   customFields,
   universities,
   faculties,
+  dedicatedEventsHost = false,
   isDraftPreview = false,
 }: EventRegisterFormProps) {
   const errorRef = useRef<HTMLDivElement>(null);
@@ -155,7 +158,10 @@ export function EventRegisterForm({
         {hasSessions && (
           <div className="mt-5">
             <Link
-              href={`/e/${encodeURIComponent(slug)}/sessions`}
+              href={buildPublicEventPath(slug, "sessions", {
+                dedicatedHost: dedicatedEventsHost,
+                preview: isDraftPreview,
+              })}
               className={cn(
                 buttonVariants({ variant: "outline" }),
                 "border-[#772583] text-[#772583] hover:bg-[#f5edf7]"
@@ -197,7 +203,10 @@ export function EventRegisterForm({
             )}
             {hasSessions && !success.ticketUrl && (
               <Link
-                href={`/e/${encodeURIComponent(slug)}/sessions`}
+                href={buildPublicEventPath(slug, "sessions", {
+                  dedicatedHost: dedicatedEventsHost,
+                  preview: isDraftPreview,
+                })}
                 className={cn(
                   buttonVariants(),
                   "bg-[#772583] text-white hover:bg-[#5a1b63]"

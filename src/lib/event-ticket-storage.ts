@@ -1,3 +1,8 @@
+import {
+  buildPublicEventPath,
+  isClientOnEventsHost,
+} from "@/lib/events-routing";
+
 export interface StoredEventTicket {
   slug: string;
   registrationId: string;
@@ -17,9 +22,15 @@ function storageKey(slug: string): string {
 }
 
 export function buildStoredTicketPath(
-  ticket: Pick<StoredEventTicket, "slug" | "registrationId" | "token">
+  ticket: Pick<StoredEventTicket, "slug" | "registrationId" | "token">,
+  options?: { dedicatedHost?: boolean }
 ): string {
-  return `/e/${encodeURIComponent(ticket.slug)}/ticket/${encodeURIComponent(ticket.registrationId)}?t=${encodeURIComponent(ticket.token)}`;
+  const dedicatedHost = options?.dedicatedHost ?? isClientOnEventsHost();
+  return buildPublicEventPath(
+    ticket.slug,
+    `ticket/${encodeURIComponent(ticket.registrationId)}?t=${encodeURIComponent(ticket.token)}`,
+    { dedicatedHost }
+  );
 }
 
 export function loadStoredEventTicket(slug: string): StoredEventTicket | null {

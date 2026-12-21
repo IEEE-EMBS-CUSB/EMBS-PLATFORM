@@ -1,7 +1,10 @@
 import { redirect } from "next/navigation";
 import { CampaignsDirectoryView } from "@/components/events/campaigns-directory-view";
 import { getServerSession } from "@/lib/session-cookie";
-import { listAccessibleCampaigns } from "@/services/events";
+import {
+  listAccessibleCampaigns,
+  resolvePublicEventsOrigin,
+} from "@/services/events";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +27,7 @@ export default async function EventsAdminPage({
   return (
     <CampaignsDirectoryView
       isMasterAdmin={data.actor.isMasterAdmin}
+      eventsOrigin={resolvePublicEventsOrigin()}
       seasons={data.seasons.map((s) => ({
         id: s.id,
         name: s.name,

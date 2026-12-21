@@ -9,6 +9,7 @@ import {
 } from "@/components/events/saved-ticket-banner";
 import type { CampaignBrandingConfig } from "@/db/schema/events";
 import { formatCairoEventDateTime } from "@/lib/events-slots";
+import { buildPublicEventPath } from "@/lib/events-routing";
 import { MAIN_SITE_URL } from "@/lib/url";
 import { cn } from "@/lib/utils";
 
@@ -23,6 +24,7 @@ interface PublicEventShellProps {
   hasSessions: boolean;
   branding?: CampaignBrandingConfig;
   activeSection: "register" | "sessions" | "ticket";
+  dedicatedEventsHost?: boolean;
   draftPreview?: {
     adminHref: string;
   };
@@ -40,10 +42,12 @@ export function PublicEventShell({
   hasSessions,
   branding,
   activeSection,
+  dedicatedEventsHost = false,
   draftPreview,
   children,
 }: PublicEventShellProps) {
   const storageSlug = canonicalSlug ?? slug;
+  const isDraftPreview = Boolean(draftPreview);
   const accentColor =
     branding?.accentColor && /^#[0-9a-fA-F]{6}$/.test(branding.accentColor)
       ? branding.accentColor
@@ -192,10 +196,14 @@ export function PublicEventShell({
                   <SavedTicketNavTab
                     slug={storageSlug}
                     isActive={activeSection === "ticket"}
+                    dedicatedEventsHost={dedicatedEventsHost}
                   />
                 )}
                 <Link
-                  href={`/e/${encodeURIComponent(slug)}/register`}
+                  href={buildPublicEventPath(slug, "register", {
+                    dedicatedHost: dedicatedEventsHost,
+                    preview: isDraftPreview,
+                  })}
                   className={cn(
                     "rounded-md px-3 py-1.5 text-xs font-semibold transition-colors",
                     activeSection === "register"
@@ -207,7 +215,10 @@ export function PublicEventShell({
                 </Link>
                 {hasSessions && (
                   <Link
-                    href={`/e/${encodeURIComponent(slug)}/sessions`}
+                    href={buildPublicEventPath(slug, "sessions", {
+                      dedicatedHost: dedicatedEventsHost,
+                      preview: isDraftPreview,
+                    })}
                     className={cn(
                       "rounded-md px-3 py-1.5 text-xs font-semibold transition-colors",
                       activeSection === "sessions"
@@ -226,7 +237,10 @@ export function PublicEventShell({
         </div>
 
         {activeSection !== "ticket" && !draftPreview && (
-          <SavedTicketBanner slug={storageSlug} />
+          <SavedTicketBanner
+            slug={storageSlug}
+            dedicatedEventsHost={dedicatedEventsHost}
+          />
         )}
 
         {children}

@@ -5,6 +5,8 @@ import { PublicEventShell } from "@/components/events/public-event-shell";
 import { buttonVariants } from "@/components/ui/button";
 import type { CampaignBrandingConfig } from "@/db/schema/events";
 import { formatCairoEventDateTime } from "@/lib/events-slots";
+import { buildPublicEventPath } from "@/lib/events-routing";
+import { isRequestOnEventsHost } from "@/lib/events-routing-server";
 import { cn } from "@/lib/utils";
 import { getServerSession } from "@/lib/session-cookie";
 import {
@@ -19,14 +21,21 @@ export default async function EventSessionsListPage({
   searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ session?: string; category?: string }>;
+  searchParams: Promise<{ session?: string; category?: string; preview?: string }>;
 }) {
-  const { slug } = await params;
-  const sp = await searchParams;
+  const [{ slug }, sp, dedicatedHost] = await Promise.all([
+    params,
+    searchParams,
+    isRequestOnEventsHost(),
+  ]);
 
   if (sp.session && sp.session.trim()) {
     redirect(
-      `/e/${encodeURIComponent(slug)}/sessions/${encodeURIComponent(sp.session.trim())}`
+      buildPublicEventPath(
+        slug,
+        `sessions/${encodeURIComponent(sp.session.trim())}`,
+        { dedicatedHost, preview: sp.preview === "1" }
+      )
     );
   }
 
@@ -68,6 +77,7 @@ export default async function EventSessionsListPage({
       hasSessions={campaign.hasSessions}
       branding={branding}
       activeSection="sessions"
+      dedicatedEventsHost={dedicatedHost}
       draftPreview={
         isDraftPreview
           ? { adminHref: `/events-admin/${encodeURIComponent(campaign.slug)}` }
@@ -90,7 +100,10 @@ export default async function EventSessionsListPage({
           {categories.length > 1 && (
             <div className="flex flex-wrap gap-1.5">
               <Link
-                href={`/e/${encodeURIComponent(slug)}/sessions`}
+                href={buildPublicEventPath(slug, "sessions", {
+                  dedicatedHost,
+                  preview: isDraftPreview,
+                })}
                 className={cn(
                   "rounded-full px-3 py-1 text-xs font-semibold transition-colors",
                   !selectedCategory
@@ -106,7 +119,11 @@ export default async function EventSessionsListPage({
                 return (
                   <Link
                     key={cat}
-                    href={`/e/${encodeURIComponent(slug)}/sessions?category=${encodeURIComponent(cat)}`}
+                    href={buildPublicEventPath(
+                      slug,
+                      `sessions?category=${encodeURIComponent(cat)}`,
+                      { dedicatedHost, preview: isDraftPreview }
+                    )}
                     className={cn(
                       "rounded-full px-3 py-1 text-xs font-semibold transition-colors",
                       active
@@ -196,7 +213,11 @@ export default async function EventSessionsListPage({
 
                 <div className="mt-4 pt-3 border-t border-border">
                   <Link
-                    href={`/e/${encodeURIComponent(slug)}/sessions/${encodeURIComponent(session.id)}`}
+                    href={buildPublicEventPath(
+                      slug,
+                      `sessions/${encodeURIComponent(session.id)}`,
+                      { dedicatedHost, preview: isDraftPreview }
+                    )}
                     className={cn(
                       buttonVariants({ size: "sm" }),
                       "w-full justify-center gap-1.5",

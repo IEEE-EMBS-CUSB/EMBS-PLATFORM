@@ -20,6 +20,7 @@ import {
   buildStoredTicketPath,
   clearStoredEventTicket,
 } from "@/lib/event-ticket-storage";
+import { buildPublicEventPath } from "@/lib/events-routing";
 import { formatCairoEventDateTime, type SessionSlotInfo } from "@/lib/events-slots";
 import { cn } from "@/lib/utils";
 import { useStoredEventTicket } from "./use-stored-event-ticket";
@@ -45,6 +46,8 @@ interface SessionBookingFormProps {
   session: PublicSessionDetail;
   isBookingOpen: boolean;
   requiresNationalId: boolean;
+  dedicatedEventsHost?: boolean;
+  isDraftPreview?: boolean;
 }
 
 export function SessionBookingForm({
@@ -52,6 +55,8 @@ export function SessionBookingForm({
   session,
   isBookingOpen,
   requiresNationalId,
+  dedicatedEventsHost = false,
+  isDraftPreview = false,
 }: SessionBookingFormProps) {
   const savedTicket = useStoredEventTicket(slug);
   const [useManualId, setUseManualId] = useState(false);
@@ -81,7 +86,9 @@ export function SessionBookingForm({
         <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
           {savedTicket && (
             <Link
-              href={buildStoredTicketPath(savedTicket)}
+              href={buildStoredTicketPath(savedTicket, {
+                dedicatedHost: dedicatedEventsHost,
+              })}
               className={cn(
                 buttonVariants(),
                 "bg-[#772583] text-white hover:bg-[#5a1b63]"
@@ -91,7 +98,10 @@ export function SessionBookingForm({
             </Link>
           )}
           <Link
-            href={`/e/${encodeURIComponent(slug)}/sessions`}
+            href={buildPublicEventPath(slug, "sessions", {
+              dedicatedHost: dedicatedEventsHost,
+              preview: isDraftPreview,
+            })}
             className={cn(
               buttonVariants({ variant: "outline" }),
               "border-[#772583] text-[#772583] hover:bg-[#f5edf7]"
@@ -346,7 +356,10 @@ export function SessionBookingForm({
 
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
             <Link
-              href={`/e/${encodeURIComponent(slug)}/sessions`}
+              href={buildPublicEventPath(slug, "sessions", {
+                dedicatedHost: dedicatedEventsHost,
+                preview: isDraftPreview,
+              })}
               className="text-center text-xs font-semibold text-[#00629b] hover:underline sm:text-left"
             >
               &larr; View all sessions

@@ -378,4 +378,154 @@ describe("Next.js session proxy", () => {
       "https://embs.ieeecusb.org/leaderboards"
     );
   });
+
+  describe("events.embs.ieeecusb.org host-based routing", () => {
+    it("rewrites root-level event slugs on events.embs.ieeecusb.org to /e/* and sets x-events-host header", () => {
+      const res = proxy(
+        new NextRequest("https://events.embs.ieeecusb.org/focus/register", {
+          headers: { host: "events.embs.ieeecusb.org" },
+        })
+      );
+      expect(res.status).toBe(200);
+      expect(res.headers.get("x-middleware-rewrite")).toBe(
+        "https://events.embs.ieeecusb.org/e/focus/register"
+      );
+      expect(res.headers.get("x-middleware-request-x-events-host")).toBe("1");
+
+      const ticketRes = proxy(
+        new NextRequest(
+          "https://events.embs.ieeecusb.org/focus/ticket/reg-99?t=tok-123",
+          {
+            headers: { host: "events.embs.ieeecusb.org" },
+          }
+        )
+      );
+      expect(ticketRes.status).toBe(200);
+      expect(ticketRes.headers.get("x-middleware-rewrite")).toBe(
+        "https://events.embs.ieeecusb.org/e/focus/ticket/reg-99?t=tok-123"
+      );
+    });
+
+    it("canonicalizes /e/* on events.embs.ieeecusb.org by 308 redirecting to /*", () => {
+      const res = proxy(
+        new NextRequest(
+          "https://events.embs.ieeecusb.org/e/focus/register?ref=qr",
+          {
+            headers: { host: "events.embs.ieeecusb.org" },
+          }
+        )
+      );
+      expect(res.status).toBe(308);
+      expect(res.headers.get("location")).toBe(
+        "https://events.embs.ieeecusb.org/focus/register?ref=qr"
+      );
+    });
+
+    it("redirects root / and portal-only paths on events.embs.ieeecusb.org to the right domains", () => {
+      const rootRes = proxy(
+        new NextRequest("https://events.embs.ieeecusb.org/", {
+          headers: { host: "events.embs.ieeecusb.org" },
+        })
+      );
+      expect(rootRes.status).toBe(307);
+      expect(rootRes.headers.get("location")).toBe("https://embs.ieeecusb.org/");
+
+      const loginRes = proxy(
+        new NextRequest("https://events.embs.ieeecusb.org/login", {
+          headers: { host: "events.embs.ieeecusb.org" },
+        })
+      );
+      expect(loginRes.status).toBe(307);
+      expect(loginRes.headers.get("location")).toBe(
+        "https://portal.embs.ieeecusb.org/login"
+      );
+
+      const adminRes = proxy(
+        new NextRequest(
+          "https://events.embs.ieeecusb.org/events-admin/focus/attendees/reg-1?scan=1",
+          {
+            headers: { host: "events.embs.ieeecusb.org" },
+          }
+        )
+      );
+      expect(adminRes.status).toBe(307);
+      expect(adminRes.headers.get("location")).toBe(
+        "https://portal.embs.ieeecusb.org/events-admin/focus/attendees/reg-1?scan=1"
+      );
+    });
+
+    it("redirects portal.embs.ieeecusb.org/e/* to events.embs.ieeecusb.org/* when EVENTS_ORIGIN is set, except ?preview=1", () => {
+      const prev = process.env.EVENTS_ORIGIN;
+      try {
+        process.env.EVENTS_ORIGIN = "https://events.embs.ieeecusb.org";
+
+        const publicRes = proxy(
+          new NextRequest(
+            "https://portal.embs.ieeecusb.org/e/focus/register?utm=ig",
+            {
+              headers: { host: "portal.embs.ieeecusb.org" },
+            }
+          )
+        );
+        expect(publicRes.status).toBe(308);
+        expect(publicRes.headers.get("location")).toBe(
+          "https://events.embs.ieeecusb.org/focus/register?utm=ig"
+        );
+
+        // Organizer draft preview stays on portal.embs.ieeecusb.org so the host-only session cookie works
+        const adminToken = makeMemberToken("master_admin", "admin-1");
+        const previewRes = proxy(
+          new NextRequest(
+            "https://portal.embs.ieeecusb.org/e/focus/register?preview=1",
+            {
+              headers: {
+                host: "portal.embs.ieeecusb.org",
+                cookie: `${SESSION_COOKIE_NAME}=${adminToken}`,
+              },
+            }
+          )
+        );
+        expect(previewRes.status).toBe(200);
+        expect(previewRes.headers.get("location")).toBeNull();
+        expect(previewRes.headers.get("set-cookie")).toContain(
+          `Max-Age=${SESSION_DURATION_SECONDS}`
+        );
+
+        // Localhost / preview deployments stay single-host on /e/*
+        const localRes = proxy(
+          new NextRequest("http://localhost:3000/e/focus/register")
+        );
+        expect(localRes.status).toBe(200);
+        expect(localRes.headers.get("location")).toBeNull();
+      } finally {
+        if (prev === undefined) {
+          delete process.env.EVENTS_ORIGIN;
+        } else {
+          process.env.EVENTS_ORIGIN = prev;
+        }
+      }
+    });
+
+    it("keeps portal.embs.ieeecusb.org/e/* working when EVENTS_ORIGIN is unset", () => {
+      const prev = process.env.EVENTS_ORIGIN;
+      const prevPublic = process.env.NEXT_PUBLIC_EVENTS_ORIGIN;
+      try {
+        delete process.env.EVENTS_ORIGIN;
+        delete process.env.NEXT_PUBLIC_EVENTS_ORIGIN;
+
+        const res = proxy(
+          new NextRequest("https://portal.embs.ieeecusb.org/e/focus/register", {
+            headers: { host: "portal.embs.ieeecusb.org" },
+          })
+        );
+        expect(res.status).toBe(200);
+        expect(res.headers.get("location")).toBeNull();
+      } finally {
+        if (prev === undefined) delete process.env.EVENTS_ORIGIN;
+        else process.env.EVENTS_ORIGIN = prev;
+        if (prevPublic === undefined) delete process.env.NEXT_PUBLIC_EVENTS_ORIGIN;
+        else process.env.NEXT_PUBLIC_EVENTS_ORIGIN = prevPublic;
+      }
+    });
+  });
 });

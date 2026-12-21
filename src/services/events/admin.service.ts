@@ -62,7 +62,14 @@ import {
   resolveCampaignAccess,
   resolveEventActor,
 } from "./access.service";
-import { buildAttendeeCheckInUrl, resolvePortalOrigin } from "./public.service";
+import {
+  buildPublicEventUrl,
+  usesDedicatedEventsHost,
+} from "@/lib/events-routing";
+import {
+  buildAttendeeCheckInUrl,
+  resolvePublicEventsOrigin,
+} from "./public.service";
 
 export type ServiceResult<T extends object = object> =
   | ({ ok: true } & T)
@@ -1205,7 +1212,8 @@ export async function getAdminCampaignAttendees(personId: string, slug: string) 
     .where(eq(schema.eventRegistrations.campaignId, access.campaign.id))
     .orderBy(desc(schema.eventRegistrations.createdAt));
 
-  const portalOrigin = resolvePortalOrigin();
+  const eventsOrigin = resolvePublicEventsOrigin();
+  const dedicatedEventsHost = usesDedicatedEventsHost(eventsOrigin);
 
   return rows.map(({ reg, universityName, facultyName }) => ({
     id: reg.id,
@@ -1230,10 +1238,11 @@ export async function getAdminCampaignAttendees(personId: string, slug: string) 
     ticketPath: buildAttendeeTicketPath(
       access.campaign.slug,
       access.campaign.id,
-      reg.id
+      reg.id,
+      { dedicatedHost: dedicatedEventsHost }
     ),
     ticketUrl: buildAttendeeTicketUrl(
-      portalOrigin,
+      eventsOrigin,
       access.campaign.slug,
       access.campaign.id,
       reg.id
@@ -1483,7 +1492,7 @@ export async function approveRegistrationAsPerson(
   try {
     const checkInUrl = buildAttendeeCheckInUrl(access.campaign.slug, reg.id);
     const manageTicketUrl = buildAttendeeTicketUrl(
-      resolvePortalOrigin(),
+      resolvePublicEventsOrigin(),
       access.campaign.slug,
       access.campaign.id,
       reg.id
@@ -1555,7 +1564,7 @@ export async function resendRegistrationQrAsPerson(
   if (!reg) return { ok: false, status: 404, error: "Registration not found." };
 
   const manageTicketUrl = buildAttendeeTicketUrl(
-    resolvePortalOrigin(),
+    resolvePublicEventsOrigin(),
     access.campaign.slug,
     access.campaign.id,
     reg.id
@@ -1706,7 +1715,11 @@ export async function rejectAndDeleteRegistrationAsPerson(
 
   if (options.sendEmailNotification) {
     try {
-      const registerUrl = `${resolvePortalOrigin()}/e/${encodeURIComponent(access.campaign.slug)}/register`;
+      const registerUrl = buildPublicEventUrl(
+        resolvePublicEventsOrigin(),
+        access.campaign.slug,
+        "register"
+      );
       const emailPayload = buildRegistrationRejectionEmail({
         attendeeName: reg.name,
         campaignTitle: access.campaign.title,

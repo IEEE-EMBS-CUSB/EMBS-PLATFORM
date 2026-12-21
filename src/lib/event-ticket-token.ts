@@ -1,4 +1,8 @@
 import crypto from "node:crypto";
+import {
+  buildPublicEventPath,
+  usesDedicatedEventsHost,
+} from "@/lib/events-routing";
 
 const DEV_FALLBACK_SECRET =
   "embs-cusb-local-dev-session-secret-do-not-use-in-prod";
@@ -54,10 +58,15 @@ export function verifyAttendeeTicketToken(
 export function buildAttendeeTicketPath(
   slug: string,
   campaignId: string,
-  registrationId: string
+  registrationId: string,
+  options?: { dedicatedHost?: boolean }
 ): string {
   const token = signAttendeeTicketToken(campaignId, registrationId);
-  return `/e/${encodeURIComponent(slug)}/ticket/${encodeURIComponent(registrationId)}?t=${encodeURIComponent(token)}`;
+  return buildPublicEventPath(
+    slug,
+    `ticket/${encodeURIComponent(registrationId)}?t=${encodeURIComponent(token)}`,
+    { dedicatedHost: options?.dedicatedHost }
+  );
 }
 
 export function buildAttendeeTicketUrl(
@@ -67,5 +76,6 @@ export function buildAttendeeTicketUrl(
   registrationId: string
 ): string {
   const cleanOrigin = origin.replace(/\/+$/, "");
-  return `${cleanOrigin}${buildAttendeeTicketPath(slug, campaignId, registrationId)}`;
+  const dedicatedHost = usesDedicatedEventsHost(cleanOrigin);
+  return `${cleanOrigin}${buildAttendeeTicketPath(slug, campaignId, registrationId, { dedicatedHost })}`;
 }

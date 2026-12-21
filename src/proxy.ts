@@ -2,11 +2,18 @@ import { NextRequest, NextResponse } from "next/server";
 import { isOperationalRole } from "@/lib/auth-helpers";
 import { sanitizeNextPath } from "@/lib/checkin-url";
 import {
+  EVENTS_HOST_HEADER,
+  getConfiguredPortalOrigin,
+  isEventsHostname,
+  isPortalHostname,
+  resolveConfiguredEventsOrigin,
+} from "@/lib/events-routing";
+import {
   buildClearSessionCookieOptions,
   buildSessionCookieOptions,
   SESSION_COOKIE_NAME,
 } from "@/lib/session-cookie";
-import { MAIN_LEADERBOARDS_URL } from "@/lib/url";
+import { MAIN_LEADERBOARDS_URL, MAIN_SITE_URL } from "@/lib/url";
 import {
   decodeSessionToken,
   encodeSessionToken,
@@ -53,8 +60,63 @@ function isEventsAdminPath(pathname: string): boolean {
   return pathname === "/events-admin" || pathname.startsWith("/events-admin/");
 }
 
+function isPortalOnlyPath(pathname: string): boolean {
+  return (
+    AUTH_PAGES.has(pathname) ||
+    pathname === "/checkin" ||
+    isEventsAdminPath(pathname) ||
+    isMemberPortalPath(pathname) ||
+    isAttendeePortalPath(pathname) ||
+    isHrPortalPath(pathname)
+  );
+}
+
+function getRequestHost(request: NextRequest): string {
+  return (
+    request.headers.get("x-forwarded-host") ||
+    request.headers.get("host") ||
+    request.nextUrl.hostname
+  );
+}
+
 export function proxy(request: NextRequest) {
-  const { pathname, searchParams } = request.nextUrl;
+  const { pathname, searchParams, search } = request.nextUrl;
+  const requestHost = getRequestHost(request);
+
+  // Dedicated events subdomain (e.g. events.embs.ieeecusb.org):
+  // Serves public event pages at `/<slug>/*` by internally rewriting to `/e/<slug>/*`.
+  if (isEventsHostname(requestHost)) {
+    if (pathname === "/" || pathname === "/e" || pathname === "/e/") {
+      return NextResponse.redirect(MAIN_SITE_URL);
+    }
+
+    if (pathname === "/leaderboards" || pathname.startsWith("/leaderboards/")) {
+      return NextResponse.redirect(MAIN_LEADERBOARDS_URL);
+    }
+
+    if (pathname.startsWith("/e/")) {
+      const canonicalPath = pathname.slice(2);
+      return NextResponse.redirect(
+        new URL(`${canonicalPath}${search}`, request.url),
+        308
+      );
+    }
+
+    if (isPortalOnlyPath(pathname)) {
+      return NextResponse.redirect(
+        new URL(`${pathname}${search}`, getConfiguredPortalOrigin())
+      );
+    }
+
+    const requestHeaders = new Headers(request.headers);
+    requestHeaders.set(EVENTS_HOST_HEADER, "1");
+    const rewriteUrl = request.nextUrl.clone();
+    rewriteUrl.pathname = `/e${pathname}`;
+    return NextResponse.rewrite(rewriteUrl, {
+      request: { headers: requestHeaders },
+    });
+  }
+
   const rawToken = request.cookies.get(SESSION_COOKIE_NAME)?.value;
   const sessionUser = rawToken ? decodeSessionToken(rawToken) : null;
 
@@ -80,6 +142,27 @@ export function proxy(request: NextRequest) {
     }
     return response;
   };
+
+  // On the portal host, redirect public `/e/*` links to the dedicated events
+  // subdomain once EVENTS_ORIGIN is configured — EXCEPT organizer draft previews
+  // (`?preview=1`), which stay on portal so the host-only session cookie works.
+  if (
+    isPortalHostname(requestHost) &&
+    (pathname === "/e" || pathname.startsWith("/e/"))
+  ) {
+    const configuredEventsOrigin = resolveConfiguredEventsOrigin();
+    if (configuredEventsOrigin && searchParams.get("preview") !== "1") {
+      if (pathname === "/e" || pathname === "/e/") {
+        return NextResponse.redirect(MAIN_SITE_URL);
+      }
+      const targetPath = pathname.slice(2);
+      return NextResponse.redirect(
+        new URL(`${targetPath}${search}`, configuredEventsOrigin),
+        308
+      );
+    }
+    return attachSessionCookie(NextResponse.next());
+  }
 
   // Root "/" is login-gated: send authenticated users to their dashboard, otherwise /login
   if (pathname === "/") {
@@ -205,15 +288,6 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/",
-    "/login",
-    "/access",
-    "/checkin",
-    "/leaderboards",
-    "/leaderboards/:path*",
-    "/member/:path*",
-    "/attendee/:path*",
-    "/hr/:path*",
-    "/events-admin/:path*",
+    "/((?!_next/static|_next/image|api/|favicon\\.ico|robots\\.txt|sitemap\\.xml|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|map|woff|woff2|ttf|eot)$).*)",
   ],
 };

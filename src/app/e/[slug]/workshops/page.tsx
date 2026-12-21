@@ -1,21 +1,33 @@
 import { redirect } from "next/navigation";
+import { buildPublicEventPath } from "@/lib/events-routing";
+import { isRequestOnEventsHost } from "@/lib/events-routing-server";
 
 export default async function EventWorkshopsAliasPage({
   params,
   searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ session?: string; category?: string }>;
+  searchParams: Promise<{ session?: string; category?: string; preview?: string }>;
 }) {
-  const { slug } = await params;
-  const sp = await searchParams;
+  const [{ slug }, sp, dedicatedHost] = await Promise.all([
+    params,
+    searchParams,
+    isRequestOnEventsHost(),
+  ]);
+  const preview = sp.preview === "1";
 
   if (sp.session && sp.session.trim()) {
     redirect(
-      `/e/${encodeURIComponent(slug)}/sessions/${encodeURIComponent(sp.session.trim())}`
+      buildPublicEventPath(
+        slug,
+        `sessions/${encodeURIComponent(sp.session.trim())}`,
+        { dedicatedHost, preview }
+      )
     );
   }
 
   const qs = sp.category ? `?category=${encodeURIComponent(sp.category)}` : "";
-  redirect(`/e/${encodeURIComponent(slug)}/sessions${qs}`);
+  redirect(
+    buildPublicEventPath(slug, `sessions${qs}`, { dedicatedHost, preview })
+  );
 }

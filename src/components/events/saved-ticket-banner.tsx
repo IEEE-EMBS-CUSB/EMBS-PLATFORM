@@ -25,9 +25,11 @@ interface LiveTicketStatus {
 export function SavedTicketNavTab({
   slug,
   isActive,
+  dedicatedEventsHost,
 }: {
   slug: string;
   isActive: boolean;
+  dedicatedEventsHost?: boolean;
 }) {
   const stored = useStoredEventTicket(slug);
 
@@ -43,7 +45,9 @@ export function SavedTicketNavTab({
 
   return (
     <Link
-      href={buildStoredTicketPath(stored)}
+      href={buildStoredTicketPath(stored, {
+        dedicatedHost: dedicatedEventsHost,
+      })}
       className="rounded-md border border-border bg-white px-3 py-1.5 text-xs font-semibold text-[#002855] transition-colors hover:bg-[#f5edf7]"
     >
       My Ticket
@@ -51,7 +55,13 @@ export function SavedTicketNavTab({
   );
 }
 
-export function SavedTicketBanner({ slug }: { slug: string }) {
+export function SavedTicketBanner({
+  slug,
+  dedicatedEventsHost,
+}: {
+  slug: string;
+  dedicatedEventsHost?: boolean;
+}) {
   const stored = useStoredEventTicket(slug);
   const [live, setLive] = useState<LiveTicketStatus | null>(null);
 
@@ -142,7 +152,9 @@ export function SavedTicketBanner({ slug }: { slug: string }) {
   const isConfirmed = activeLive?.isConfirmed ?? stored.isConfirmed;
   const confirmedAt = activeLive?.confirmedAt ?? stored.confirmedAt ?? null;
   const bookingsCount = activeLive?.bookingsCount ?? null;
-  const ticketPath = buildStoredTicketPath(stored);
+  const ticketPath = buildStoredTicketPath(stored, {
+    dedicatedHost: dedicatedEventsHost,
+  });
 
   return (
     <div

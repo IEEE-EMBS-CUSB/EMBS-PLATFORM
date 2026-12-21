@@ -5,6 +5,7 @@ import type {
   CampaignBrandingConfig,
   CustomFieldDefinition,
 } from "@/db/schema/events";
+import { isRequestOnEventsHost } from "@/lib/events-routing-server";
 import { getServerSession } from "@/lib/session-cookie";
 import {
   getPublicCampaignAvailability,
@@ -19,8 +20,11 @@ export default async function EventRegisterPage({
 }: {
   params: Promise<{ slug: string }>;
 }) {
-  const { slug } = await params;
-  const session = await getServerSession();
+  const [{ slug }, session, dedicatedHost] = await Promise.all([
+    params,
+    getServerSession(),
+    isRequestOnEventsHost(),
+  ]);
   const [resolved, availability, lookups] = await Promise.all([
     resolvePublicOrDraftPreviewCampaign(slug, session?.personId),
     getPublicCampaignAvailability(slug, {
@@ -49,6 +53,7 @@ export default async function EventRegisterPage({
       hasSessions={campaign.hasSessions}
       branding={branding}
       activeSection="register"
+      dedicatedEventsHost={dedicatedHost}
       draftPreview={
         isDraftPreview
           ? { adminHref: `/events-admin/${encodeURIComponent(campaign.slug)}` }
@@ -72,6 +77,7 @@ export default async function EventRegisterPage({
         customFields={customFields}
         universities={lookups.universities}
         faculties={lookups.faculties}
+        dedicatedEventsHost={dedicatedHost}
         isDraftPreview={isDraftPreview}
       />
     </PublicEventShell>

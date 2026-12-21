@@ -59,6 +59,10 @@ import {
   formatDisplayDateTime,
   parseTaskDueAt,
 } from "@/lib/format";
+import {
+  buildPublicEventUrl,
+  usesDedicatedEventsHost,
+} from "@/lib/events-routing";
 import { cn } from "@/lib/utils";
 import type {
   AdminCampaignViewData,
@@ -112,6 +116,7 @@ interface SettingsTabProps {
   sessions: AdminSessionRow[];
   permissions: AdminPermissionsFlags;
   portalOrigin: string;
+  eventsOrigin?: string;
 }
 
 export function SettingsTab({
@@ -119,7 +124,11 @@ export function SettingsTab({
   sessions,
   permissions,
   portalOrigin,
+  eventsOrigin,
 }: SettingsTabProps) {
+  const effectiveEventsOrigin = eventsOrigin ?? portalOrigin;
+  const dedicatedEventsHost = usesDedicatedEventsHost(effectiveEventsOrigin);
+  const slugPrefix = dedicatedEventsHost ? "/" : "/e/";
   const router = useRouter();
   const [saving, setSaving] = useState(false);
   const [uploadingSlots, setUploadingSlots] = useState<{
@@ -530,8 +539,8 @@ export function SettingsTab({
       );
       setAliasNotice(
         res.movedFromSlug
-          ? `Moved "/e/${res.slug}" from "/e/${res.movedFromSlug}" to this event.`
-          : `Added alias "/e/${res.slug}".`
+          ? `Moved "${slugPrefix}${res.slug}" from "${slugPrefix}${res.movedFromSlug}" to this event.`
+          : `Added alias "${slugPrefix}${res.slug}".`
       );
       router.refresh();
     } finally {
@@ -550,7 +559,7 @@ export function SettingsTab({
         return;
       }
       setAliases((prev) => prev.filter((a) => a.id !== aliasId));
-      setAliasNotice(`Removed alias "/e/${aliasSlug}".`);
+      setAliasNotice(`Removed alias "${slugPrefix}${aliasSlug}".`);
       router.refresh();
     } finally {
       setAliasBusy(false);
@@ -859,7 +868,11 @@ export function SettingsTab({
     }
   }
 
-  const registerPublicUrl = `${portalOrigin}/e/${encodeURIComponent(campaign.slug)}/register`;
+  const registerPublicUrl = buildPublicEventUrl(
+    effectiveEventsOrigin,
+    campaign.slug,
+    "register"
+  );
 
   return (
     <div className="space-y-6">
@@ -968,8 +981,8 @@ export function SettingsTab({
               <span>Public Slugs &amp; Aliases</span>
             </h3>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              Assign multiple public URLs (such as <code>/e/cubes-2027</code> and{" "}
-              <code>/e/cubes</code>) to this event. Aliases can be moved to newer editions later.
+              Assign multiple public URLs (such as <code>{slugPrefix}cubes-2027</code> and{" "}
+              <code>{slugPrefix}cubes</code>) to this event. Aliases can be moved to newer editions later.
             </p>
           </div>
         </div>
@@ -982,7 +995,7 @@ export function SettingsTab({
                 Primary
               </span>
               <code className="truncate font-mono text-xs font-semibold text-[#002855]">
-                /e/{campaign.slug}
+                {slugPrefix}{campaign.slug}
               </code>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -1125,19 +1138,23 @@ export function SettingsTab({
           {aliases.length > 0 && (
             <div className="flex flex-wrap gap-2">
               {aliases.map((a) => {
-                const aliasUrl = `${portalOrigin}/e/${encodeURIComponent(a.slug)}/register`;
+                const aliasUrl = buildPublicEventUrl(
+                  effectiveEventsOrigin,
+                  a.slug,
+                  "register"
+                );
                 return (
                   <div
                     key={a.id}
                     className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-[#f8f9fb] px-2.5 py-1.5 text-xs"
                   >
                     <code className="font-mono font-medium text-[#002855]">
-                      /e/{a.slug}
+                      {slugPrefix}{a.slug}
                     </code>
                     <button
                       type="button"
                       onClick={() => copyUrl(`alias-${a.id}`, aliasUrl)}
-                      aria-label={`Copy alias link /e/${a.slug}`}
+                      aria-label={`Copy alias link ${slugPrefix}${a.slug}`}
                       className="rounded p-0.5 text-muted-foreground hover:bg-white hover:text-[#002855]"
                     >
                       {copiedId === `alias-${a.id}` ? (
@@ -1151,7 +1168,7 @@ export function SettingsTab({
                         type="button"
                         disabled={aliasBusy}
                         onClick={() => handleRemoveAlias(a.id, a.slug)}
-                        aria-label={`Remove alias /e/${a.slug}`}
+                        aria-label={`Remove alias ${slugPrefix}${a.slug}`}
                         className="rounded p-0.5 text-[#ba0c2f] hover:bg-[#ba0c2f]/10 disabled:opacity-50"
                       >
                         <X className="h-3.5 w-3.5" />
@@ -2564,7 +2581,11 @@ export function SettingsTab({
             </p>
           ) : (
             sessions.map((s) => {
-              const directUrl = `${portalOrigin}/e/${encodeURIComponent(campaign.slug)}/sessions/${encodeURIComponent(s.id)}`;
+              const directUrl = buildPublicEventUrl(
+                effectiveEventsOrigin,
+                campaign.slug,
+                `sessions/${encodeURIComponent(s.id)}`
+              );
               return (
                 <div
                   key={s.id}

@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { PublicEventShell } from "@/components/events/public-event-shell";
 import { SessionBookingForm } from "@/components/events/session-booking-form";
 import type { CampaignBrandingConfig } from "@/db/schema/events";
+import { isRequestOnEventsHost } from "@/lib/events-routing-server";
 import { getServerSession } from "@/lib/session-cookie";
 import {
   getPublicCampaignAvailability,
@@ -15,8 +16,11 @@ export default async function SingleSessionBookingPage({
 }: {
   params: Promise<{ slug: string; sessionId: string }>;
 }) {
-  const { slug, sessionId } = await params;
-  const sessionUser = await getServerSession();
+  const [{ slug, sessionId }, sessionUser, dedicatedHost] = await Promise.all([
+    params,
+    getServerSession(),
+    isRequestOnEventsHost(),
+  ]);
 
   const [resolved, availability] = await Promise.all([
     resolvePublicOrDraftPreviewCampaign(slug, sessionUser?.personId),
@@ -49,6 +53,7 @@ export default async function SingleSessionBookingPage({
       hasSessions={campaign.hasSessions}
       branding={branding}
       activeSection="sessions"
+      dedicatedEventsHost={dedicatedHost}
       draftPreview={
         isDraftPreview
           ? { adminHref: `/events-admin/${encodeURIComponent(campaign.slug)}` }
@@ -60,6 +65,8 @@ export default async function SingleSessionBookingPage({
         session={session}
         isBookingOpen={availability.isBookingOpen && !isDraftPreview}
         requiresNationalId={campaign.requiresNationalId}
+        dedicatedEventsHost={dedicatedHost}
+        isDraftPreview={isDraftPreview}
       />
     </PublicEventShell>
   );

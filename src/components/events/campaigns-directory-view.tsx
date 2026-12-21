@@ -20,6 +20,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { CampaignStatus } from "@/db/schema/events";
 import { formatDisplayDateTime } from "@/lib/format";
+import {
+  buildPublicEventPath,
+  buildPublicEventUrl,
+  usesDedicatedEventsHost,
+} from "@/lib/events-routing";
 import { normalizeCampaignSlug } from "@/lib/events-validation";
 import { cn } from "@/lib/utils";
 
@@ -52,6 +57,7 @@ interface SeasonOption {
 
 interface CampaignsDirectoryViewProps {
   isMasterAdmin: boolean;
+  eventsOrigin?: string;
   seasons: SeasonOption[];
   activeSeasonId: string | null;
   selectedSeasonFilter: string;
@@ -66,11 +72,16 @@ const STATUS_BADGE: Record<CampaignStatus, string> = {
 
 export function CampaignsDirectoryView({
   isMasterAdmin,
+  eventsOrigin,
   seasons,
   activeSeasonId,
   selectedSeasonFilter,
   campaigns,
 }: CampaignsDirectoryViewProps) {
+  const dedicatedEventsHost = eventsOrigin
+    ? usesDedicatedEventsHost(eventsOrigin)
+    : false;
+  const slugPrefix = dedicatedEventsHost ? "/" : "/e/";
   const router = useRouter();
   const [isPendingSeason, startSeasonTransition] = useTransition();
   const [modalOpen, setModalOpen] = useState(false);
@@ -282,13 +293,13 @@ export function CampaignsDirectoryView({
                     {camp.title}
                   </h2>
                   <div className="mt-0.5 flex flex-wrap items-center gap-1.5 font-mono text-xs text-muted-foreground">
-                    <span className="truncate">/e/{camp.slug}</span>
+                    <span className="truncate">{slugPrefix}{camp.slug}</span>
                     {(camp.aliases ?? []).map((alias) => (
                       <span
                         key={alias}
                         className="rounded bg-[#f5edf7] px-1.5 py-0.5 text-[10px] font-semibold text-[#5a1b63]"
                       >
-                        /e/{alias}
+                        {slugPrefix}{alias}
                       </span>
                     ))}
                   </div>
@@ -354,9 +365,14 @@ export function CampaignsDirectoryView({
                     </Link>
                   )}
                   {camp.status === "published" && (
-                    <Link
-                      href={`/e/${encodeURIComponent(camp.slug)}/register`}
+                    <a
+                      href={
+                        dedicatedEventsHost && eventsOrigin
+                          ? buildPublicEventUrl(eventsOrigin, camp.slug, "register")
+                          : buildPublicEventPath(camp.slug, "register")
+                      }
                       target="_blank"
+                      rel="noopener noreferrer"
                       className={cn(
                         buttonVariants({ variant: "outline", size: "sm" }),
                         "gap-1 text-xs"
@@ -364,12 +380,15 @@ export function CampaignsDirectoryView({
                     >
                       <span>Public</span>
                       <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                    </Link>
+                    </a>
                   )}
                   {camp.status === "draft" &&
                     (camp.myRole === "master_admin" || camp.myRole === "lead") && (
                       <Link
-                        href={`/e/${encodeURIComponent(camp.slug)}/register`}
+                        href={buildPublicEventPath(camp.slug, "register", {
+                          dedicatedHost: false,
+                          preview: true,
+                        })}
                         target="_blank"
                         className={cn(
                           buttonVariants({ variant: "outline", size: "sm" }),

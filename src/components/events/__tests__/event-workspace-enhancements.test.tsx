@@ -333,4 +333,103 @@ describe("Event workspace enhancements UI", () => {
     expect(screen.getByText(/Previously Collected Answers/i)).toBeInTheDocument();
     expect(screen.getByText("Medium")).toBeInTheDocument();
   });
+
+  it("PublicEventShell drops /e on dedicated events host and preserves ?preview=1 in draft preview nav links", () => {
+    const { rerender } = render(
+      <PublicEventShell
+        slug="focus"
+        title="FOCUS"
+        hasSessions={true}
+        activeSection="register"
+        dedicatedEventsHost={true}
+      >
+        <div>Body</div>
+      </PublicEventShell>
+    );
+
+    expect(
+      screen.getByRole("link", { name: /^Registration$/i })
+    ).toHaveAttribute("href", "/focus/register");
+    expect(screen.getByRole("link", { name: /^Sessions$/i })).toHaveAttribute(
+      "href",
+      "/focus/sessions"
+    );
+
+    rerender(
+      <PublicEventShell
+        slug="focus"
+        title="FOCUS"
+        hasSessions={true}
+        activeSection="register"
+        dedicatedEventsHost={false}
+        draftPreview={{ adminHref: "/events-admin/focus" }}
+      >
+        <div>Body</div>
+      </PublicEventShell>
+    );
+
+    expect(
+      screen.getByRole("link", { name: /^Registration$/i })
+    ).toHaveAttribute("href", "/e/focus/register?preview=1");
+    expect(screen.getByRole("link", { name: /^Sessions$/i })).toHaveAttribute(
+      "href",
+      "/e/focus/sessions?preview=1"
+    );
+  });
+
+  it("CampaignsDirectoryView links published events to events.embs.ieeecusb.org and drafts to /e/*?preview=1", () => {
+    render(
+      <CampaignsDirectoryView
+        eventsOrigin="https://events.embs.ieeecusb.org"
+        campaigns={[
+          {
+            id: "c-pub",
+            slug: "focus",
+            aliases: ["focus-live"],
+            title: "FOCUS Published",
+            description: null,
+            status: "published",
+            seasonId: "s-1",
+            seasonName: "2026/2027",
+            startsAt: null,
+            isRegistrationOpen: true,
+            isBookingOpen: false,
+            maxRegistrations: null,
+            myRole: "master_admin",
+            counts: { total: 5, approved: 5, checkedIn: 2 },
+          },
+          {
+            id: "c-draft",
+            slug: "summit",
+            aliases: [],
+            title: "Summit Draft",
+            description: null,
+            status: "draft",
+            seasonId: "s-1",
+            seasonName: "2026/2027",
+            startsAt: null,
+            isRegistrationOpen: false,
+            isBookingOpen: false,
+            maxRegistrations: null,
+            myRole: "lead",
+            counts: { total: 0, approved: 0, checkedIn: 0 },
+          },
+        ]}
+        seasons={[{ id: "s-1", name: "2026/2027", status: "active" }]}
+        selectedSeasonFilter="active"
+        activeSeasonId="s-1"
+        isMasterAdmin={true}
+      />
+    );
+
+    expect(screen.getByText("/focus-live")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /^Public$/i })).toHaveAttribute(
+      "href",
+      "https://events.embs.ieeecusb.org/focus/register"
+    );
+    expect(screen.getByRole("link", { name: /^Preview$/i })).toHaveAttribute(
+      "href",
+      "/e/summit/register?preview=1"
+    );
+  });
 });

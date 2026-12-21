@@ -21,6 +21,10 @@ import {
   verifyAttendeeTicketToken,
 } from "@/lib/event-ticket-token";
 import {
+  buildPublicEventUrl,
+  resolveEventsOrigin,
+} from "@/lib/events-routing";
+import {
   buildSessionSlots,
   computeSessionCapacity,
   formatCairoEventDateTime,
@@ -70,6 +74,10 @@ export function resolvePortalOrigin(): string {
   }
 
   return "http://localhost:3000";
+}
+
+export function resolvePublicEventsOrigin(): string {
+  return resolveEventsOrigin(resolvePortalOrigin());
 }
 
 export function buildAttendeeCheckInUrl(slug: string, registrationId: string): string {
@@ -287,7 +295,7 @@ export async function getPublicCampaignAvailability(
     bookingsBySession.set(b.sessionId, arr);
   }
 
-  const origin = resolvePortalOrigin();
+  const origin = resolvePublicEventsOrigin();
 
   const sessions = sessionsRows.map((s) => {
     const sessionBookings = bookingsBySession.get(s.id) ?? [];
@@ -320,7 +328,11 @@ export async function getPublicCampaignAvailability(
       bookedCount,
       remainingSlots,
       isFull: remainingSlots === 0,
-      bookingUrl: `${origin}/e/${encodeURIComponent(campaign.slug)}/sessions/${encodeURIComponent(s.id)}`,
+      bookingUrl: buildPublicEventUrl(
+        origin,
+        campaign.slug,
+        `sessions/${encodeURIComponent(s.id)}`
+      ),
       ...(slots ? { slots } : {}),
     };
   });
@@ -345,7 +357,7 @@ export async function getPublicCampaignAvailability(
     maxRegistrations: campaign.maxRegistrations,
     registeredCount,
     remainingRegistrations,
-    registerUrl: `${origin}/e/${encodeURIComponent(campaign.slug)}/register`,
+    registerUrl: buildPublicEventUrl(origin, campaign.slug, "register"),
     sessions,
   };
 }
@@ -932,7 +944,7 @@ export async function registerForCampaign(
   }
 
   const manageTicketUrl = buildAttendeeTicketUrl(
-    resolvePortalOrigin(),
+    resolvePublicEventsOrigin(),
     campaign.slug,
     campaign.id,
     createdRegistration.id
@@ -1296,7 +1308,7 @@ export async function bookCampaignSession(
   // Send lightweight booking confirmation email (no duplicate QR attachment)
   try {
     const manageTicketUrl = buildAttendeeTicketUrl(
-      resolvePortalOrigin(),
+      resolvePublicEventsOrigin(),
       campaign.slug,
       campaign.id,
       registration.id
