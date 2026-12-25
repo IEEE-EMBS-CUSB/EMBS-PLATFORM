@@ -145,8 +145,8 @@ describe("PointsLedgerView", () => {
     const reasonInput = screen.getByLabelText(/reason/i);
     await user.type(reasonInput, "Exceptional hackathon mentorship");
 
-    // Submit adjustment
-    const submitBtn = screen.getByRole("button", { name: /save adjustment/i });
+    // Submit adjustment (dynamic button reflects direction & recipient)
+    const submitBtn = screen.getByRole("button", { name: /award \+20 pts/i });
     await user.click(submitBtn);
 
     expect(onAddEntry).toHaveBeenCalledTimes(1);
@@ -166,6 +166,52 @@ describe("PointsLedgerView", () => {
       screen.getByText("Exceptional hackathon mentorship")
     ).toBeInTheDocument();
     expect(screen.getByText("+20 pts")).toBeInTheDocument();
+  });
+
+  it("supports batch deductions across multiple recipients with the Deduction toggle", async () => {
+    const user = userEvent.setup();
+    const onAddEntry = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, id: "led-b1" })
+      .mockResolvedValueOnce({ ok: true, id: "led-b2" });
+    render(
+      <PointsLedgerView
+        entries={mockEntries}
+        members={mockMembers}
+        onAddEntry={onAddEntry}
+      />
+    );
+
+    await user.click(screen.getByRole("button", { name: /adjust points/i }));
+    await user.click(screen.getByRole("radio", { name: /deduction/i }));
+
+    const combo = screen.getByRole("combobox", { name: /select member/i });
+    await user.click(combo);
+    await user.click(screen.getByRole("option", { name: /salma el-sayed/i }));
+    await user.click(combo);
+    await user.click(screen.getByRole("option", { name: /ziad hany/i }));
+
+    await user.click(screen.getByRole("button", { name: /−15/i }));
+    await user.type(
+      screen.getByLabelText(/reason/i),
+      "Missed mandatory briefing"
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: /deduct −15 pts from 2 people/i })
+    );
+
+    expect(onAddEntry).toHaveBeenCalledTimes(2);
+    expect(onAddEntry.mock.calls[0][0]).toMatchObject({
+      membershipId: "mem-1",
+      points: -15,
+      reason: "Missed mandatory briefing",
+    });
+    expect(onAddEntry.mock.calls[1][0]).toMatchObject({
+      membershipId: "mem-2",
+      points: -15,
+      reason: "Missed mandatory briefing",
+    });
   });
 
   it("renders read-only audit view without Adjust Points button for Directors", () => {

@@ -17,20 +17,28 @@ function safeRevalidatePublishing() {
   }
 }
 
-export async function publishMonthlySnapshotAction(month: string) {
+import type { OperationalAudience } from "@/db/schema";
+
+export async function publishMonthlySnapshotAction(
+  month: string,
+  audience: OperationalAudience = "members"
+) {
   const actor = await getActorContext();
   if (!actor) return unauthorizedResult();
-  const res = await publishMonthlySnapshotAsActor(month, actor);
+  const res = await publishMonthlySnapshotAsActor(month, actor, audience);
   if (res.ok) safeRevalidatePublishing();
   return res;
 }
 
-export async function loadPublishingSnapshotAction(month: string) {
+export async function loadPublishingSnapshotAction(
+  month: string,
+  audience: OperationalAudience = "members"
+) {
   const actor = await getActorContext();
   if (!actor || !canPublishLeaderboard(actor.profile.role)) {
     return { ok: false as const, error: "Unauthorized" };
   }
-  const snapshot = await getSnapshotForPublishingPage(month);
+  const snapshot = await getSnapshotForPublishingPage(month, audience);
   if (!snapshot) {
     return { ok: false as const, error: "Snapshot could not be loaded for this month." };
   }

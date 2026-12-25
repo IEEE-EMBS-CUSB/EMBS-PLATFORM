@@ -201,9 +201,10 @@ export interface DraftSnapshotResult {
 export function calculateDraftMonthlySnapshot(input: {
   month: string;
   members: MemberRef[];
-  ledgerEntries: LedgerPointRef[];
+  ledgerEntries: Array<LedgerPointRef & { membershipRole?: string }>;
   previousSnapshot?: PreviousSnapshotRef;
   topLimit?: number;
+  audience?: "members" | "attendees";
 }): DraftSnapshotResult {
   const {
     month,
@@ -211,6 +212,7 @@ export function calculateDraftMonthlySnapshot(input: {
     ledgerEntries,
     previousSnapshot,
     topLimit = Number.MAX_SAFE_INTEGER,
+    audience = "members",
   } = input;
   return computeMonthlyBoards({
     month,
@@ -221,5 +223,6 @@ export function calculateDraftMonthlySnapshot(input: {
     ledgerEntries,
     previousSnapshot,
     topLimit,
+    audience,
   });
 }

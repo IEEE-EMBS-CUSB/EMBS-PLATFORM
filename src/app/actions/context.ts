@@ -20,24 +20,30 @@ import {
   switchSessionMembership,
 } from "@/services/session.service";
 
+import type { OperationalAudience } from "@/db/schema";
+
 export interface SwitchContextActionResult {
   ok: boolean;
   redirectTo?: "/hr" | "/member" | "/attendee";
   activeMembershipId?: string;
   activeTrackedCommitteeId?: string | null;
+  activeTrackedAudience?: OperationalAudience | null;
+  activeInstructedCommitteeId?: string | null;
   error?: string;
 }
 
 /**
  * Server-validated context switch action.
  * Verifies the authenticated person owns an active eligible membership for `membershipId`
- * (and optional `trackedCommitteeId` for multi-committee `hr_member` hats),
+ * (plus optional tracked committee/audience for `hr_member` or instructed committee for `member`),
  * re-mints the signed session cookie (preserving sessionId & issuedAt), and persists `embs_last_context`.
  */
 export async function switchActiveContextAction(
   membershipId: string,
   view?: ContextViewMode,
-  trackedCommitteeId?: string | null
+  trackedCommitteeId?: string | null,
+  trackedAudience?: OperationalAudience | null,
+  instructedCommitteeId?: string | null
 ): Promise<SwitchContextActionResult> {
   const session = await getServerSession();
   if (!session) {
@@ -47,7 +53,9 @@ export async function switchActiveContextAction(
   const validated = await validateMembershipSwitch(
     session.personId,
     membershipId,
-    trackedCommitteeId
+    trackedCommitteeId,
+    trackedAudience,
+    instructedCommitteeId
   );
   if (!validated.ok) {
     return { ok: false, error: validated.error };
@@ -58,6 +66,11 @@ export async function switchActiveContextAction(
     fullName: session.fullName,
     role: validated.context.role,
     trackedCommitteeId: validated.context.trackedCommitteeId ?? null,
+    trackedAudience: validated.context.trackedAudience ?? null,
+    instructedCommitteeId:
+      view === "personal"
+        ? null
+        : (validated.context.instructedCommitteeId ?? null),
   });
 
   let signedToken: string;
@@ -92,6 +105,8 @@ export async function switchActiveContextAction(
     ok: true,
     activeMembershipId: switched.participantId,
     activeTrackedCommitteeId: switched.trackedCommitteeId ?? null,
+    activeTrackedAudience: switched.trackedAudience ?? null,
+    activeInstructedCommitteeId: switched.instructedCommitteeId ?? null,
     redirectTo: resolveDestinationForContext(validated.context, view),
   };
 }

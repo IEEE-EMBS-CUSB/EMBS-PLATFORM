@@ -119,24 +119,21 @@ export function validateFeedbackPointsDelta(input: {
     return { ok: true };
   }
 
-  if (targetRole === "attendee") {
-    return {
-      ok: false,
-      error: "Attendees do not participate in member score ledgers.",
-    };
-  }
-
   if (!canAwardBonus(actor, targetCommitteeId, targetRole)) {
     return {
       ok: false,
       error:
         actor.role === "director"
           ? "Unauthorized: Directors cannot modify member points."
-          : actor.role === "hr_member" && targetRole !== "member"
-            ? "Unauthorized: HR members cannot award or deduct points for committee heads or leadership."
-            : actor.role === "committee_head" && targetRole !== "member"
-              ? "Unauthorized: Committee Heads can only award or deduct points for regular members in their committee."
-              : "Unauthorized: you do not have permission to award or deduct points for this member.",
+          : actor.role === "hr_member"
+            ? targetRole === "committee_head"
+              ? "Unauthorized: HR members cannot award or deduct points for a Committee Head."
+              : "Unauthorized: HR members can only award or deduct points within their assigned committee and audience."
+            : actor.role === "committee_head" &&
+                targetRole !== "member" &&
+                targetRole !== "attendee"
+              ? "Unauthorized: Committee Heads can only award or deduct points for members or attendees in their committee."
+              : "Unauthorized: you do not have permission to award or deduct points for this recipient.",
     };
   }
 
@@ -213,14 +210,18 @@ export async function addHrFeedbackAsActor(
       role: actor.profile.role,
       committeeId: actor.profile.committeeId,
       trackedCommitteeId: actor.profile.trackedCommitteeId,
+      trackedAudience: actor.profile.trackedAudience,
+      instructedCommitteeId: actor.profile.instructedCommitteeId,
     };
     if (!canGiveFeedback(permCtx, member.committeeId, member.role as MembershipRole)) {
       return {
         ok: false,
         error:
-          actor.profile.role === "committee_head" && member.role !== "member"
-            ? "Unauthorized: Committee Heads can only submit feedback for regular members in their committee."
-            : "Unauthorized: cannot submit feedback for this member.",
+          actor.profile.role === "committee_head" &&
+          member.role !== "member" &&
+          member.role !== "attendee"
+            ? "Unauthorized: Committee Heads can only submit feedback for members or attendees in their committee."
+            : "Unauthorized: cannot submit feedback for this recipient.",
       };
     }
 
@@ -400,6 +401,8 @@ export async function updateHrFeedbackAsActor(
       role: actor.profile.role,
       committeeId: actor.profile.committeeId,
       trackedCommitteeId: actor.profile.trackedCommitteeId,
+      trackedAudience: actor.profile.trackedAudience,
+      instructedCommitteeId: actor.profile.instructedCommitteeId,
     };
     if (!canGiveFeedback(permCtx, member.committeeId, member.role as MembershipRole)) {
       return {
@@ -612,6 +615,8 @@ export async function deleteHrFeedbackAsActor(
         role: actor.profile.role,
         committeeId: actor.profile.committeeId,
         trackedCommitteeId: actor.profile.trackedCommitteeId,
+        trackedAudience: actor.profile.trackedAudience,
+        instructedCommitteeId: actor.profile.instructedCommitteeId,
       };
       if (
         !isAdminEditor &&

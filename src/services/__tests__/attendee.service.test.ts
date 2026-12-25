@@ -35,7 +35,7 @@ describe("attendee.service", () => {
     expect(Array.isArray(assignments)).toBe(true);
   });
 
-  it("never attaches member-only performance metrics to attendee dashboard data", async () => {
+  it("attaches workshop-scoped attendee standing while excluding deprecated member evaluations", async () => {
     const { db } = await import("@/db");
     const schema = await import("@/db/schema");
     const { eq } = await import("drizzle-orm");
@@ -51,11 +51,11 @@ describe("attendee.service", () => {
     expect(dashboard).not.toBeNull();
 
     const keys = Object.keys(dashboard ?? {});
-    expect(keys).not.toContain("currentMonthScore");
-    expect(keys).not.toContain("overallRank");
-    expect(keys).not.toContain("committeeRank");
+    expect(keys).toContain("currentMonthScore");
+    expect(keys).toContain("upcomingSessions");
+    expect(keys).toContain("recentFeedback");
     expect(keys).not.toContain("evaluations");
-    expect(keys).not.toContain("bonusesPoints");
+    expect(keys).not.toContain("engagement");
   });
 
   it("does not resolve a member identifier as an attendee", async () => {

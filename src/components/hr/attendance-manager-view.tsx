@@ -73,6 +73,7 @@ export interface SessionItem {
   title: string;
   committeeId?: string | null;
   committeeName: string;
+  audience?: OperationalAudience;
   startsAt: Date;
   checkinOpen: boolean;
   checkinCode: string | null;
@@ -96,11 +97,18 @@ export interface CommitteeRef {
   name: string;
 }
 
+import type { OperationalAudience } from "@/db/schema";
+
 interface AttendanceManagerViewProps {
   sessions: SessionItem[];
+  currentUserId?: string | null;
   currentUserRole?: MembershipRole;
   currentUserCommitteeId?: string | null;
   currentUserCommitteeName?: string | null;
+  audience?: OperationalAudience;
+  allowedAudiences?: readonly OperationalAudience[];
+  isAttendeeInstructor?: boolean;
+  attendeeInstructorMembershipIds?: string[];
   committees?: CommitteeRef[];
   instructorCandidates?: InstructorCandidate[];
   attendanceDefaults?: SeasonAttendanceSettings;
@@ -251,6 +259,49 @@ function getLocalDatetimeInputValue(date: Date = new Date()): string {
   return formatCairoDateTimeLocal(date);
 }
 
+export interface SessionQuickTimePreset {
+  key: "now" | "slot1" | "slot2";
+  label: string;
+  value: string;
+}
+
+/**
+ * Builds "Starts now" plus the next two upcoming 30-minute boundary slots in Cairo time.
+ * Example: at 6:43 PM (floored to 6:30 PM), returns Starts now, 7:00 PM, and 7:30 PM.
+ */
+export function getSessionQuickTimePresets(
+  nowMs: number
+): SessionQuickTimePreset[] {
+  const halfHourMs = 30 * 60_000;
+  const floorMs = Math.floor(nowMs / halfHourMs) * halfHourMs;
+  const slot1Date = new Date(floorMs + halfHourMs);
+  const slot2Date = new Date(floorMs + halfHourMs * 2);
+  const formatSlotLabel = (d: Date) =>
+    d.toLocaleTimeString("en-US", {
+      timeZone: "Africa/Cairo",
+      hour: "numeric",
+      minute: "2-digit",
+    });
+
+  return [
+    {
+      key: "now",
+      label: "Starts now",
+      value: formatCairoDateTimeLocal(new Date(nowMs)),
+    },
+    {
+      key: "slot1",
+      label: formatSlotLabel(slot1Date),
+      value: formatCairoDateTimeLocal(slot1Date),
+    },
+    {
+      key: "slot2",
+      label: formatSlotLabel(slot2Date),
+      value: formatCairoDateTimeLocal(slot2Date),
+    },
+  ];
+}
+
 const STATUS_META: Record<
   SessionAttendanceStatus,
   { label: string; shortKey: string; activeClass: string; badgeClass: string }
@@ -320,19 +371,23 @@ const ROLE_PRIORITY: Record<MembershipRole, number> = {
 function selectEligibleInstructorOptions(
   candidates: readonly InstructorCandidate[],
   committeeId: string | null,
-  hrCommitteeId?: string | null
+  hrCommitteeId?: string | null,
+  audience: OperationalAudience = "members",
+  attendeeInstructorMembershipIds?: ReadonlySet<string> | null
 ): MemberComboboxOption[] {
   const bestByPerson = new Map<string, InstructorCandidate>();
   for (const cand of candidates) {
     if (
       !isEligibleSessionInstructor(
         {
+          id: cand.membershipId,
           role: cand.role,
           committeeId: cand.committeeId,
           isActive: cand.isActive,
         },
         committeeId,
-        hrCommitteeId
+        hrCommitteeId,
+        { audience, attendeeInstructorMembershipIds }
       )
     ) {
       continue;
@@ -358,9 +413,14 @@ function selectEligibleInstructorOptions(
 
 export function AttendanceManagerView({
   sessions,
+  currentUserId = null,
   currentUserRole = "hr_admin",
   currentUserCommitteeId = null,
   currentUserCommitteeName = null,
+  audience,
+  allowedAudiences: allowedAudiencesProp,
+  isAttendeeInstructor = false,
+  attendeeInstructorMembershipIds,
   committees = [],
   instructorCandidates = [],
   attendanceDefaults = DEFAULT_SEASON_SETTINGS.attendance,
@@ -384,6 +444,7 @@ export function AttendanceManagerView({
   >(null);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showRulesConfig, setShowRulesConfig] = useState(false);
   const [editingSession, setEditingSession] = useState<SessionItem | null>(null);
   const [deletingSessionId, setDeletingSessionId] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -419,7 +480,36 @@ export function AttendanceManagerView({
   const rowRefs = useRef<Array<HTMLElement | null>>([]);
 
   // Form state
+  const resolvedAllowedAudiences = useMemo<readonly OperationalAudience[]>(() => {
+    if (allowedAudiencesProp && allowedAudiencesProp.length > 0) {
+      return allowedAudiencesProp;
+    }
+    if (isAttendeeInstructor) return ["attendees"];
+    if (audience) return [audience];
+    if (
+      currentUserRole === "master_admin" ||
+      currentUserRole === "hr_admin" ||
+      currentUserRole === "director" ||
+      currentUserRole === "committee_head"
+    ) {
+      return ["members", "attendees"];
+    }
+    return ["members"];
+  }, [allowedAudiencesProp, isAttendeeInstructor, audience, currentUserRole]);
+
+  const canFilterAudience = resolvedAllowedAudiences.length > 1;
+  const defaultSessionAudience: OperationalAudience =
+    resolvedAllowedAudiences[0] ?? "members";
+
+  const [audienceFilter, setAudienceFilter] = useState<
+    "all" | OperationalAudience
+  >("all");
+  const [committeeFilter, setCommitteeFilter] = useState<string>("all");
+
   const [newTitle, setNewTitle] = useState("");
+  const [newAudience, setNewAudience] = useState<OperationalAudience>(
+    defaultSessionAudience
+  );
   const [newStartsAt, setNewStartsAt] = useState(() =>
     getLocalDatetimeInputValue()
   );
@@ -524,14 +614,17 @@ export function AttendanceManagerView({
   }, [activeQrCode]);
 
   const isCommitteeScoped =
-    currentUserRole === "committee_head" || currentUserRole === "hr_member";
+    currentUserRole === "committee_head" ||
+    currentUserRole === "hr_member" ||
+    isAttendeeInstructor;
   const hasMissingCommitteeScope =
     isCommitteeScoped && !currentUserCommitteeId;
   const canCreate =
     (currentUserRole === "master_admin" ||
       currentUserRole === "hr_admin" ||
       currentUserRole === "hr_member" ||
-      currentUserRole === "committee_head") &&
+      currentUserRole === "committee_head" ||
+      isAttendeeInstructor) &&
     !hasMissingCommitteeScope;
 
   const canManageSession = useCallback(
@@ -544,31 +637,10 @@ export function AttendanceManagerView({
     [currentUserRole, isCommitteeScoped, currentUserCommitteeId]
   );
 
-  const createSchedulePreview = useMemo(() => {
-    const start = parseTaskDueAt(newStartsAt);
-    if (!start) return null;
-    const end = new Date(start.getTime() + newWindowMinutes * 60_000);
-    if (start.getTime() > nowMs) {
-      return {
-        tone: "info" as const,
-        message: `Auto-opens on ${formatSessionDateTime(start)} and closes on ${formatSessionDateTime(end)} (${newWindowMinutes}m). Persistent QR & code are ready immediately for slides.`,
-      };
-    }
-    if (end.getTime() > nowMs) {
-      const remainingMins = Math.max(
-        1,
-        Math.ceil((end.getTime() - nowMs) / 60_000)
-      );
-      return {
-        tone: "live" as const,
-        message: `Check-in opens immediately and stays open until ${formatSessionDateTime(end)} (~${remainingMins}m remaining).`,
-      };
-    }
-    return {
-      tone: "warning" as const,
-      message: `The ${newWindowMinutes}m check-in window from this start time has already elapsed. The session will be created Closed with its persistent QR & code — you can re-open check-in anytime.`,
-    };
-  }, [newStartsAt, newWindowMinutes, nowMs]);
+  const quickTimePresets = useMemo(
+    () => getSessionQuickTimePresets(nowMs),
+    [nowMs]
+  );
 
   const isSlideDeckRequired = isSlideDeckRequiredForRole(currentUserRole);
   const isWebConferencingRequired = isWebConferencingRequiredForRole(
@@ -591,14 +663,36 @@ export function AttendanceManagerView({
     [committees]
   );
 
+  const attendeeInstSet = useMemo(
+    () =>
+      attendeeInstructorMembershipIds
+        ? new Set(attendeeInstructorMembershipIds)
+        : null,
+    [attendeeInstructorMembershipIds]
+  );
+
+  const activeModalAudience: OperationalAudience = editingSession
+    ? (editingSession.audience ?? defaultSessionAudience)
+    : canFilterAudience
+      ? newAudience
+      : defaultSessionAudience;
+
   const eligibleInstructorOptions = useMemo(
     () =>
       selectEligibleInstructorOptions(
         instructorCandidates,
         effectiveTargetCommitteeId,
-        hrCommitteeId
+        hrCommitteeId,
+        activeModalAudience,
+        attendeeInstSet
       ),
-    [instructorCandidates, effectiveTargetCommitteeId, hrCommitteeId]
+    [
+      instructorCandidates,
+      effectiveTargetCommitteeId,
+      hrCommitteeId,
+      activeModalAudience,
+      attendeeInstSet,
+    ]
   );
 
   const modalInstructorOptions = useMemo(() => {
@@ -626,6 +720,14 @@ export function AttendanceManagerView({
     editingSession,
     instructorCandidates,
   ]);
+
+  const selfInstructorOption = useMemo(
+    () =>
+      currentUserId
+        ? eligibleInstructorOptions.find((o) => o.id === currentUserId) ?? null
+        : null,
+    [currentUserId, eligibleInstructorOptions]
+  );
 
   const windowSelectOptions = useMemo(
     () =>
@@ -663,7 +765,23 @@ export function AttendanceManagerView({
       selectEligibleInstructorOptions(
         instructorCandidates,
         nextScope,
-        hrCommitteeId
+        hrCommitteeId,
+        activeModalAudience,
+        attendeeInstSet
+      ).map((opt) => opt.id)
+    );
+    setNewInstructorIds((prev) => prev.filter((id) => validIds.has(id)));
+  };
+
+  const handleAudienceChange = (nextAudience: OperationalAudience) => {
+    setNewAudience(nextAudience);
+    const validIds = new Set(
+      selectEligibleInstructorOptions(
+        instructorCandidates,
+        effectiveTargetCommitteeId,
+        hrCommitteeId,
+        nextAudience,
+        attendeeInstSet
       ).map((opt) => opt.id)
     );
     setNewInstructorIds((prev) => prev.filter((id) => validIds.has(id)));
@@ -731,6 +849,7 @@ export function AttendanceManagerView({
       title: newTitle.trim(),
       startsAt: parsedStartsAt.toISOString(),
       committeeId: effectiveTargetCommitteeId,
+      audience: activeModalAudience,
       sessionMode: newSessionMode,
       slideDeckUrl: trimmedSlideDeck || null,
       webConferencingUrl:
@@ -877,6 +996,7 @@ export function AttendanceManagerView({
     setEditingSession(sess);
     setErrorMessage(null);
     setNewTitle(sess.title);
+    setNewAudience(sess.audience ?? defaultSessionAudience);
     setNewStartsAt(getLocalDatetimeInputValue(new Date(sess.startsAt)));
     setNewCommitteeId(sess.committeeId ?? "");
     setNewSessionMode(sess.sessionMode === "online" ? "online" : "offline");
@@ -901,12 +1021,22 @@ export function AttendanceManagerView({
             )
           )
         : attendanceDefaults.defaultCheckinWindowMinutes;
-    setNewWindowMinutes(derivedWindowMinutes);
-    setNewPunctualityCutoff(
-      sess.punctualityCutoffMinutes ?? attendanceDefaults.punctualityCutoffMinutes
+    const derivedCutoff =
+      sess.punctualityCutoffMinutes ?? attendanceDefaults.punctualityCutoffMinutes;
+    const modeScoring = getAttendanceScoringForMode(
+      attendanceDefaults,
+      sess.sessionMode === "online" ? "online" : "offline"
     );
+    setNewWindowMinutes(derivedWindowMinutes);
+    setNewPunctualityCutoff(derivedCutoff);
     setNewBasePoints(sess.basePoints);
     setNewPunctualityBonus(sess.punctualityBonus);
+    setShowRulesConfig(
+      derivedWindowMinutes !== attendanceDefaults.defaultCheckinWindowMinutes ||
+        derivedCutoff !== attendanceDefaults.punctualityCutoffMinutes ||
+        sess.basePoints !== modeScoring.basePoints ||
+        sess.punctualityBonus !== modeScoring.punctualityBonus
+    );
     setShowCreateModal(true);
   };
 
@@ -1416,6 +1546,11 @@ export function AttendanceManagerView({
               setEditingSession(null);
               setErrorMessage(null);
               setNewTitle("");
+              setNewAudience(
+                audienceFilter === "attendees"
+                  ? "attendees"
+                  : defaultSessionAudience
+              );
               setNowMs(now.getTime());
               setNewStartsAt(getLocalDatetimeInputValue(now));
               setNewCommitteeId(currentUserCommitteeId ?? "");
@@ -1431,6 +1566,7 @@ export function AttendanceManagerView({
               );
               setNewBasePoints(attendanceDefaults.defaultBasePoints);
               setNewPunctualityBonus(attendanceDefaults.defaultPunctualityBonus);
+              setShowRulesConfig(false);
               setShowCreateModal(true);
             }}
             className="h-10 shrink-0 gap-2 bg-[#772583] px-4 text-xs font-semibold text-white shadow-xs hover:bg-[#5a1b63]"
@@ -1441,7 +1577,7 @@ export function AttendanceManagerView({
         )}
       </div>
 
-      {/* Create Session Modal */}
+      {/* Create / Edit Session Modal (Option A: Smart Single-Screen) */}
       {showCreateModal && (
         <div
           role="dialog"
@@ -1450,410 +1586,567 @@ export function AttendanceManagerView({
           onClick={(e) => {
             if (e.target === e.currentTarget) setShowCreateModal(false);
           }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 m-0! flex items-center justify-center bg-black/60 p-3 backdrop-blur-xs sm:p-4"
         >
-          <div className="relative max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-border bg-white p-6 shadow-2xl">
-            <button
-              type="button"
-              aria-label="Close create session modal"
-              onClick={() => setShowCreateModal(false)}
-              className="absolute right-4 top-4 rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              <X className="h-5 w-5" aria-hidden="true" />
-            </button>
-
-            <div className="border-b border-border/70 pb-3">
-              <h2 className="font-heading text-xl font-extrabold text-[#002855]">
-                {editingSession ? "Edit Session" : "Create New Session"}
-              </h2>
-              <p className="text-xs text-muted-foreground">
-                {editingSession
-                  ? "Update session details, links, instructors, or points."
-                  : "Set up a session with an auto-closing check-in window and punctuality points."}
-              </p>
+          <div className="relative flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-border bg-white shadow-2xl">
+            {/* Modal Header */}
+            <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border/70 bg-[#f8f9fb] px-5 py-4 sm:px-6">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="font-heading text-lg font-extrabold tracking-tight text-[#002855]">
+                    {editingSession ? "Edit Session" : "Create New Session"}
+                  </h2>
+                  {(isCommitteeScoped || editingSession) && (
+                    <span className="inline-flex max-w-full items-center truncate rounded-full bg-[#ebf3f8] px-2.5 py-0.5 text-[11px] font-bold text-[#00629b]">
+                      {editingSession
+                        ? editingSession.committeeName
+                        : (currentUserCommitteeName ?? "My Committee")}
+                    </span>
+                  )}
+                </div>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  {editingSession
+                    ? "Update session details, links, instructors, or rules."
+                    : "Schedule a session and automatically generate its QR check-in code."}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close create session modal"
+                onClick={() => setShowCreateModal(false)}
+                className="shrink-0 rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              >
+                <X className="h-5 w-5" aria-hidden="true" />
+              </button>
             </div>
 
-            {errorMessage && (
-              <div
-                role="alert"
-                className="mt-3 rounded bg-[#ba0c2f]/10 px-3 py-2 text-xs font-semibold text-[#ba0c2f]"
-              >
-                {errorMessage}
-              </div>
-            )}
-
-            <form onSubmit={handleCreateSubmit} className="mt-4 space-y-4">
-              <div>
-                <label
-                  htmlFor="session-title-input"
-                  className="block font-heading text-xs font-bold text-[#002855]"
-                >
-                  Session Title
-                </label>
-                <Input
-                  id="session-title-input"
-                  type="text"
-                  required
-                  placeholder="e.g. AI & ML Workshop: Neural Networks"
-                  value={newTitle}
-                  onChange={(e) => setNewTitle(e.target.value)}
-                  className="mt-1 h-10 text-sm"
-                />
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label
-                    htmlFor="session-starts-input"
-                    className="block font-heading text-xs font-bold text-[#002855]"
+            <form
+              onSubmit={handleCreateSubmit}
+              className="flex min-h-0 flex-1 flex-col"
+            >
+              {/* Scrollable Form Body */}
+              <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5 sm:px-6">
+                {errorMessage && (
+                  <div
+                    role="alert"
+                    className="rounded-lg border border-[#ba0c2f]/30 bg-[#ba0c2f]/10 px-3 py-2 text-xs font-semibold text-[#ba0c2f]"
                   >
-                    Date &amp; Time
-                  </label>
-                  <Input
-                    id="session-starts-input"
-                    type="datetime-local"
-                    required
-                    value={newStartsAt}
-                    onChange={(e) => setNewStartsAt(e.target.value)}
-                    className="mt-1 h-10 text-sm"
-                  />
-                </div>
+                    {errorMessage}
+                  </div>
+                )}
 
-                <div className="min-w-0">
-                  <label
-                    htmlFor="session-committee-select"
-                    className="block font-heading text-xs font-bold text-[#002855]"
-                  >
-                    Committee
-                  </label>
-                  {isCommitteeScoped || editingSession ? (
-                    <Input
-                      id="session-committee-select"
-                      disabled
-                      value={
-                        editingSession
-                          ? editingSession.committeeName
-                          : (currentUserCommitteeName ?? "My Committee")
-                      }
-                      className="mt-1 h-10 bg-muted text-xs font-semibold text-[#002855]"
-                    />
-                  ) : (
+                {/* Committee Scope Selector (Master / HR Admin / Director only) */}
+                {!isCommitteeScoped && !editingSession && (
+                  <div className="min-w-0">
+                    <label
+                      htmlFor="session-committee-select"
+                      className="block font-heading text-xs font-bold text-[#002855]"
+                    >
+                      Committee
+                    </label>
                     <select
                       id="session-committee-select"
                       value={newCommitteeId}
                       onChange={(e) => handleCommitteeChange(e.target.value)}
-                      className="mt-1 flex h-10 w-full rounded-lg border border-border bg-white px-3 text-xs font-semibold text-[#002855] focus:outline-2 focus:outline-[#772583]"
+                      className="mt-1.5 flex h-10 w-full min-w-0 rounded-xl border border-border bg-white pl-3 pr-7 text-xs font-semibold text-[#002855] focus:outline-2 focus:outline-[#772583]"
                     >
-                      <option value="">Branch-wide (All Members)</option>
+                      <option value="">
+                        {activeModalAudience === "attendees"
+                          ? "All Workshops (Branch-wide Attendees)"
+                          : "Branch-wide (All Members)"}
+                      </option>
                       {committees.map((c) => (
                         <option key={c.id} value={c.id}>
                           {c.name}
                         </option>
                       ))}
                     </select>
+                  </div>
+                )}
+
+                {/* Hero Input: Session Title */}
+                <div>
+                  <label
+                    htmlFor="session-title-input"
+                    className="block font-heading text-xs font-bold text-[#002855]"
+                  >
+                    Session Title
+                  </label>
+                  <Input
+                    id="session-title-input"
+                    type="text"
+                    required
+                    placeholder="e.g. Neural Networks Lab, Intro to ROS2..."
+                    value={newTitle}
+                    onChange={(e) => setNewTitle(e.target.value)}
+                    className="mt-1.5 h-11 rounded-xl text-sm font-semibold text-[#002855] placeholder:font-normal"
+                  />
+                </div>
+
+                {/* Compact Segmented Row: Target Audience + Session Format */}
+                <div
+                  className={`grid gap-3 ${
+                    canFilterAudience && !editingSession
+                      ? "sm:grid-cols-2"
+                      : "grid-cols-1"
+                  }`}
+                >
+                  {canFilterAudience && !editingSession && (
+                    <div className="min-w-0">
+                      <span className="block font-heading text-xs font-bold text-[#002855]">
+                        Audience
+                      </span>
+                      <div
+                        role="radiogroup"
+                        aria-label="Target audience"
+                        className="mt-1.5 grid grid-cols-2 gap-1 rounded-xl border border-border bg-muted/70 p-1"
+                      >
+                        <button
+                          type="button"
+                          role="radio"
+                          aria-checked={newAudience === "members"}
+                          onClick={() => handleAudienceChange("members")}
+                          className={`rounded-lg px-2.5 py-2 text-center text-xs font-bold transition-all ${
+                            newAudience === "members"
+                              ? "bg-white text-[#002855] shadow-xs"
+                              : "text-muted-foreground hover:text-[#002855]"
+                          }`}
+                        >
+                          Members
+                        </button>
+                        <button
+                          type="button"
+                          role="radio"
+                          aria-checked={newAudience === "attendees"}
+                          onClick={() => handleAudienceChange("attendees")}
+                          className={`rounded-lg px-2.5 py-2 text-center text-xs font-bold transition-all ${
+                            newAudience === "attendees"
+                              ? "bg-white text-[#5a1b63] shadow-xs"
+                              : "text-muted-foreground hover:text-[#002855]"
+                          }`}
+                        >
+                          Attendees
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="min-w-0">
+                    <span className="block font-heading text-xs font-bold text-[#002855]">
+                      Format
+                    </span>
+                    <div
+                      role="radiogroup"
+                      aria-label="Session format"
+                      className="mt-1.5 grid grid-cols-2 gap-1 rounded-xl border border-border bg-muted/70 p-1"
+                    >
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={newSessionMode === "offline"}
+                        onClick={() => handleModeChange("offline")}
+                        className={`flex min-w-0 items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-bold transition-all ${
+                          newSessionMode === "offline"
+                            ? "bg-white text-[#5a1b63] shadow-xs"
+                            : "text-muted-foreground hover:text-[#002855]"
+                        }`}
+                      >
+                        <MapPin
+                          className="h-3.5 w-3.5 shrink-0"
+                          aria-hidden="true"
+                        />
+                        <span className="truncate">Offline</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={newSessionMode === "online"}
+                        onClick={() => handleModeChange("online")}
+                        className={`flex min-w-0 items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-bold transition-all ${
+                          newSessionMode === "online"
+                            ? "bg-white text-[#5a1b63] shadow-xs"
+                            : "text-muted-foreground hover:text-[#002855]"
+                        }`}
+                      >
+                        <Video
+                          className="h-3.5 w-3.5 shrink-0"
+                          aria-hidden="true"
+                        />
+                        <span className="truncate">Online</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Date & Time + Quick Half-Hour Presets */}
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label
+                      htmlFor="session-starts-input"
+                      className="font-heading text-xs font-bold text-[#002855]"
+                    >
+                      Date &amp; Time
+                    </label>
+                    {!editingSession && (
+                      <div
+                        role="group"
+                        aria-label="Quick start times"
+                        className="flex flex-wrap items-center gap-1.5"
+                      >
+                        {quickTimePresets.map((preset) => {
+                          const isSelected = newStartsAt === preset.value;
+                          return (
+                            <button
+                              key={preset.key}
+                              type="button"
+                              onClick={() => {
+                                if (preset.key === "now") {
+                                  const freshNow = new Date();
+                                  setNowMs(freshNow.getTime());
+                                  setNewStartsAt(
+                                    getLocalDatetimeInputValue(freshNow)
+                                  );
+                                } else {
+                                  setNewStartsAt(preset.value);
+                                }
+                              }}
+                              className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${
+                                isSelected
+                                  ? "border-[#772583] bg-[#f5edf7] text-[#5a1b63]"
+                                  : "border-border bg-white text-muted-foreground hover:border-[#772583]/40 hover:text-[#002855]"
+                              }`}
+                            >
+                              {preset.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                  <Input
+                    id="session-starts-input"
+                    type="datetime-local"
+                    required
+                    value={newStartsAt}
+                    onChange={(e) => setNewStartsAt(e.target.value)}
+                    className="h-10 rounded-xl text-sm"
+                  />
+                </div>
+
+                {/* Session Instructors Multi-Selector + Add Myself Shortcut */}
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label
+                      htmlFor="session-instructors-combobox"
+                      className="font-heading text-xs font-bold text-[#002855]"
+                    >
+                      Session Instructor(s){" "}
+                      <span className="font-normal text-muted-foreground">
+                        (Required)
+                      </span>
+                    </label>
+                    {selfInstructorOption && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNewInstructorIds((prev) =>
+                            prev.includes(selfInstructorOption.id)
+                              ? prev.filter(
+                                  (id) => id !== selfInstructorOption.id
+                                )
+                              : [selfInstructorOption.id, ...prev]
+                          );
+                        }}
+                        className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold transition-colors ${
+                          newInstructorIds.includes(selfInstructorOption.id)
+                            ? "bg-[#f5edf7] text-[#5a1b63]"
+                            : "bg-[#ebf3f8] text-[#00629b] hover:bg-[#dcebf4]"
+                        }`}
+                      >
+                        {newInstructorIds.includes(selfInstructorOption.id)
+                          ? "✓ Added myself"
+                          : "+ Add myself"}
+                      </button>
+                    )}
+                  </div>
+                  {modalInstructorOptions.length === 0 ? (
+                    <div className="mt-1.5 rounded-xl border border-[#ffc627]/50 bg-[#fffbeb] px-3 py-2 text-xs text-[#92400e]">
+                      {effectiveTargetCommitteeId
+                        ? activeModalAudience === "attendees"
+                          ? "No Committee Heads or Workshop Instructors are assigned to this committee yet."
+                          : "No Committee Heads are assigned to this committee yet. Assign a head in Roster first."
+                        : "No eligible branch-wide instructors (Master Admin, Director, or HR Admin) found in the active season."}
+                    </div>
+                  ) : (
+                    <MemberMultiCombobox
+                      id="session-instructors-combobox"
+                      options={modalInstructorOptions}
+                      values={newInstructorIds}
+                      onChange={setNewInstructorIds}
+                      ariaLabel="Session instructors"
+                      placeholder={
+                        effectiveTargetCommitteeId
+                          ? activeModalAudience === "attendees"
+                            ? "Search committee heads or workshop instructors..."
+                            : "Search committee heads..."
+                          : "Search masters, directors, or HR admins..."
+                      }
+                      allSelectedPlaceholder="All eligible instructors selected"
+                      emptyText="No matching eligible instructors found."
+                      className="mt-1.5"
+                    />
+                  )}
+                </div>
+
+                {/* Grouped Venue / Meeting Link + Slide Deck Card */}
+                <div className="space-y-3 rounded-xl border border-border bg-[#f8f9fb] p-3.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-heading text-xs font-bold text-[#002855]">
+                      {newSessionMode === "online"
+                        ? "Meeting Link & Materials"
+                        : "Venue & Materials"}
+                    </span>
+                    <span className="text-[11px] text-muted-foreground">
+                      {isSlideDeckRequired
+                        ? "Slides required"
+                        : "Links optional"}
+                    </span>
+                  </div>
+
+                  {newSessionMode === "online" ? (
+                    <div>
+                      <label
+                        htmlFor="session-web-conf-input"
+                        className="mb-1 block text-[11px] font-semibold text-[#002855]"
+                      >
+                        Web Conferencing Link{" "}
+                        <span className="font-normal text-muted-foreground">
+                          {isWebConferencingRequired
+                            ? "(Required)"
+                            : "(Optional)"}
+                        </span>
+                      </label>
+                      <Input
+                        id="session-web-conf-input"
+                        type="url"
+                        required={isWebConferencingRequired}
+                        placeholder="https://meet.google.com/... or Zoom/Teams URL"
+                        value={newWebConferencingUrl}
+                        onChange={(e) =>
+                          setNewWebConferencingUrl(e.target.value)
+                        }
+                        className="h-9 bg-white text-xs"
+                      />
+                    </div>
+                  ) : (
+                    <div className="grid gap-2.5 sm:grid-cols-2">
+                      <div className="min-w-0">
+                        <label
+                          htmlFor="session-location-address-input"
+                          className="mb-1 block text-[11px] font-semibold text-[#002855]"
+                        >
+                          Location Address
+                        </label>
+                        <Input
+                          id="session-location-address-input"
+                          type="text"
+                          maxLength={300}
+                          placeholder="e.g. Faculty of Engineering, Hall 204"
+                          value={newLocationAddress}
+                          onChange={(e) =>
+                            setNewLocationAddress(e.target.value)
+                          }
+                          className="h-9 bg-white text-xs"
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <label
+                          htmlFor="session-location-url-input"
+                          className="mb-1 block text-[11px] font-semibold text-[#002855]"
+                        >
+                          Location Link{" "}
+                          <span className="font-normal text-muted-foreground">
+                            (Maps URL)
+                          </span>
+                        </label>
+                        <Input
+                          id="session-location-url-input"
+                          type="url"
+                          placeholder="https://maps.google.com/..."
+                          value={newLocationUrl}
+                          onChange={(e) => setNewLocationUrl(e.target.value)}
+                          className="h-9 bg-white text-xs"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  <div>
+                    <label
+                      htmlFor="session-slide-deck-input"
+                      className="mb-1 block text-[11px] font-semibold text-[#002855]"
+                    >
+                      Slide Deck URL{" "}
+                      <span className="font-normal text-muted-foreground">
+                        {isSlideDeckRequired ? "(Required)" : "(Optional)"}
+                      </span>
+                    </label>
+                    <Input
+                      id="session-slide-deck-input"
+                      type="url"
+                      required={isSlideDeckRequired}
+                      placeholder="https://docs.google.com/presentation/d/..."
+                      value={newSlideDeckUrl}
+                      onChange={(e) => setNewSlideDeckUrl(e.target.value)}
+                      className="h-9 bg-white text-xs"
+                    />
+                  </div>
+                </div>
+
+                {/* Collapsible Check-in Rules & Points Summary */}
+                <div className="overflow-hidden rounded-xl border border-border bg-white">
+                  <button
+                    type="button"
+                    aria-expanded={showRulesConfig}
+                    onClick={() => setShowRulesConfig((prev) => !prev)}
+                    className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-[#f8f9fb]"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-heading text-xs font-bold text-[#002855]">
+                        Check-in Rules &amp; Points
+                      </p>
+                      <p className="mt-0.5 truncate text-[11px] text-muted-foreground tabular-nums">
+                        {newWindowMinutes === 120
+                          ? "2 hours"
+                          : `${newWindowMinutes} min`}{" "}
+                        window · {newPunctualityCutoff} min on-time grace ·{" "}
+                        {newBasePoints} + {newPunctualityBonus} pts
+                      </p>
+                    </div>
+                    <span className="shrink-0 rounded-md border border-border bg-[#f8f9fb] px-2.5 py-1 text-[11px] font-bold text-[#772583]">
+                      {showRulesConfig ? "Hide" : "Customize"}
+                    </span>
+                  </button>
+
+                  {showRulesConfig && (
+                    <div className="grid gap-3 border-t border-border bg-[#f8f9fb] px-4 py-3.5 sm:grid-cols-3">
+                      <div className="min-w-0">
+                        <label
+                          htmlFor="session-window-select"
+                          className="block font-heading text-[11px] font-bold text-[#002855]"
+                        >
+                          Check-in Window
+                        </label>
+                        <select
+                          id="session-window-select"
+                          value={newWindowMinutes}
+                          onChange={(e) =>
+                            setNewWindowMinutes(parseInt(e.target.value, 10))
+                          }
+                          className="mt-1 flex h-9 w-full min-w-0 rounded-lg border border-border bg-white pl-2.5 pr-7 text-xs font-semibold text-[#002855] focus:outline-2 focus:outline-[#772583]"
+                        >
+                          {windowSelectOptions.map((mins) => (
+                            <option key={mins} value={mins}>
+                              {mins === 120 ? "2 Hours" : `${mins} Minutes`}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="min-w-0">
+                        <label
+                          htmlFor="session-punctual-input"
+                          className="block font-heading text-[11px] font-bold text-[#002855]"
+                        >
+                          Punctual Cutoff (min)
+                        </label>
+                        <Input
+                          id="session-punctual-input"
+                          type="number"
+                          min={0}
+                          max={240}
+                          value={newPunctualityCutoff}
+                          onChange={(e) => {
+                            const v = parseInt(e.target.value, 10);
+                            setNewPunctualityCutoff(
+                              Number.isNaN(v) ? 0 : Math.max(0, v)
+                            );
+                          }}
+                          className="mt-1 h-9 bg-white text-xs"
+                        />
+                      </div>
+
+                      <div className="min-w-0">
+                        <label
+                          htmlFor="session-points-input"
+                          className="block font-heading text-[11px] font-bold text-[#002855]"
+                        >
+                          Base + Bonus
+                        </label>
+                        {canOverridePoints ? (
+                          <div className="mt-1 flex items-center gap-1">
+                            <Input
+                              id="session-points-input"
+                              type="number"
+                              min={0}
+                              max={500}
+                              value={newBasePoints}
+                              onChange={(e) => {
+                                const v = parseInt(e.target.value, 10);
+                                setNewBasePoints(
+                                  Number.isNaN(v) ? 0 : Math.max(0, v)
+                                );
+                              }}
+                              className="h-9 bg-white text-xs"
+                              aria-label="Base points"
+                            />
+                            <span className="text-xs font-bold text-muted-foreground">
+                              +
+                            </span>
+                            <Input
+                              type="number"
+                              min={0}
+                              max={500}
+                              value={newPunctualityBonus}
+                              onChange={(e) => {
+                                const v = parseInt(e.target.value, 10);
+                                setNewPunctualityBonus(
+                                  Number.isNaN(v) ? 0 : Math.max(0, v)
+                                );
+                              }}
+                              className="h-9 bg-white text-xs"
+                              aria-label="Punctuality bonus points"
+                            />
+                          </div>
+                        ) : (
+                          <div
+                            id="session-points-input"
+                            className="mt-1 flex h-9 items-center rounded-lg border border-border bg-muted/70 px-2.5 text-xs font-semibold text-muted-foreground tabular-nums"
+                          >
+                            {newBasePoints} + {newPunctualityBonus} pts
+                          </div>
+                        )}
+                      </div>
+                    </div>
                   )}
                 </div>
               </div>
 
-              {/* Delivery Mode Switch (Offline vs Online) */}
-              <div>
-                <span className="block font-heading text-xs font-bold text-[#002855]">
-                  Session Format
-                </span>
-                <div
-                  role="radiogroup"
-                  aria-label="Session format"
-                  className="mt-1 grid grid-cols-2 gap-2"
-                >
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={newSessionMode === "offline"}
-                    onClick={() => handleModeChange("offline")}
-                    className={`flex min-w-0 flex-col items-start rounded-lg border px-3 py-2 text-left transition-colors ${
-                      newSessionMode === "offline"
-                        ? "border-[#772583] bg-[#f5edf7] text-[#5a1b63]"
-                        : "border-border bg-white text-[#002855] hover:bg-muted/40"
-                    }`}
-                  >
-                    <span className="flex max-w-full items-center gap-1.5 text-xs font-bold">
-                      <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span className="truncate">Offline (In-Person)</span>
-                    </span>
-                    <span className="mt-0.5 text-[11px] font-medium opacity-80 tabular-nums">
-                      {attendanceDefaults.defaultBasePoints} +{" "}
-                      {attendanceDefaults.defaultPunctualityBonus} pts
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={newSessionMode === "online"}
-                    onClick={() => handleModeChange("online")}
-                    className={`flex min-w-0 flex-col items-start rounded-lg border px-3 py-2 text-left transition-colors ${
-                      newSessionMode === "online"
-                        ? "border-[#772583] bg-[#f5edf7] text-[#5a1b63]"
-                        : "border-border bg-white text-[#002855] hover:bg-muted/40"
-                    }`}
-                  >
-                    <span className="flex max-w-full items-center gap-1.5 text-xs font-bold">
-                      <Video className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span className="truncate">Online</span>
-                    </span>
-                    <span className="mt-0.5 text-[11px] font-medium opacity-80 tabular-nums">
-                      {attendanceDefaults.onlineBasePoints} +{" "}
-                      {attendanceDefaults.onlinePunctualityBonus} pts
-                    </span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Session Instructors Multi-Selector */}
-              <div className="min-w-0">
-                <label
-                  htmlFor="session-instructors-combobox"
-                  className="block font-heading text-xs font-bold text-[#002855]"
-                >
-                  Session Instructor(s){" "}
-                  <span className="font-normal text-muted-foreground">
-                    (Required — select one or more)
-                  </span>
-                </label>
-                <p className="mt-0.5 text-[11px] text-muted-foreground">
-                  {effectiveTargetCommitteeId
-                    ? "Choose from this committee's active Committee Heads."
-                    : "Choose from active Master Admins, Directors, or HR Admins."}
-                </p>
-                {modalInstructorOptions.length === 0 ? (
-                  <div className="mt-1.5 rounded-lg border border-[#ffc627]/50 bg-[#fffbeb] px-3 py-2 text-xs text-[#92400e]">
-                    {effectiveTargetCommitteeId
-                      ? "No Committee Heads are assigned to this committee yet. Assign a head in Roster first."
-                      : "No eligible branch-wide instructors (Master Admin, Director, or HR Admin) found in the active season."}
-                  </div>
-                ) : (
-                  <MemberMultiCombobox
-                    id="session-instructors-combobox"
-                    options={modalInstructorOptions}
-                    values={newInstructorIds}
-                    onChange={setNewInstructorIds}
-                    ariaLabel="Session instructors"
-                    placeholder={
-                      effectiveTargetCommitteeId
-                        ? "Search committee heads..."
-                        : "Search masters, directors, or HR admins..."
-                    }
-                    allSelectedPlaceholder="All eligible instructors selected"
-                    emptyText="No matching eligible instructors found."
-                    className="mt-1.5"
-                  />
-                )}
-              </div>
-
-              <div>
-                <label
-                  htmlFor="session-slide-deck-input"
-                  className="block font-heading text-xs font-bold text-[#002855]"
-                >
-                  Slide Deck URL{" "}
-                  <span className="font-normal text-muted-foreground">
-                    {isSlideDeckRequired ? "(Required)" : "(Optional)"}
-                  </span>
-                </label>
-                <Input
-                  id="session-slide-deck-input"
-                  type="url"
-                  required={isSlideDeckRequired}
-                  placeholder="https://docs.google.com/presentation/d/..."
-                  value={newSlideDeckUrl}
-                  onChange={(e) => setNewSlideDeckUrl(e.target.value)}
-                  className="mt-1 h-10 text-sm"
-                />
-              </div>
-
-              {newSessionMode === "online" ? (
-                <div>
-                  <label
-                    htmlFor="session-web-conf-input"
-                    className="block font-heading text-xs font-bold text-[#002855]"
-                  >
-                    Web Conferencing Link{" "}
-                    <span className="font-normal text-muted-foreground">
-                      {isWebConferencingRequired ? "(Required)" : "(Optional)"}
-                    </span>
-                  </label>
-                  <Input
-                    id="session-web-conf-input"
-                    type="url"
-                    required={isWebConferencingRequired}
-                    placeholder="https://meet.google.com/... or Zoom/Teams URL"
-                    value={newWebConferencingUrl}
-                    onChange={(e) => setNewWebConferencingUrl(e.target.value)}
-                    className="mt-1 h-10 text-sm"
-                  />
-                </div>
-              ) : (
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="min-w-0">
-                    <label
-                      htmlFor="session-location-address-input"
-                      className="block font-heading text-xs font-bold text-[#002855]"
-                    >
-                      Location Address{" "}
-                      <span className="font-normal text-muted-foreground">
-                        (Text)
-                      </span>
-                    </label>
-                    <Input
-                      id="session-location-address-input"
-                      type="text"
-                      maxLength={300}
-                      placeholder="e.g. Faculty of Engineering, Hall 204"
-                      value={newLocationAddress}
-                      onChange={(e) => setNewLocationAddress(e.target.value)}
-                      className="mt-1 h-10 text-sm"
-                    />
-                  </div>
-                  <div className="min-w-0">
-                    <label
-                      htmlFor="session-location-url-input"
-                      className="block font-heading text-xs font-bold text-[#002855]"
-                    >
-                      Location Link{" "}
-                      <span className="font-normal text-muted-foreground">
-                        (Maps URL)
-                      </span>
-                    </label>
-                    <Input
-                      id="session-location-url-input"
-                      type="url"
-                      placeholder="https://maps.google.com/..."
-                      value={newLocationUrl}
-                      onChange={(e) => setNewLocationUrl(e.target.value)}
-                      className="mt-1 h-10 text-sm"
-                    />
-                  </div>
-                </div>
-              )}
-
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div>
-                  <label
-                    htmlFor="session-window-select"
-                    className="block font-heading text-xs font-bold text-[#002855]"
-                  >
-                    Check-in Window
-                  </label>
-                  <select
-                    id="session-window-select"
-                    value={newWindowMinutes}
-                    onChange={(e) =>
-                      setNewWindowMinutes(parseInt(e.target.value, 10))
-                    }
-                    className="mt-1 flex h-10 w-full rounded-lg border border-border bg-white px-3 text-xs font-semibold text-[#002855] focus:outline-2 focus:outline-[#772583]"
-                  >
-                    {windowSelectOptions.map((mins) => (
-                      <option key={mins} value={mins}>
-                        {mins === 120 ? "2 Hours" : `${mins} Minutes`}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="session-punctual-input"
-                    className="block font-heading text-xs font-bold text-[#002855]"
-                  >
-                    Punctual Cutoff (min)
-                  </label>
-                  <Input
-                    id="session-punctual-input"
-                    type="number"
-                    min={0}
-                    max={240}
-                    value={newPunctualityCutoff}
-                    onChange={(e) => {
-                      const v = parseInt(e.target.value, 10);
-                      setNewPunctualityCutoff(
-                        Number.isNaN(v) ? 0 : Math.max(0, v)
-                      );
-                    }}
-                    className="mt-1 h-10 text-sm"
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="session-points-input"
-                    className="block font-heading text-xs font-bold text-[#002855]"
-                  >
-                    Base + Bonus
-                  </label>
-                  <div className="mt-1 flex items-center gap-1">
-                    <Input
-                      id="session-points-input"
-                      type="number"
-                      min={0}
-                      max={500}
-                      disabled={!canOverridePoints}
-                      value={newBasePoints}
-                      onChange={(e) => {
-                        const v = parseInt(e.target.value, 10);
-                        setNewBasePoints(Number.isNaN(v) ? 0 : Math.max(0, v));
-                      }}
-                      className="h-10 text-xs disabled:bg-muted disabled:opacity-80"
-                      aria-label="Base points"
-                    />
-                    <span className="text-xs font-bold text-muted-foreground">
-                      +
-                    </span>
-                    <Input
-                      type="number"
-                      min={0}
-                      max={500}
-                      disabled={!canOverridePoints}
-                      value={newPunctualityBonus}
-                      onChange={(e) => {
-                        const v = parseInt(e.target.value, 10);
-                        setNewPunctualityBonus(
-                          Number.isNaN(v) ? 0 : Math.max(0, v)
-                        );
-                      }}
-                      className="h-10 text-xs disabled:bg-muted disabled:opacity-80"
-                      aria-label="Punctuality bonus points"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {createSchedulePreview && (
-                <div
-                  className={`rounded-lg border px-3 py-2 text-[11px] leading-relaxed ${
-                    createSchedulePreview.tone === "warning"
-                      ? "border-[#b45309]/30 bg-[#ffc627]/15 text-[#92400e]"
-                      : createSchedulePreview.tone === "live"
-                        ? "border-[#78be20]/40 bg-[#eaf5dd] text-[#1e6b0a]"
-                        : "border-[#00629b]/25 bg-[#f0f6fa] text-[#002855]"
-                  }`}
-                >
-                  {createSchedulePreview.message}
-                </div>
-              )}
-
-              <div className="flex items-center justify-end gap-2 border-t border-border/70 pt-4">
+              {/* Clean Fixed Footer (No bottom status indicator) */}
+              <div className="flex shrink-0 items-center justify-end gap-2 border-t border-border/70 bg-[#f8f9fb] px-5 py-3.5 sm:px-6">
                 <Button
                   type="button"
                   variant="outline"
                   onClick={() => setShowCreateModal(false)}
-                  className="h-10 px-4 text-xs font-semibold"
+                  className="h-9 px-4 text-xs font-semibold"
                 >
                   Cancel
                 </Button>
                 <Button
                   type="submit"
                   disabled={isSubmitting || !newTitle.trim()}
-                  className="h-10 gap-2 bg-[#772583] px-5 text-xs font-bold text-white hover:bg-[#5a1b63]"
+                  className="h-9 gap-2 bg-[#772583] px-5 text-xs font-bold text-white hover:bg-[#5a1b63]"
                 >
                   <span>{isSubmitting ? "Saving..." : "Save Session"}</span>
                 </Button>
@@ -1863,18 +2156,115 @@ export function AttendanceManagerView({
         </div>
       )}
 
+      {/* Sessions Filter Bar */}
+      {(canFilterAudience || committees.length > 1) && (
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            {canFilterAudience && (
+              <div
+                role="group"
+                aria-label="Filter sessions by audience"
+                className="inline-flex rounded-lg border border-border bg-white p-0.5 shadow-xs"
+              >
+                {(
+                  [
+                    { key: "all", label: "All" },
+                    { key: "members", label: "Members" },
+                    { key: "attendees", label: "Attendees" },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => setAudienceFilter(opt.key)}
+                    className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+                      audienceFilter === opt.key
+                        ? "bg-[#772583] text-white"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {committees.length > 1 && (
+              <select
+                aria-label="Filter sessions by committee"
+                value={committeeFilter}
+                onChange={(e) => setCommitteeFilter(e.target.value)}
+                className="h-9 min-w-0 max-w-full rounded-lg border border-border bg-white px-2.5 text-xs font-semibold text-[#002855] shadow-xs focus:outline-2 focus:outline-[#772583]"
+              >
+                <option value="all">All Committees</option>
+                <option value="branch_wide">Branch-wide</option>
+                {committees.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+          <span className="text-xs text-muted-foreground tabular-nums">
+            Showing{" "}
+            <strong className="text-[#002855]">
+              {
+                sessionList.filter((s) => {
+                  if (canFilterAudience && audienceFilter !== "all") {
+                    const aud = s.audience === "attendees" ? "attendees" : "members";
+                    if (aud !== audienceFilter) return false;
+                  }
+                  if (committees.length > 1 && committeeFilter !== "all") {
+                    if (committeeFilter === "branch_wide") {
+                      if (s.committeeId) return false;
+                    } else if (s.committeeId !== committeeFilter) {
+                      return false;
+                    }
+                  }
+                  return true;
+                }).length
+              }
+            </strong>{" "}
+            of {sessionList.length} sessions
+          </span>
+        </div>
+      )}
+
       {/* Sessions Grid */}
-      {sessionList.length === 0 ? (
-        <Card className="border-border bg-white shadow-xs">
-          <CardContent className="p-8 text-center text-sm text-muted-foreground">
-            {hasMissingCommitteeScope
-              ? "You are not assigned to a committee yet. Ask an HR Admin or Master Admin to assign your committee before managing sessions."
-              : "No sessions scheduled yet for this season."}
-          </CardContent>
-        </Card>
-      ) : (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {sessionList.map((sess) => {
+      {(() => {
+        const visibleSessions = sessionList.filter((s) => {
+          if (canFilterAudience && audienceFilter !== "all") {
+            const aud = s.audience === "attendees" ? "attendees" : "members";
+            if (aud !== audienceFilter) return false;
+          }
+          if (committees.length > 1 && committeeFilter !== "all") {
+            if (committeeFilter === "branch_wide") {
+              if (s.committeeId) return false;
+            } else if (s.committeeId !== committeeFilter) {
+              return false;
+            }
+          }
+          return true;
+        });
+
+        if (visibleSessions.length === 0) {
+          return (
+            <Card className="border-border bg-white shadow-xs">
+              <CardContent className="p-8 text-center text-sm text-muted-foreground">
+                {hasMissingCommitteeScope
+                  ? "You are not assigned to a committee yet. Ask an HR Admin or Master Admin to assign your committee before managing sessions."
+                  : sessionList.length === 0
+                    ? "No sessions scheduled yet for this season."
+                    : "No sessions match the selected filters."}
+              </CardContent>
+            </Card>
+          );
+        }
+
+        return (
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {visibleSessions.map((sess) => {
             const state = getSessionStateAt(sess, nowMs);
             const isLive = state === "live";
             const isScheduled = state === "scheduled";
@@ -1918,6 +2308,11 @@ export function AttendanceManagerView({
                       >
                         {sess.sessionMode === "online" ? "Online" : "Offline"}
                       </Badge>
+                      {sess.audience === "attendees" && (
+                        <Badge className="border border-[#772583]/30 bg-[#f5edf7] font-semibold text-[11px] text-[#772583]">
+                          Attendees
+                        </Badge>
+                      )}
                       {countdown && (
                         <span
                           className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[11px] font-bold ${
@@ -2094,8 +2489,9 @@ export function AttendanceManagerView({
               </Card>
             );
           })}
-        </div>
-      )}
+          </div>
+        );
+      })()}
 
       {/* Per-Session Keyboard-Friendly Attendance Sheet Modal */}
       {sheetSession && (() => {
@@ -2134,7 +2530,7 @@ export function AttendanceManagerView({
           onClick={(e) => {
             if (e.target === e.currentTarget) setSheetSession(null);
           }}
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 backdrop-blur-xs sm:items-center sm:p-4 lg:p-6"
+          className="fixed inset-0 z-50 m-0! flex items-end justify-center bg-black/60 p-0 backdrop-blur-xs sm:items-center sm:p-4 lg:p-6"
         >
           <div className="relative flex h-[94dvh] w-full max-w-6xl flex-col overflow-hidden rounded-t-2xl border border-border bg-white shadow-2xl sm:h-auto sm:max-h-[90vh] sm:rounded-2xl">
             {/* Compact Sticky Header */}
@@ -2606,7 +3002,7 @@ export function AttendanceManagerView({
           onClick={(e) => {
             if (e.target === e.currentTarget) setLiveCheckinSessionId(null);
           }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
+          className="fixed inset-0 z-50 m-0! flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
         >
           <div className="relative flex max-h-[90vh] w-full max-w-lg flex-col items-center overflow-y-auto rounded-2xl border border-border bg-white p-5 text-center shadow-2xl sm:p-8">
             <button
@@ -2894,7 +3290,7 @@ export function AttendanceManagerView({
           onClick={(e) => {
             if (e.target === e.currentTarget) setPendingReopenPrompt(null);
           }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 m-0! flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
         >
           <div className="relative max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-border bg-white p-6 shadow-2xl">
             <button

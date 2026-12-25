@@ -24,7 +24,9 @@ export default async function MemberPortalLayout({
       getMemberProfile(session.participantId),
       getOperationalUserProfile(
         session.participantId,
-        session.trackedCommitteeId
+        session.trackedCommitteeId,
+        session.trackedAudience,
+        session.instructedCommitteeId
       ),
       listEligibleContextsForPerson(session.personId),
       getMemberNavNotifications(session.participantId, session.personId),
@@ -64,6 +66,8 @@ export default async function MemberPortalLayout({
       contexts={toContextPickerOptions(eligibleContexts)}
       activeMembershipId={session.participantId}
       activeTrackedCommitteeId={session.trackedCommitteeId ?? null}
+      activeTrackedAudience={session.trackedAudience ?? null}
+      activeInstructedCommitteeId={session.instructedCommitteeId ?? null}
       navBadges={navBadges}
       showEventsWorkspace={showEventsWorkspace}
     >

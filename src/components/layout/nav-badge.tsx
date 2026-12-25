@@ -117,26 +117,26 @@ export function useResolvedNavBadges(
   }, [navBadges, seenSnapshot]);
 }
 
+const HIGH_PRIORITY_PILL = {
+  normal: "bg-[#772583] text-white",
+  active: "bg-white text-[#772583]",
+  compact: "bg-[#772583] text-white",
+};
+
+const LOW_PRIORITY_COUNT = {
+  normal: "bg-transparent text-muted-foreground",
+  active: "bg-transparent text-white/85",
+  compact: "border border-border bg-white text-muted-foreground",
+};
+
 const PILL_STYLES: Record<
   NavBadgeTone,
-  { normal: string; active: string }
+  { normal: string; active: string; compact: string }
 > = {
-  purple: {
-    normal: "bg-[#772583] text-white",
-    active: "bg-white text-[#772583]",
-  },
-  red: {
-    normal: "bg-[#ba0c2f] text-white",
-    active: "bg-white text-[#ba0c2f]",
-  },
-  amber: {
-    normal: "bg-[#ffc627] text-[#002855]",
-    active: "bg-[#ffc627] text-[#002855]",
-  },
-  green: {
-    normal: "bg-[#1e6b0a] text-white",
-    active: "bg-white text-[#1e6b0a]",
-  },
+  red: HIGH_PRIORITY_PILL,
+  green: HIGH_PRIORITY_PILL,
+  purple: HIGH_PRIORITY_PILL,
+  amber: LOW_PRIORITY_COUNT,
 };
 
 export function NavBadgePill({
@@ -152,9 +152,8 @@ export function NavBadgePill({
 }) {
   if (!badge || badge.count <= 0) return null;
 
-  const toneStyle = active
-    ? PILL_STYLES[badge.tone].active
-    : PILL_STYLES[badge.tone].normal;
+  const style = PILL_STYLES[badge.tone];
+  const toneStyle = active ? style.active : style.normal;
   const text = formatBadgeCount(badge.count);
 
   if (compact) {
@@ -163,7 +162,7 @@ export function NavBadgePill({
         aria-label={badge.label ?? `${badge.count} pending`}
         className={cn(
           "inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 font-mono text-[9px] leading-none font-bold tabular-nums shadow-2xs",
-          PILL_STYLES[badge.tone].normal,
+          style.compact,
           className
         )}
       >
@@ -176,7 +175,7 @@ export function NavBadgePill({
     <span
       title={badge.label}
       className={cn(
-        "ml-auto inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 font-mono text-[10px] leading-none font-bold tabular-nums",
+        "ml-auto inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 font-mono text-[11px] leading-none font-semibold tabular-nums",
         toneStyle,
         className
       )}

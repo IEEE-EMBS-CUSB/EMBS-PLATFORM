@@ -24,12 +24,15 @@ describe("HR member multi-committee tracking schema & migration 0019", () => {
         "season_id",
         "membership_id",
         "committee_id",
+        "audience",
         "created_at",
       ])
     );
 
     const uniqueIdx = cfg.indexes.find(
-      (idx) => idx.config.unique && idx.config.name === "hr_tracked_committees_membership_committee_uniq"
+      (idx) =>
+        idx.config.unique &&
+        idx.config.name === "hr_tracked_committees_membership_committee_audience_uniq"
     );
     expect(uniqueIdx).toBeDefined();
   });

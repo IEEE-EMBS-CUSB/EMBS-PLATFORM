@@ -21,9 +21,15 @@ export async function getActorContext(): Promise<ActorContext | null> {
 
   const profile = await getOperationalUserProfile(
     session.participantId,
-    session.trackedCommitteeId
+    session.trackedCommitteeId,
+    session.trackedAudience,
+    session.instructedCommitteeId
   );
-  if (!profile || !isOperationalRole(profile.role)) return null;
+  const isInstructor =
+    profile?.role === "member" && Boolean(profile.instructedCommitteeId);
+  if (!profile || (!isOperationalRole(profile.role) && !isInstructor)) {
+    return null;
+  }
 
   return {
     sessionId: session.sessionId,

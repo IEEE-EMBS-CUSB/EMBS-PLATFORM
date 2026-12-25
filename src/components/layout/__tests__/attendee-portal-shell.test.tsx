@@ -24,7 +24,7 @@ describe("Attendee PortalShell", () => {
     cleanup();
   });
 
-  it("renders only attendee navigation links and logout without member-only sections or public IDs", () => {
+  it("renders attendee navigation links and logout without member-only sections or public IDs", () => {
     render(
       <PortalShell
         portalType="attendee"
@@ -44,19 +44,20 @@ describe("Attendee PortalShell", () => {
       screen.getByRole("navigation", { name: /mobile navigation/i })
     ).toBeInTheDocument();
 
-    for (const label of ["Dashboard", "Attendance", "Assignments"]) {
+    for (const label of [
+      "Dashboard",
+      "Performance",
+      "Attendance",
+      "Assignments",
+      "Tasks",
+      "Feedback",
+    ]) {
       expect(
         screen.getAllByRole("link", { name: label }).length
       ).toBeGreaterThanOrEqual(1);
     }
 
-    for (const forbiddenLabel of [
-      "Performance",
-      "Activities",
-      "Evaluations",
-      "Feedback",
-      "Tasks",
-    ]) {
+    for (const forbiddenLabel of ["Activities", "Evaluations"]) {
       expect(
         screen.queryByRole("link", { name: forbiddenLabel })
       ).not.toBeInTheDocument();
@@ -94,7 +95,7 @@ describe("Attendee PortalShell", () => {
 
     const header = screen.getByRole("banner");
     const switcher = within(header).getByRole("button", {
-      name: /switch role or view: robotics · attendee · attendee portal/i,
+      name: /switch role or view: robotics · attendee$/i,
     });
     await user.click(switcher);
 

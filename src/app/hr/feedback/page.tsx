@@ -7,7 +7,9 @@ import {
   canAwardBonus,
   canIssueFeedbackWarnings,
   canViewHiddenFeedback,
+  getAllowedOperationalAudiences,
   getOperationalCommitteeScope,
+  isAttendeeInstructorContext,
 } from "@/lib/permissions";
 import {
   DEFAULT_SEASON_SETTINGS,
@@ -26,34 +28,32 @@ import { and, desc, eq, inArray, notInArray } from "drizzle-orm";
 
 export default async function HrFeedbackPage() {
   const { profile } = await requireHrModule("feedback");
+  const allowedAudiences = getAllowedOperationalAudiences(profile);
+  const canFilterAudience = allowedAudiences.length > 1;
+  const isAttendeeInstructor = isAttendeeInstructorContext(profile);
 
   let members: Array<{
     id: string;
     fullName: string;
     committeeName: string;
     email: string;
+    phoneNumber?: string | null;
+    role?: string;
+    roleLabel?: string;
     canAwardPoints?: boolean;
   }> = [];
   let feedbackList: FeedbackItem[] = [];
+  let dbCommitteesList: Array<{ id: string; name: string }> = [];
   let feedbackCaps: SeasonFeedbackSettings = DEFAULT_SEASON_SETTINGS.feedback;
 
   const canCreateWarning = canIssueFeedbackWarnings(profile.role);
   const canSeeHidden = canViewHiddenFeedback(profile.role);
   const isCommitteeScoped =
-    profile.role === "committee_head" || profile.role === "hr_member";
+    profile.role === "committee_head" ||
+    profile.role === "hr_member" ||
+    isAttendeeInstructor;
   const operationalCommitteeId = getOperationalCommitteeScope(profile);
-  const canAwardPoints =
-    profile.role !== "director" &&
-    canAwardBonus(
-      {
-        id: profile.id,
-        email: profile.email,
-        role: profile.role,
-        committeeId: profile.committeeId,
-        trackedCommitteeId: profile.trackedCommitteeId,
-      },
-      operationalCommitteeId
-    );
+  const canAwardPoints = profile.role !== "director";
   const isTrackDirector =
     profile.role === "director" && Boolean(profile.managedTrackId);
 
@@ -90,7 +90,12 @@ export default async function HrFeedbackPage() {
         db
           .select()
           .from(schema.committees)
-          .where(eq(schema.committees.seasonId, seasonId)),
+          .where(
+            and(
+              eq(schema.committees.seasonId, seasonId),
+              eq(schema.committees.isActive, true)
+            )
+          ),
       ]);
 
       const commMap = new Map(dbCommittees.map((c) => [c.id, c.name]));
@@ -118,10 +123,31 @@ export default async function HrFeedbackPage() {
           )
         : null;
 
+      dbCommitteesList = isCommitteeScoped
+        ? dbCommittees
+            .filter(
+              (c) =>
+                operationalCommitteeId !== null &&
+                c.id === operationalCommitteeId
+            )
+            .map((c) => ({ id: c.id, name: c.name }))
+        : directorTrackCommitteeIds
+          ? dbCommittees
+              .filter((c) => directorTrackCommitteeIds.has(c.id))
+              .map((c) => ({ id: c.id, name: c.name }))
+          : dbCommittees.map((c) => ({ id: c.id, name: c.name }));
+
       const targetableMembers = allSeasonMembers.filter((m) => {
         if (!m.isActive || !m.personActive) return false;
         if (ownMembershipIdSet.has(m.id)) return false;
-        if (profile.role === "committee_head" && m.role !== "member") {
+        const memberAud: schema.OperationalAudience =
+          m.role === "attendee" ? "attendees" : "members";
+        if (!allowedAudiences.includes(memberAud)) return false;
+        if (
+          profile.role === "committee_head" &&
+          m.role !== "member" &&
+          m.role !== "attendee"
+        ) {
           return false;
         }
         if (isCommitteeScoped) {
@@ -145,6 +171,8 @@ export default async function HrFeedbackPage() {
         role: profile.role,
         committeeId: profile.committeeId,
         trackedCommitteeId: profile.trackedCommitteeId,
+        trackedAudience: profile.trackedAudience,
+        instructedCommitteeId: profile.instructedCommitteeId,
       };
 
       const roleLabels: Record<string, string> = {
@@ -170,87 +198,73 @@ export default async function HrFeedbackPage() {
             : "Unassigned",
           canAwardPoints:
             canAwardPoints &&
-            m.role !== "attendee" &&
             canAwardBonus(actorPermCtx, m.committeeId, m.role),
         }))
         .sort((a, b) => a.fullName.localeCompare(b.fullName));
 
-      // Data-layer privacy:
-      // 1) Users NEVER receive feedback about any of their own hats here.
-      // 2) Hidden HR notes (isPublished === false) are ONLY queried for roles with
-      //    canViewHiddenFeedback (master_admin, director, hr_admin, hr_member).
-      //    Committee heads strictly receive isPublished === true rows at the SQL layer.
       let dbFeedback: (typeof schema.hrFeedback.$inferSelect)[] = [];
       const scopedMemberIds = targetableMembers.map((m) => m.id);
-      const isSubsetScoped =
-        isCommitteeScoped || Boolean(directorTrackCommitteeIds);
 
-      if (canSeeHidden) {
-        if (isSubsetScoped) {
-          if (scopedMemberIds.length > 0) {
-            dbFeedback = await db
-              .select()
-              .from(schema.hrFeedback)
-              .where(
-                and(
-                  eq(schema.hrFeedback.seasonId, seasonId),
-                  notInArray(schema.hrFeedback.membershipId, ownMembershipIds),
-                  inArray(schema.hrFeedback.membershipId, scopedMemberIds)
-                )
-              )
-              .orderBy(desc(schema.hrFeedback.createdAt));
-          }
-        } else {
+      if (scopedMemberIds.length > 0) {
+        if (canSeeHidden) {
           dbFeedback = await db
             .select()
             .from(schema.hrFeedback)
             .where(
               and(
                 eq(schema.hrFeedback.seasonId, seasonId),
-                notInArray(schema.hrFeedback.membershipId, ownMembershipIds)
+                notInArray(schema.hrFeedback.membershipId, ownMembershipIds),
+                inArray(schema.hrFeedback.membershipId, scopedMemberIds)
+              )
+            )
+            .orderBy(desc(schema.hrFeedback.createdAt));
+        } else if (
+          profile.role === "committee_head" ||
+          isAttendeeInstructor
+        ) {
+          dbFeedback = await db
+            .select()
+            .from(schema.hrFeedback)
+            .where(
+              and(
+                eq(schema.hrFeedback.seasonId, seasonId),
+                eq(schema.hrFeedback.isPublished, true),
+                notInArray(schema.hrFeedback.membershipId, ownMembershipIds),
+                inArray(schema.hrFeedback.membershipId, scopedMemberIds)
               )
             )
             .orderBy(desc(schema.hrFeedback.createdAt));
         }
-      } else if (profile.role === "committee_head" && scopedMemberIds.length > 0) {
-        dbFeedback = await db
-          .select()
-          .from(schema.hrFeedback)
-          .where(
-            and(
-              eq(schema.hrFeedback.seasonId, seasonId),
-              eq(schema.hrFeedback.isPublished, true),
-              notInArray(schema.hrFeedback.membershipId, ownMembershipIds),
-              inArray(schema.hrFeedback.membershipId, scopedMemberIds)
-            )
-          )
-          .orderBy(desc(schema.hrFeedback.createdAt));
       }
 
-      feedbackList = dbFeedback.map((f) => ({
-        id: f.id,
-        membershipId: f.membershipId,
-        memberName: memberMap.get(f.membershipId)?.fullName ?? "Unknown",
-        memberEmail: memberMap.get(f.membershipId)?.email ?? "",
-        committeeName:
-          commMap.get(memberMap.get(f.membershipId)?.committeeId ?? "") ??
-          "Unassigned",
-        category: inferFeedbackCategory({
-          category: f.category,
+      feedbackList = dbFeedback.map((f) => {
+        const target = memberMap.get(f.membershipId);
+        return {
+          id: f.id,
+          membershipId: f.membershipId,
+          memberName: target?.fullName ?? "Unknown",
+          memberEmail: target?.email ?? "",
+          committeeId: target?.committeeId ?? null,
+          committeeName:
+            commMap.get(target?.committeeId ?? "") ?? "Unassigned",
+          audience: target?.role === "attendee" ? "attendees" : "members",
+          category: inferFeedbackCategory({
+            category: f.category,
+            isPublished: f.isPublished,
+            isWarning: f.isWarning,
+          }),
+          pointsDelta: f.pointsDelta ?? 0,
+          content: f.content,
           isPublished: f.isPublished,
           isWarning: f.isWarning,
-        }),
-        pointsDelta: f.pointsDelta ?? 0,
-        content: f.content,
-        isPublished: f.isPublished,
-        isWarning: f.isWarning,
-        createdByName: authorMap.get(f.createdBy) ?? "HR Team",
-        createdAt: f.createdAt.toISOString(),
-        canEdit:
-          profile.role === "master_admin" ||
-          profile.role === "hr_admin" ||
-          f.createdBy === profile.id,
-      }));
+          createdByName: authorMap.get(f.createdBy) ?? "HR Team",
+          createdAt: f.createdAt.toISOString(),
+          canEdit:
+            profile.role === "master_admin" ||
+            profile.role === "hr_admin" ||
+            f.createdBy === profile.id,
+        };
+      });
     }
   } catch {
     // DB offline
@@ -264,6 +278,8 @@ export default async function HrFeedbackPage() {
       canAwardPoints={canAwardPoints}
       feedbackCaps={feedbackCaps}
       currentUserName={profile.fullName}
+      canFilterAudience={canFilterAudience}
+      committees={dbCommitteesList}
       onAddFeedback={addHrFeedbackAction}
       onUpdateFeedback={updateHrFeedbackAction}
       onDeleteFeedback={deleteHrFeedbackAction}

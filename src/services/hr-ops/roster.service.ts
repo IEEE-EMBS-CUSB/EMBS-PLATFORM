@@ -5,11 +5,17 @@ import { resetPersonPassword } from "@/services/auth-password.service";
 import { hashPassword, getDefaultMemberPassword } from "@/lib/password";
 import { normalizeEmail, type MembershipRole } from "@/lib/auth-helpers";
 import { normalizePhoneNumber } from "@/lib/phone";
-import { canAssignRoles, canAssignHrCommittees } from "@/lib/permissions";
+import {
+  canAssignAttendeeInstructors,
+  canAssignHrCommittees,
+  canAssignRoles,
+} from "@/lib/permissions";
 import { parseRosterCsv } from "@/services/hr.service";
 import { ensureHrCommitteeForSeason } from "./committees.service";
 import {
+  getDirectorTrackCommitteeIds,
   isSamePersonOrMembership,
+  resolveActiveSeason,
   resolveMutableSeason,
   sanitizeDbError,
 } from "./helpers";
@@ -32,6 +38,7 @@ export interface RosterActor {
     personId?: string;
     role: MembershipRole;
     committeeId?: string | null;
+    managedTrackId?: string | null;
   };
 }
 
@@ -1030,9 +1037,14 @@ export async function assignMemberCommitteeAsActor(
   }
 }
 
-export async function assignHrTrackedCommitteesAsActor(
+export interface HrTrackedScopeInput {
+  committeeId: string;
+  audience: schema.OperationalAudience;
+}
+
+export async function assignHrTrackedScopesAsActor(
   memberId: string,
-  committeeIds: string[],
+  scopes: HrTrackedScopeInput[],
   actor: RosterActor
 ) {
   if (
@@ -1041,7 +1053,7 @@ export async function assignHrTrackedCommitteesAsActor(
   ) {
     return {
       ok: false,
-      error: "Unauthorized: cannot assign HR tracked committees.",
+      error: "Unauthorized: cannot assign HR tracked scopes.",
     };
   }
   try {
@@ -1055,7 +1067,7 @@ export async function assignHrTrackedCommitteesAsActor(
     if (target.role !== "hr_member") {
       return {
         ok: false,
-        error: "Multiple tracked committees can only be assigned to HR Members.",
+        error: "Tracked scopes can only be assigned to HR Members.",
       };
     }
 
@@ -1063,26 +1075,31 @@ export async function assignHrTrackedCommitteesAsActor(
     if (!seasonRes.ok) return { ok: false, error: seasonRes.error };
 
     const hrComm = await ensureHrCommitteeForSeason(target.seasonId);
-    const uniqueRequested = Array.from(
-      new Set(
-        (committeeIds ?? [])
-          .map((id) => id?.trim())
-          .filter((id): id is string => Boolean(id) && id !== hrComm.id)
-      )
+    const dedupMap = new Map<string, HrTrackedScopeInput>();
+    for (const s of scopes ?? []) {
+      const cid = s?.committeeId?.trim();
+      const aud: schema.OperationalAudience =
+        s?.audience === "attendees" ? "attendees" : "members";
+      if (!cid || cid === hrComm.id) continue;
+      dedupMap.set(`${cid}:${aud}`, { committeeId: cid, audience: aud });
+    }
+    const uniqueScopes = Array.from(dedupMap.values());
+    const uniqueCommitteeIds = Array.from(
+      new Set(uniqueScopes.map((s) => s.committeeId))
     );
 
-    if (uniqueRequested.length > 0) {
+    if (uniqueCommitteeIds.length > 0) {
       const validComms = await db
         .select({ id: schema.committees.id })
         .from(schema.committees)
         .where(
           and(
-            inArray(schema.committees.id, uniqueRequested),
+            inArray(schema.committees.id, uniqueCommitteeIds),
             eq(schema.committees.seasonId, target.seasonId),
             eq(schema.committees.isActive, true)
           )
         );
-      if (validComms.length !== uniqueRequested.length) {
+      if (validComms.length !== uniqueCommitteeIds.length) {
         return {
           ok: false,
           error: "One or more selected committees were not found in this season.",
@@ -1095,7 +1112,7 @@ export async function assignHrTrackedCommitteesAsActor(
         .update(schema.rosterMemberships)
         .set({
           committeeId: hrComm.id,
-          trackedCommitteeId: uniqueRequested[0] ?? null,
+          trackedCommitteeId: uniqueScopes[0]?.committeeId ?? null,
         })
         .where(eq(schema.rosterMemberships.id, memberId));
 
@@ -1103,27 +1120,47 @@ export async function assignHrTrackedCommitteesAsActor(
         .delete(schema.hrMemberTrackedCommittees)
         .where(eq(schema.hrMemberTrackedCommittees.membershipId, memberId));
 
-      if (uniqueRequested.length > 0) {
+      if (uniqueScopes.length > 0) {
         await tx
           .insert(schema.hrMemberTrackedCommittees)
           .values(
-            uniqueRequested.map((tcId) => ({
+            uniqueScopes.map((s) => ({
               seasonId: target.seasonId,
               membershipId: memberId,
-              committeeId: tcId,
+              committeeId: s.committeeId,
+              audience: s.audience,
             }))
           )
           .onConflictDoNothing();
       }
     });
 
-    return { ok: true, trackedCommitteeIds: uniqueRequested };
+    return {
+      ok: true,
+      trackedCommitteeIds: uniqueCommitteeIds,
+      trackedScopes: uniqueScopes,
+    };
   } catch (err: unknown) {
     return {
       ok: false,
-      error: sanitizeDbError(err, "Failed to update HR tracked committees."),
+      error: sanitizeDbError(err, "Failed to update HR tracked scopes."),
     };
   }
+}
+
+export async function assignHrTrackedCommitteesAsActor(
+  memberId: string,
+  committeeIds: string[],
+  actor: RosterActor
+) {
+  return assignHrTrackedScopesAsActor(
+    memberId,
+    (committeeIds ?? []).map((committeeId) => ({
+      committeeId,
+      audience: "members" as const,
+    })),
+    actor
+  );
 }
 
 export async function assignDirectorTrackAsActor(
@@ -1447,6 +1484,390 @@ export async function updatePersonInfoAsActor(
     return {
       ok: false,
       error: sanitizeDbError(err, "Failed to update person details."),
+    };
+  }
+}
+
+/**
+ * Assigns an active `member` as a Workshop Instructor for a committee's `attendees` audience.
+ * Callable by `master_admin`, overseeing `director` (managed track), or the committee's `committee_head`.
+ */
+export async function assignCommitteeAttendeeInstructorAsActor(
+  input: {
+    committeeId: string;
+    membershipId: string;
+  },
+  actor: RosterActor
+): Promise<{ ok: boolean; id?: string; error?: string }> {
+  if (
+    !canAssignAttendeeInstructors(
+      {
+        role: actor.profile.role,
+        committeeId: actor.profile.committeeId ?? null,
+      },
+      input.committeeId
+    )
+  ) {
+    return {
+      ok: false,
+      error:
+        "Unauthorized: only Master Admin, overseeing Directors, or the Committee Head can assign workshop instructors.",
+    };
+  }
+
+  try {
+    const seasonRes = await resolveActiveSeason();
+    if (!seasonRes.ok) return { ok: false, error: seasonRes.error };
+    const seasonId = seasonRes.season.id;
+
+    const directorTrackIds = await getDirectorTrackCommitteeIds(
+      seasonId,
+      actor.profile.role,
+      actor.profile.managedTrackId
+    );
+    if (directorTrackIds && !directorTrackIds.has(input.committeeId)) {
+      return {
+        ok: false,
+        error:
+          "Unauthorized: Track Directors can only assign workshop instructors within their managed track.",
+      };
+    }
+
+    const [committee] = await db
+      .select({ id: schema.committees.id })
+      .from(schema.committees)
+      .where(
+        and(
+          eq(schema.committees.id, input.committeeId),
+          eq(schema.committees.seasonId, seasonId),
+          eq(schema.committees.isActive, true)
+        )
+      )
+      .limit(1);
+    if (!committee) {
+      return { ok: false, error: "Committee not found in the active season." };
+    }
+
+    const [member] = await db
+      .select({
+        id: schema.rosterMemberships.id,
+        role: schema.rosterMemberships.role,
+        committeeId: schema.rosterMemberships.committeeId,
+        isActive: schema.rosterMemberships.isActive,
+        personIsActive: schema.persons.isActive,
+      })
+      .from(schema.rosterMemberships)
+      .innerJoin(
+        schema.persons,
+        eq(schema.rosterMemberships.personId, schema.persons.id)
+      )
+      .where(
+        and(
+          eq(schema.rosterMemberships.id, input.membershipId),
+          eq(schema.rosterMemberships.seasonId, seasonId)
+        )
+      )
+      .limit(1);
+
+    if (!member || !member.isActive || !member.personIsActive) {
+      return { ok: false, error: "Active member not found in the active season." };
+    }
+    if (member.role !== "member") {
+      return {
+        ok: false,
+        error:
+          "Only regular committee members can be assigned as Workshop Instructors (heads and directors already have access).",
+      };
+    }
+    if (member.committeeId !== committee.id) {
+      return {
+        ok: false,
+        error:
+          "Workshop instructors must belong to the selected committee.",
+      };
+    }
+
+    const [inserted] = await db
+      .insert(schema.committeeAttendeeInstructors)
+      .values({
+        seasonId,
+        committeeId: committee.id,
+        membershipId: member.id,
+        assignedBy: actor.profile.id ?? null,
+      })
+      .onConflictDoNothing()
+      .returning({ id: schema.committeeAttendeeInstructors.id });
+
+    return { ok: true, id: inserted?.id };
+  } catch (err: unknown) {
+    return {
+      ok: false,
+      error: sanitizeDbError(err, "Failed to assign workshop instructor."),
+    };
+  }
+}
+
+export async function removeCommitteeAttendeeInstructorAsActor(
+  input: {
+    committeeId: string;
+    membershipId: string;
+  },
+  actor: RosterActor
+): Promise<{ ok: boolean; error?: string }> {
+  if (
+    !canAssignAttendeeInstructors(
+      {
+        role: actor.profile.role,
+        committeeId: actor.profile.committeeId ?? null,
+      },
+      input.committeeId
+    )
+  ) {
+    return {
+      ok: false,
+      error:
+        "Unauthorized: only Master Admin, overseeing Directors, or the Committee Head can remove workshop instructors.",
+    };
+  }
+
+  try {
+    const seasonRes = await resolveActiveSeason();
+    if (!seasonRes.ok) return { ok: false, error: seasonRes.error };
+
+    const directorTrackIds = await getDirectorTrackCommitteeIds(
+      seasonRes.season.id,
+      actor.profile.role,
+      actor.profile.managedTrackId
+    );
+    if (directorTrackIds && !directorTrackIds.has(input.committeeId)) {
+      return {
+        ok: false,
+        error:
+          "Unauthorized: Track Directors can only manage workshop instructors within their managed track.",
+      };
+    }
+
+    await db
+      .delete(schema.committeeAttendeeInstructors)
+      .where(
+        and(
+          eq(schema.committeeAttendeeInstructors.seasonId, seasonRes.season.id),
+          eq(schema.committeeAttendeeInstructors.committeeId, input.committeeId),
+          eq(schema.committeeAttendeeInstructors.membershipId, input.membershipId)
+        )
+      );
+
+    return { ok: true };
+  } catch (err: unknown) {
+    return {
+      ok: false,
+      error: sanitizeDbError(err, "Failed to remove workshop instructor."),
+    };
+  }
+}
+
+/**
+ * Enrolls approved registrants from an Event campaign into a committee as active
+ * `attendee` memberships in the active season. Idempotently reuses existing `persons`
+ * by email/phone and links `event_registrations.enrolled_membership_id`.
+ */
+export async function enrollCampaignRegistrantsAsAttendeesAsActor(
+  input: {
+    campaignId: string;
+    committeeId: string;
+    registrationIds?: string[];
+  },
+  actor: RosterActor
+): Promise<{
+  ok: boolean;
+  enrolledCount?: number;
+  skippedCount?: number;
+  createdAccounts?: Array<{
+    fullName: string;
+    email: string;
+    tempPassword: string;
+    membershipId: string;
+  }>;
+  error?: string;
+}> {
+  if (!canAssignRoles(actor.profile.role)) {
+    return {
+      ok: false,
+      error:
+        "Unauthorized: only Master Admin can enroll event registrants as workshop attendees.",
+    };
+  }
+
+  try {
+    const seasonRes = await resolveActiveSeason();
+    if (!seasonRes.ok) return { ok: false, error: seasonRes.error };
+    const seasonId = seasonRes.season.id;
+
+    const [committee] = await db
+      .select({ id: schema.committees.id })
+      .from(schema.committees)
+      .where(
+        and(
+          eq(schema.committees.id, input.committeeId),
+          eq(schema.committees.seasonId, seasonId),
+          eq(schema.committees.isActive, true)
+        )
+      )
+      .limit(1);
+    if (!committee) {
+      return { ok: false, error: "Selected committee was not found in the active season." };
+    }
+
+    const registrations = await db
+      .select({
+        id: schema.eventRegistrations.id,
+        name: schema.eventRegistrations.name,
+        email: schema.eventRegistrations.email,
+        phone: schema.eventRegistrations.phone,
+        approvedAt: schema.eventRegistrations.approvedAt,
+        enrolledMembershipId: schema.eventRegistrations.enrolledMembershipId,
+      })
+      .from(schema.eventRegistrations)
+      .where(
+        input.registrationIds && input.registrationIds.length > 0
+          ? and(
+              eq(schema.eventRegistrations.campaignId, input.campaignId),
+              inArray(schema.eventRegistrations.id, input.registrationIds)
+            )
+          : eq(schema.eventRegistrations.campaignId, input.campaignId)
+      );
+
+    const eligibleRegs = registrations.filter((r) => Boolean(r.approvedAt));
+    let enrolledCount = 0;
+    let skippedCount = 0;
+    const createdAccounts: Array<{
+      fullName: string;
+      email: string;
+      tempPassword: string;
+      membershipId: string;
+    }> = [];
+
+    for (const reg of eligibleRegs) {
+      const normalizedEmail = normalizeEmail(reg.email);
+      if (!normalizedEmail || !normalizedEmail.includes("@")) {
+        skippedCount += 1;
+        continue;
+      }
+
+      const normalizedPhone = reg.phone ? normalizePhoneNumber(reg.phone) : null;
+
+      let [person] = await db
+        .select()
+        .from(schema.persons)
+        .where(eq(schema.persons.email, normalizedEmail))
+        .limit(1);
+
+      let newTempPassword: string | null = null;
+      if (!person) {
+        const defaultPw = getDefaultMemberPassword();
+        const pwHash = await hashPassword(defaultPw);
+        // Only attach normalized phone if unused by another person
+        let safePhone = normalizedPhone;
+        if (safePhone) {
+          const [conflict] = await db
+            .select({ id: schema.persons.id })
+            .from(schema.persons)
+            .where(eq(schema.persons.phoneNumber, safePhone))
+            .limit(1);
+          if (conflict) safePhone = null;
+        }
+        const [created] = await db
+          .insert(schema.persons)
+          .values({
+            email: normalizedEmail,
+            phoneNumber: safePhone,
+            fullName: reg.name.trim() || normalizedEmail,
+            passwordHash: pwHash,
+            mustChangePassword: true,
+            isActive: true,
+          })
+          .returning();
+        person = created;
+        newTempPassword = defaultPw;
+      } else if (!person.isActive) {
+        await db
+          .update(schema.persons)
+          .set({ isActive: true, updatedAt: new Date() })
+          .where(eq(schema.persons.id, person.id));
+      }
+
+      const [existingHat] = await db
+        .select({
+          id: schema.rosterMemberships.id,
+          isActive: schema.rosterMemberships.isActive,
+        })
+        .from(schema.rosterMemberships)
+        .where(
+          and(
+            eq(schema.rosterMemberships.seasonId, seasonId),
+            eq(schema.rosterMemberships.personId, person.id),
+            eq(schema.rosterMemberships.role, "attendee"),
+            eq(schema.rosterMemberships.committeeId, committee.id)
+          )
+        )
+        .limit(1);
+
+      let membershipId: string;
+      if (existingHat) {
+        membershipId = existingHat.id;
+        if (!existingHat.isActive) {
+          await db
+            .update(schema.rosterMemberships)
+            .set({ isActive: true })
+            .where(eq(schema.rosterMemberships.id, existingHat.id));
+          enrolledCount += 1;
+        } else {
+          skippedCount += 1;
+        }
+      } else {
+        const [createdHat] = await db
+          .insert(schema.rosterMemberships)
+          .values({
+            seasonId,
+            personId: person.id,
+            committeeId: committee.id,
+            role: "attendee",
+            isActive: true,
+          })
+          .returning({ id: schema.rosterMemberships.id });
+        membershipId = createdHat.id;
+        enrolledCount += 1;
+        if (newTempPassword) {
+          createdAccounts.push({
+            fullName: person.fullName,
+            email: person.email,
+            tempPassword: newTempPassword,
+            membershipId,
+          });
+        }
+      }
+
+      if (reg.enrolledMembershipId !== membershipId) {
+        await db
+          .update(schema.eventRegistrations)
+          .set({ enrolledMembershipId: membershipId })
+          .where(eq(schema.eventRegistrations.id, reg.id));
+      }
+    }
+
+    await db
+      .update(schema.campaigns)
+      .set({ targetCommitteeId: committee.id })
+      .where(eq(schema.campaigns.id, input.campaignId));
+
+    return { ok: true, enrolledCount, skippedCount, createdAccounts };
+  } catch (err: unknown) {
+    return {
+      ok: false,
+      error: sanitizeDbError(
+        err,
+        "Failed to enroll campaign registrants as attendees."
+      ),
     };
   }
 }

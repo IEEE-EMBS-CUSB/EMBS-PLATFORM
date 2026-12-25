@@ -12,7 +12,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import { persons, seasons } from "../schema";
+import { committees, persons, rosterMemberships, seasons } from "../schema";
 
 // ============================================================================
 // Types for JSONB Configs & Verification Maps
@@ -145,6 +145,10 @@ export const campaigns = pgTable(
     seasonId: uuid("season_id").references(() => seasons.id, {
       onDelete: "set null",
     }),
+    targetCommitteeId: uuid("target_committee_id").references(
+      () => committees.id,
+      { onDelete: "set null" }
+    ),
     clonedFromCampaignId: uuid("cloned_from_campaign_id"),
     slug: text("slug").notNull(),
     title: text("title").notNull(),
@@ -350,12 +354,19 @@ export const eventRegistrations = pgTable(
     lastEmailStatus: text("last_email_status"), // "sent" | "skipped_testing" | "failed"
     lastEmailAt: timestamp("last_email_at", { withTimezone: true, mode: "date" }),
     lastEmailError: text("last_email_error"),
+    enrolledMembershipId: uuid("enrolled_membership_id").references(
+      () => rosterMemberships.id,
+      { onDelete: "set null" }
+    ),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
       .defaultNow()
       .notNull(),
   },
   (table) => [
     index("event_registrations_campaign_id_idx").on(table.campaignId),
+    index("event_registrations_enrolled_membership_id_idx").on(
+      table.enrolledMembershipId
+    ),
     index("event_registrations_created_at_idx").on(
       table.campaignId,
       table.createdAt

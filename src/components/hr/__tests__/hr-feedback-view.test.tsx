@@ -157,7 +157,9 @@ describe("HrFeedbackView", () => {
       "Formal warning for repeated unexcused absences."
     );
 
-    await user.click(screen.getByRole("button", { name: /save entry/i }));
+    await user.click(
+      screen.getByRole("button", { name: /issue official warning/i })
+    );
 
     expect(onAddFeedback).toHaveBeenCalledWith({
       membershipId: "mem-1",

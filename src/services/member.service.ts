@@ -383,8 +383,16 @@ export interface OperationalUserProfile {
   committeeName?: string;
   trackedCommitteeId?: string | null;
   trackedCommitteeName?: string;
+  trackedAudience?: schema.OperationalAudience | null;
   trackedCommitteeIds?: string[];
-  trackedCommittees?: Array<{ id: string; name: string }>;
+  trackedCommittees?: Array<{
+    id: string;
+    name: string;
+    audience: schema.OperationalAudience;
+  }>;
+  instructedCommitteeId?: string | null;
+  instructedCommitteeName?: string;
+  instructedCommittees?: Array<{ id: string; name: string }>;
   managedTrackId: string | null;
   managedTrackName?: string;
   seasonId?: string;
@@ -392,7 +400,9 @@ export interface OperationalUserProfile {
 
 export async function getOperationalUserProfile(
   memberId: string,
-  activeTrackedCommitteeId?: string | null
+  activeTrackedCommitteeId?: string | null,
+  activeTrackedAudience?: schema.OperationalAudience | null,
+  activeInstructedCommitteeId?: string | null
 ): Promise<OperationalUserProfile | null> {
   try {
     const memberRows = await db
@@ -433,16 +443,26 @@ export async function getOperationalUserProfile(
 
     const member = memberRows[0];
     if (member && member.role !== "attendee") {
-      let trackedCommittees: Array<{ id: string; name: string }> = [];
+      let trackedCommittees: Array<{
+        id: string;
+        name: string;
+        audience: schema.OperationalAudience;
+      }> = [];
       let resolvedTrackedCommitteeId: string | null =
         member.trackedCommitteeId ?? null;
+      let resolvedTrackedAudience: schema.OperationalAudience | null = null;
       let trackedCommitteeName: string | undefined;
+
+      let instructedCommittees: Array<{ id: string; name: string }> = [];
+      let resolvedInstructedCommitteeId: string | null = null;
+      let instructedCommitteeName: string | undefined;
 
       if (member.role === "hr_member") {
         const joinRows = await db
           .select({
             id: schema.committees.id,
             name: schema.committees.name,
+            audience: schema.hrMemberTrackedCommittees.audience,
           })
           .from(schema.hrMemberTrackedCommittees)
           .innerJoin(
@@ -455,10 +475,17 @@ export async function getOperationalUserProfile(
               eq(schema.committees.isActive, true)
             )
           )
-          .orderBy(asc(schema.committees.name));
+          .orderBy(
+            asc(schema.committees.name),
+            asc(schema.hrMemberTrackedCommittees.audience)
+          );
 
         if (joinRows.length > 0) {
-          trackedCommittees = joinRows;
+          trackedCommittees = joinRows.map((jr) => ({
+            id: jr.id,
+            name: jr.name,
+            audience: jr.audience === "attendees" ? "attendees" : "members",
+          }));
         } else if (member.trackedCommitteeId) {
           const [tracked] = await db
             .select({ id: schema.committees.id, name: schema.committees.name })
@@ -471,16 +498,54 @@ export async function getOperationalUserProfile(
             )
             .limit(1);
           if (tracked) {
-            trackedCommittees = [tracked];
+            trackedCommittees = [{ ...tracked, audience: "members" }];
           }
         }
 
-        const matchedActive = activeTrackedCommitteeId
+        const requestedAud: schema.OperationalAudience =
+          activeTrackedAudience ?? "members";
+        const exactMatch = activeTrackedCommitteeId
+          ? trackedCommittees.find(
+              (c) => c.id === activeTrackedCommitteeId && c.audience === requestedAud
+            )
+          : undefined;
+        const committeeMatch = activeTrackedCommitteeId
           ? trackedCommittees.find((c) => c.id === activeTrackedCommitteeId)
           : undefined;
-        const effectiveTracked = matchedActive ?? trackedCommittees[0] ?? null;
+        const effectiveTracked =
+          exactMatch ?? committeeMatch ?? trackedCommittees[0] ?? null;
         resolvedTrackedCommitteeId = effectiveTracked?.id ?? null;
+        resolvedTrackedAudience = effectiveTracked?.audience ?? "members";
         trackedCommitteeName = effectiveTracked?.name;
+      } else if (member.role === "member") {
+        const instRows = await db
+          .select({
+            id: schema.committees.id,
+            name: schema.committees.name,
+          })
+          .from(schema.committeeAttendeeInstructors)
+          .innerJoin(
+            schema.committees,
+            eq(schema.committeeAttendeeInstructors.committeeId, schema.committees.id)
+          )
+          .where(
+            and(
+              eq(schema.committeeAttendeeInstructors.membershipId, member.id),
+              eq(schema.committees.isActive, true)
+            )
+          )
+          .orderBy(asc(schema.committees.name));
+
+        instructedCommittees = instRows;
+        if (activeInstructedCommitteeId) {
+          const matchedInst = instRows.find(
+            (ic) => ic.id === activeInstructedCommitteeId
+          );
+          if (matchedInst) {
+            resolvedInstructedCommitteeId = matchedInst.id;
+            instructedCommitteeName = matchedInst.name;
+          }
+        }
       } else if (member.trackedCommitteeId) {
         const [tracked] = await db
           .select({ name: schema.committees.name })
@@ -505,8 +570,12 @@ export async function getOperationalUserProfile(
         committeeName: member.committeeName ?? undefined,
         trackedCommitteeId: resolvedTrackedCommitteeId,
         trackedCommitteeName,
+        trackedAudience: resolvedTrackedAudience,
         trackedCommitteeIds: trackedCommittees.map((c) => c.id),
         trackedCommittees,
+        instructedCommitteeId: resolvedInstructedCommitteeId,
+        instructedCommitteeName,
+        instructedCommittees,
         managedTrackId: member.managedTrackId ?? null,
         managedTrackName: member.managedTrackName ?? undefined,
         seasonId: member.seasonId,
@@ -547,13 +616,19 @@ export async function getMemberMonthlyScores(
           schema.rosterMemberships,
           eq(schema.scoreLedger.membershipId, schema.rosterMemberships.id)
         )
-        .where(eq(schema.scoreLedger.seasonId, scope.seasonId)),
+        .where(
+          and(
+            eq(schema.scoreLedger.seasonId, scope.seasonId),
+            ne(schema.rosterMemberships.role, "attendee")
+          )
+        ),
       db
         .select({ month: schema.monthlySnapshots.month })
         .from(schema.monthlySnapshots)
         .where(
           and(
             eq(schema.monthlySnapshots.seasonId, scope.seasonId),
+            eq(schema.monthlySnapshots.audience, "members"),
             eq(schema.monthlySnapshots.status, "published")
           )
         ),
@@ -690,7 +765,7 @@ export async function getMemberAttendance(
         schema.branchSessions,
         eq(schema.attendanceRecords.sessionId, schema.branchSessions.id)
       )
-      .where(whereClause)
+      .where(and(eq(schema.branchSessions.audience, "members"), whereClause))
       .orderBy(desc(schema.branchSessions.startsAt));
 
     // Deduplicate by session.id (preferring the active membership's own record)
@@ -808,6 +883,7 @@ export async function getMemberUpcomingSessions(
       .where(
         and(
           eq(schema.branchSessions.seasonId, scope.seasonId),
+          eq(schema.branchSessions.audience, "members"),
           committeeScopeCondition,
           or(
             gte(schema.branchSessions.startsAt, now),

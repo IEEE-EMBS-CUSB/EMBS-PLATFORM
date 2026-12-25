@@ -14,6 +14,8 @@ function safeRevalidateLedger() {
     revalidatePath("/hr/publishing");
     revalidatePath("/member");
     revalidatePath("/member/performance");
+    revalidatePath("/attendee");
+    revalidatePath("/attendee/performance");
   } catch {
     // Outside Next.js request context
   }

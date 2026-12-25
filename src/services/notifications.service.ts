@@ -214,6 +214,7 @@ export async function getMemberNavNotifications(
           .where(
             and(
               eq(schema.branchSessions.seasonId, seasonId),
+              eq(schema.branchSessions.audience, "members"),
               eq(schema.branchSessions.checkinOpen, true)
             )
           ),
@@ -325,7 +326,10 @@ export async function getAttendeeNavNotifications(
     if (!membership) return badges;
 
     const now = new Date();
-    const [workRows, openSessions, attendedRows] = await Promise.all([
+    const cutoff = new Date(
+      now.getTime() - FEEDBACK_LOOKBACK_DAYS * 24 * 60 * 60 * 1000
+    );
+    const [workRows, openSessions, attendedRows, recentFeedback] = await Promise.all([
       db
         .select({
           workType: schema.tasks.workType,
@@ -356,6 +360,7 @@ export async function getAttendeeNavNotifications(
         .where(
           and(
             eq(schema.branchSessions.seasonId, membership.seasonId),
+            eq(schema.branchSessions.audience, "attendees"),
             eq(schema.branchSessions.checkinOpen, true)
           )
         ),
@@ -368,14 +373,36 @@ export async function getAttendeeNavNotifications(
             eq(schema.attendanceRecords.status, "present")
           )
         ),
+      db
+        .select({
+          createdAt: schema.hrFeedback.createdAt,
+          category: schema.hrFeedback.category,
+          isWarning: schema.hrFeedback.isWarning,
+        })
+        .from(schema.hrFeedback)
+        .where(
+          and(
+            eq(schema.hrFeedback.seasonId, membership.seasonId),
+            eq(schema.hrFeedback.membershipId, membership.id),
+            eq(schema.hrFeedback.isPublished, true),
+            gte(schema.hrFeedback.createdAt, cutoff)
+          )
+        ),
     ]);
 
-    const { assignmentsDue } = computeMemberWorkBadgeCounts(workRows);
+    const { assignmentsDue, tasksDue } = computeMemberWorkBadgeCounts(workRows);
     if (assignmentsDue > 0) {
       badges["/attendee/assignments"] = {
         count: assignmentsDue,
         tone: "purple",
         label: `${assignmentsDue} assignment${assignmentsDue === 1 ? "" : "s"} due`,
+      };
+    }
+    if (tasksDue > 0) {
+      badges["/attendee/tasks"] = {
+        count: tasksDue,
+        tone: "purple",
+        label: `${tasksDue} task${tasksDue === 1 ? "" : "s"} pending`,
       };
     }
 
@@ -392,6 +419,27 @@ export async function getAttendeeNavNotifications(
         count: liveUncheckedCount,
         tone: "green",
         label: `${liveUncheckedCount} live check-in open now`,
+      };
+    }
+
+    if (recentFeedback.length > 0) {
+      const recentItemDates = recentFeedback.map((f) =>
+        f.createdAt.toISOString()
+      );
+      const recentWarningDates = recentFeedback
+        .filter((f) => f.category === "warning" || f.isWarning)
+        .map((f) => f.createdAt.toISOString());
+
+      badges["/attendee/feedback"] = {
+        count: recentItemDates.length,
+        tone: recentWarningDates.length > 0 ? "red" : "purple",
+        seenKey: `attendee_feedback:${membership.id}`,
+        recentItemDates,
+        recentWarningDates,
+        label:
+          recentWarningDates.length > 0
+            ? "New official warning or feedback"
+            : "New feedback received",
       };
     }
   } catch {
@@ -419,8 +467,12 @@ export async function getHrNavNotifications(
     const cutoff = new Date(
       now.getTime() - FEEDBACK_LOOKBACK_DAYS * 24 * 60 * 60 * 1000
     );
+    const isAttendeeInstructor =
+      profile.role === "member" && Boolean(profile.instructedCommitteeId);
     const isCommitteeScoped =
-      profile.role === "committee_head" || profile.role === "hr_member";
+      profile.role === "committee_head" ||
+      profile.role === "hr_member" ||
+      isAttendeeInstructor;
     const operationalCommitteeId = getOperationalCommitteeScope(profile);
     const isTrackDirector =
       profile.role === "director" && Boolean(profile.managedTrackId);

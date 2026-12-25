@@ -1,4 +1,5 @@
 import { assignCompetitionRanks } from "@/lib/ranking";
+import type { OperationalAudience } from "@/db/schema";
 
 export type LedgerPostingScope = "committee" | "open";
 
@@ -15,6 +16,7 @@ export interface ScoringMembershipRef {
 export interface ScoringLedgerRow {
   membershipId: string;
   personId?: string;
+  membershipRole?: string;
   postingScope?: LedgerPostingScope;
   committeeId?: string | null;
   points: number;
@@ -67,6 +69,14 @@ export function isCommitteeBoardEligibleRole(role: string): boolean {
     normalized === "hr_member" ||
     normalized === "hr member"
   );
+}
+
+/**
+ * Attendee workshop leaderboards strictly include `attendee` memberships only,
+ * completely isolated from internal chapter member leaderboards.
+ */
+export function isAttendeeBoardEligibleRole(role: string): boolean {
+  return role.trim().toLowerCase() === "attendee";
 }
 
 /**
@@ -126,19 +136,38 @@ export function computeMonthlyBoards(input: {
   ledgerEntries: readonly ScoringLedgerRow[];
   previousSnapshot?: PreviousBoardsSnapshotRef;
   topLimit?: number;
+  audience?: OperationalAudience;
 }): ComputedMonthlyBoards {
-  const { month, members, ledgerEntries, previousSnapshot, topLimit = 10 } =
-    input;
+  const {
+    month,
+    members,
+    ledgerEntries,
+    previousSnapshot,
+    topLimit = 10,
+    audience = "members",
+  } = input;
 
-  // Keep only member & hr_member hats; hr_member hats are strictly scoped to human-resources
-  const eligibleMembers = members.filter(
-    (m) =>
+  const isAttendeeBoard = audience === "attendees";
+
+  // Keep only audience-appropriate hats:
+  // - members board: member & hr_member (hr_member strictly on human-resources)
+  // - attendees board: attendee memberships only
+  const eligibleMembers = members.filter((m) => {
+    if (
+      m.committeeId === null ||
+      m.committeeSlug === null ||
+      m.committeeSlug === "unassigned"
+    ) {
+      return false;
+    }
+    if (isAttendeeBoard) {
+      return isAttendeeBoardEligibleRole(m.role);
+    }
+    return (
       isCommitteeBoardEligibleRole(m.role) &&
-      m.committeeId !== null &&
-      m.committeeSlug !== null &&
-      m.committeeSlug !== "unassigned" &&
       isHrMemberEligibleForCommittee(m.role, m.committeeSlug)
-  );
+    );
+  });
 
   const membershipById = new Map<string, ScoringMembershipRef>();
   const eligiblePersonIds = new Set<string>();
@@ -148,14 +177,27 @@ export function computeMonthlyBoards(input: {
     eligiblePersonIds.add(m.personId);
   }
 
-  // Partition ledger points per eligible person:
-  // 1. openTotalByPerson: sum of every "open" ledger row once per eligible person
-  // 2. committeePointsByPersonAndComm: committee-scoped ledger rows stamped to an eligible membership
+  // Partition ledger points per eligible person strictly within the target audience
+  // so an attendee's open/committee points NEVER bleed into a member board (and vice versa).
   const openTotalByPerson = new Map<string, number>();
   const committeePointsByPersonAndComm = new Map<string, number>();
 
   for (const entry of ledgerEntries) {
     const stampedMembership = membershipById.get(entry.membershipId);
+    if (isAttendeeBoard) {
+      if (
+        !stampedMembership &&
+        (!entry.membershipRole || !isAttendeeBoardEligibleRole(entry.membershipRole))
+      ) {
+        continue;
+      }
+    } else if (
+      entry.membershipRole &&
+      isAttendeeBoardEligibleRole(entry.membershipRole)
+    ) {
+      continue;
+    }
+
     const personId = entry.personId ?? stampedMembership?.personId;
     if (!personId || !eligiblePersonIds.has(personId)) {
       continue;

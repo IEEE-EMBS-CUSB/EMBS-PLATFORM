@@ -7,9 +7,12 @@ import {
   canAssignTaskToRole,
   canCreateWorkType,
   canManageWorkItem,
+  canOperateOnAudience,
   getDefaultWorkTypeForRole,
   getOperationalCommitteeScope,
+  isAttendeeInstructorContext,
   resolveWorkScopeCommitteeId,
+  type OperationalAudience,
   type WorkItemType,
 } from "@/lib/permissions";
 import {
@@ -43,8 +46,14 @@ export const TASK_TARGET_GROUPS = [
   "committee_all",
   "committee_heads",
   "committee_members",
+  "all_attendees",
+  "committee_attendees",
 ] as const;
 export type TaskTargetGroup = (typeof TASK_TARGET_GROUPS)[number];
+
+export function isAttendeeTargetGroup(group?: string | null): boolean {
+  return group === "all_attendees" || group === "committee_attendees";
+}
 
 const VALID_TASK_TARGET_TYPES = new Set<string>(TASK_TARGET_TYPES);
 const VALID_TASK_TARGET_GROUPS = new Set<string>(TASK_TARGET_GROUPS);
@@ -63,6 +72,7 @@ export interface CreateTaskInput {
   dueAt: string;
   maxPoints?: number;
   workType?: WorkItemType;
+  audience?: OperationalAudience;
   completionMode?: TaskCompletionMode;
   targetType: TaskTargetType;
   assignedToMembershipId?: string;
@@ -89,13 +99,17 @@ export function isTaskSelfReportable(task: {
 export function validateTaskGroupPermission(
   actorRole: MembershipRole,
   workType: WorkItemType,
-  targetGroup: TaskTargetGroup
+  targetGroup: TaskTargetGroup,
+  options?: {
+    isAttendeeInstructor?: boolean;
+    trackedAudience?: OperationalAudience | null;
+  }
 ): { ok: true } | { ok: false; error: string } {
   if (!isValidTaskTargetGroup(targetGroup)) {
     return { ok: false, error: "Invalid target group." };
   }
 
-  if (!canCreateWorkType(actorRole, workType)) {
+  if (!canCreateWorkType(actorRole, workType, options)) {
     const allowedLabel = actorRole === "hr_member" ? "tasks" : "assignments";
     return {
       ok: false,
@@ -128,16 +142,45 @@ export function validateTaskGroupPermission(
       }
       return { ok: true };
     }
-    // HR Admin can issue Tasks to everyone, including heads-only groups
+    // HR Admin can issue Tasks to everyone, including heads-only and attendee groups
     return { ok: true };
   }
 
-  if (actorRole === "committee_head" || actorRole === "hr_member") {
-    if (targetGroup !== "committee_members") {
+  if (actorRole === "committee_head") {
+    if (
+      targetGroup !== "committee_members" &&
+      targetGroup !== "committee_attendees"
+    ) {
       return {
         ok: false,
         error:
-          "Unauthorized: you can only assign group items to members of your operational committee.",
+          "Unauthorized: Committee Heads can only assign group items to members or attendees of their committee.",
+      };
+    }
+    return { ok: true };
+  }
+
+  if (actorRole === "hr_member") {
+    const expectedGroup =
+      (options?.trackedAudience ?? "members") === "attendees"
+        ? "committee_attendees"
+        : "committee_members";
+    if (targetGroup !== expectedGroup) {
+      return {
+        ok: false,
+        error:
+          "Unauthorized: you can only assign group items matching your assigned committee and audience.",
+      };
+    }
+    return { ok: true };
+  }
+
+  if (actorRole === "member" && options?.isAttendeeInstructor) {
+    if (targetGroup !== "committee_attendees") {
+      return {
+        ok: false,
+        error:
+          "Unauthorized: Workshop Instructors can only assign group items to attendees of their assigned committee.",
       };
     }
     return { ok: true };
@@ -153,6 +196,8 @@ export interface TaskActor {
     role: MembershipRole;
     committeeId: string | null;
     trackedCommitteeId?: string | null;
+    trackedAudience?: OperationalAudience | null;
+    instructedCommitteeId?: string | null;
     managedTrackId?: string | null;
     email?: string;
     fullName?: string;
@@ -263,6 +308,7 @@ export function validateDeliverableSubmission(input: {
 
 export async function createTaskAsActor(input: CreateTaskInput, actor: TaskActor) {
   const actorRole = actor.profile.role;
+  const isInstructor = isAttendeeInstructorContext(actor.profile);
   const actorCommitteeId = getOperationalCommitteeScope(actor.profile);
 
   if (
@@ -270,7 +316,8 @@ export async function createTaskAsActor(input: CreateTaskInput, actor: TaskActor
     actorRole !== "director" &&
     actorRole !== "hr_admin" &&
     actorRole !== "hr_member" &&
-    actorRole !== "committee_head"
+    actorRole !== "committee_head" &&
+    !isInstructor
   ) {
     return {
       ok: false,
@@ -286,7 +333,7 @@ export async function createTaskAsActor(input: CreateTaskInput, actor: TaskActor
     return { ok: false, error: "Invalid work item type." };
   }
 
-  if (!canCreateWorkType(actorRole, workType)) {
+  if (!canCreateWorkType(actorRole, workType, { isAttendeeInstructor: isInstructor })) {
     const allowedLabel =
       actorRole === "hr_member" ? "tasks" : "assignments";
     return {
@@ -296,7 +343,7 @@ export async function createTaskAsActor(input: CreateTaskInput, actor: TaskActor
   }
 
   const isCommitteeScopedCreator =
-    actorRole === "committee_head" || actorRole === "hr_member";
+    actorRole === "committee_head" || actorRole === "hr_member" || isInstructor;
 
   const trimmedTitle = input.title?.trim() ?? "";
   if (!trimmedTitle) {
@@ -353,6 +400,8 @@ export async function createTaskAsActor(input: CreateTaskInput, actor: TaskActor
 
     let targetMembershipIds: string[] = [];
     let taskCommitteeId: string | null = null;
+    let taskAudience: OperationalAudience =
+      input.audience === "attendees" ? "attendees" : "members";
 
     if (input.targetType === "specific_person") {
       if (!input.assignedToMembershipId) {
@@ -386,6 +435,8 @@ export async function createTaskAsActor(input: CreateTaskInput, actor: TaskActor
         return { ok: false, error: "Target active member not found in active season." };
       }
 
+      taskAudience = member.role === "attendee" ? "attendees" : "members";
+
       const allowed = canAssignTask(
         {
           id: actor.profile.id,
@@ -393,6 +444,8 @@ export async function createTaskAsActor(input: CreateTaskInput, actor: TaskActor
           role: actorRole,
           committeeId: actor.profile.committeeId,
           trackedCommitteeId: actor.profile.trackedCommitteeId,
+          trackedAudience: actor.profile.trackedAudience,
+          instructedCommitteeId: actor.profile.instructedCommitteeId,
         },
         {
           id: member.id,
@@ -441,13 +494,124 @@ export async function createTaskAsActor(input: CreateTaskInput, actor: TaskActor
       const groupPerm = validateTaskGroupPermission(
         actorRole,
         workType,
-        input.targetGroup
+        input.targetGroup,
+        {
+          isAttendeeInstructor: isInstructor,
+          trackedAudience: actor.profile.trackedAudience,
+        }
       );
       if (!groupPerm.ok) {
         return { ok: false, error: groupPerm.error };
       }
 
-      if (input.targetGroup === "all_hr_members") {
+      taskAudience = isAttendeeTargetGroup(input.targetGroup)
+        ? "attendees"
+        : "members";
+
+      if (
+        !canOperateOnAudience(
+          {
+            role: actorRole,
+            trackedAudience: actor.profile.trackedAudience,
+            instructedCommitteeId: actor.profile.instructedCommitteeId,
+          },
+          taskAudience
+        )
+      ) {
+        return {
+          ok: false,
+          error: "Unauthorized: you cannot assign work items to this audience.",
+        };
+      }
+
+      if (input.targetGroup === "committee_attendees") {
+        const commId = input.targetCommitteeId || actorCommitteeId;
+        if (!commId) {
+          return {
+            ok: false,
+            error: "A committee must be selected for committee-scoped groups.",
+          };
+        }
+        if (isCommitteeScopedCreator && actorCommitteeId !== commId) {
+          return {
+            ok: false,
+            error:
+              "Unauthorized: you can only assign items within your assigned committee.",
+          };
+        }
+        if (directorTrackCommitteeIds && !directorTrackCommitteeIds.has(commId)) {
+          return {
+            ok: false,
+            error:
+              "Unauthorized: Track Directors can only assign to committees within their assigned track.",
+          };
+        }
+
+        taskCommitteeId = commId;
+        const commAttendees = await db
+          .select({
+            id: schema.rosterMemberships.id,
+            personId: schema.rosterMemberships.personId,
+            role: schema.rosterMemberships.role,
+          })
+          .from(schema.rosterMemberships)
+          .innerJoin(
+            schema.persons,
+            eq(schema.rosterMemberships.personId, schema.persons.id)
+          )
+          .where(
+            and(
+              eq(schema.rosterMemberships.seasonId, seasonId),
+              eq(schema.rosterMemberships.committeeId, commId),
+              eq(schema.rosterMemberships.role, "attendee"),
+              eq(schema.rosterMemberships.isActive, true),
+              eq(schema.persons.isActive, true)
+            )
+          );
+
+        targetMembershipIds = deduplicateRecipientsByPerson(
+          commAttendees.map((m) => ({
+            id: m.id,
+            personId: m.personId,
+            role: m.role as MembershipRole,
+          }))
+        );
+      } else if (input.targetGroup === "all_attendees") {
+        const allAttendees = await db
+          .select({
+            id: schema.rosterMemberships.id,
+            personId: schema.rosterMemberships.personId,
+            role: schema.rosterMemberships.role,
+            committeeId: schema.rosterMemberships.committeeId,
+          })
+          .from(schema.rosterMemberships)
+          .innerJoin(
+            schema.persons,
+            eq(schema.rosterMemberships.personId, schema.persons.id)
+          )
+          .where(
+            and(
+              eq(schema.rosterMemberships.seasonId, seasonId),
+              eq(schema.rosterMemberships.role, "attendee"),
+              eq(schema.rosterMemberships.isActive, true),
+              eq(schema.persons.isActive, true)
+            )
+          );
+        const scopedAttendees = directorTrackCommitteeIds
+          ? allAttendees.filter(
+              (m) =>
+                m.committeeId !== null &&
+                directorTrackCommitteeIds.has(m.committeeId)
+            )
+          : allAttendees;
+        targetMembershipIds = deduplicateRecipientsByPerson(
+          scopedAttendees.map((m) => ({
+            id: m.id,
+            personId: m.personId,
+            role: m.role as MembershipRole,
+          }))
+        );
+      } else if (input.targetGroup === "all_hr_members") {
         const hrComm = await ensureHrCommitteeForSeason(seasonId);
         taskCommitteeId = hrComm.id;
         const hrMembers = await db
@@ -713,6 +877,7 @@ export async function createTaskAsActor(input: CreateTaskInput, actor: TaskActor
         .values({
           seasonId,
           committeeId: taskCommitteeId,
+          audience: taskAudience,
           title: trimmedTitle,
           description: input.description?.trim() || null,
           dueAt: dueAtDate,
@@ -797,11 +962,23 @@ export async function gradeTaskSubmissionAsActor(
       .where(eq(schema.rosterMemberships.id, submission.membershipId))
       .limit(1);
     if (!member) return { ok: false, error: "Assignee record not found." };
-    if (actor.profile.role === "hr_member" && member.role !== "member") {
+    const taskAudience: OperationalAudience =
+      task.audience === "attendees" || member.role === "attendee"
+        ? "attendees"
+        : "members";
+    if (
+      actor.profile.role === "hr_member" &&
+      member.role !==
+        ((actor.profile.trackedAudience ?? "members") === "attendees"
+          ? "attendee"
+          : "member")
+    ) {
       return {
         ok: false,
         error:
-          "Unauthorized: HR members cannot verify or change points for committee heads or leadership.",
+          member.role === "committee_head"
+            ? "Unauthorized: HR members cannot verify or change points for a Committee Head."
+            : "Unauthorized: HR members cannot verify or change points outside their assigned audience.",
       };
     }
 
@@ -839,8 +1016,10 @@ export async function gradeTaskSubmissionAsActor(
       role: actor.profile.role,
       committeeId: effectiveActorCommitteeId,
       trackedCommitteeId: actor.profile.trackedCommitteeId,
+      trackedAudience: actor.profile.trackedAudience,
+      instructedCommitteeId: actor.profile.instructedCommitteeId,
     };
-    if (!canManageWorkItem(permCtx, "assignment", scopeCommitteeId)) {
+    if (!canManageWorkItem(permCtx, "assignment", scopeCommitteeId, taskAudience)) {
       return {
         ok: false,
         error:
@@ -893,23 +1072,21 @@ export async function gradeTaskSubmissionAsActor(
         })
         .where(eq(schema.taskSubmissions.id, input.submissionId));
 
-      if (member.role !== "attendee") {
-        const workLabel = task.workType === "task" ? "Task" : "Assignment";
-        const sourceType = resolveLedgerSourceTypeForWorkItem(task.workType);
-        const scope = resolveLedgerPostingScopeForWorkItem(task.committeeId);
-        await upsertScoreLedgerEntry(tx, {
-          seasonId: task.seasonId,
-          membershipId: submission.membershipId,
-          month: monthKey,
-          sourceType,
-          sourceId: submission.id,
-          postingScope: scope.postingScope,
-          committeeId: scope.committeeId,
-          points: totalPoints,
-          reason: `${workLabel}: ${task.title}`,
-          createdBy: actor.profile.id,
-        });
-      }
+      const workLabel = task.workType === "task" ? "Task" : "Assignment";
+      const sourceType = resolveLedgerSourceTypeForWorkItem(task.workType);
+      const scope = resolveLedgerPostingScopeForWorkItem(task.committeeId);
+      await upsertScoreLedgerEntry(tx, {
+        seasonId: task.seasonId,
+        membershipId: submission.membershipId,
+        month: monthKey,
+        sourceType,
+        sourceId: submission.id,
+        postingScope: scope.postingScope,
+        committeeId: scope.committeeId,
+        points: totalPoints,
+        reason: `${workLabel}: ${task.title}`,
+        createdBy: actor.profile.id,
+      });
     });
 
     return { ok: true, totalPoints };
@@ -957,11 +1134,23 @@ export async function toggleTaskCompletionAsActor(
       .where(eq(schema.rosterMemberships.id, submission.membershipId))
       .limit(1);
     if (!member) return { ok: false, error: "Assignee record not found." };
-    if (actor.profile.role === "hr_member" && member.role !== "member") {
+    const taskAudience: OperationalAudience =
+      task.audience === "attendees" || member.role === "attendee"
+        ? "attendees"
+        : "members";
+    if (
+      actor.profile.role === "hr_member" &&
+      member.role !==
+        ((actor.profile.trackedAudience ?? "members") === "attendees"
+          ? "attendee"
+          : "member")
+    ) {
       return {
         ok: false,
         error:
-          "Unauthorized: HR members cannot verify or change points for committee heads or leadership.",
+          member.role === "committee_head"
+            ? "Unauthorized: HR members cannot verify or change points for a Committee Head."
+            : "Unauthorized: HR members cannot verify or change points outside their assigned audience.",
       };
     }
 
@@ -995,8 +1184,10 @@ export async function toggleTaskCompletionAsActor(
       role: actor.profile.role,
       committeeId: actor.profile.committeeId,
       trackedCommitteeId: actor.profile.trackedCommitteeId,
+      trackedAudience: actor.profile.trackedAudience,
+      instructedCommitteeId: actor.profile.instructedCommitteeId,
     };
-    if (!canManageWorkItem(permCtx, "task", scopeCommitteeId)) {
+    if (!canManageWorkItem(permCtx, "task", scopeCommitteeId, taskAudience)) {
       return {
         ok: false,
         error:
@@ -1040,23 +1231,21 @@ export async function toggleTaskCompletionAsActor(
         })
         .where(eq(schema.taskSubmissions.id, submission.id));
 
-      if (member.role !== "attendee") {
-        const scope = resolveLedgerPostingScopeForWorkItem(task.committeeId);
-        await upsertScoreLedgerEntry(tx, {
-          seasonId: task.seasonId,
-          membershipId: submission.membershipId,
-          month: monthKey,
-          sourceType: "task",
-          sourceId: submission.id,
-          postingScope: scope.postingScope,
-          committeeId: scope.committeeId,
-          points: totalPoints,
-          reason: input.completed
-            ? `Task: ${task.title}`
-            : `Task unchecked: ${task.title}`,
-          createdBy: actor.profile.id,
-        });
-      }
+      const scope = resolveLedgerPostingScopeForWorkItem(task.committeeId);
+      await upsertScoreLedgerEntry(tx, {
+        seasonId: task.seasonId,
+        membershipId: submission.membershipId,
+        month: monthKey,
+        sourceType: "task",
+        sourceId: submission.id,
+        postingScope: scope.postingScope,
+        committeeId: scope.committeeId,
+        points: totalPoints,
+        reason: input.completed
+          ? `Task: ${task.title}`
+          : `Task unchecked: ${task.title}`,
+        createdBy: actor.profile.id,
+      });
     });
 
     return { ok: true, completed: input.completed, totalPoints };
@@ -1098,6 +1287,9 @@ function isMembershipEligibleForTaskTarget(
       );
     case "all_hr_members":
       return membership.role === "hr_member";
+    case "all_attendees":
+    case "committee_attendees":
+      return membership.role === "attendee";
     case "everyone":
     case "committee_all":
       return membership.role !== "attendee";
@@ -1447,12 +1639,14 @@ export async function updateTaskAsActor(
           ? hrCommitteeId
           : actor.profile.committeeId,
       trackedCommitteeId: actor.profile.trackedCommitteeId,
+      trackedAudience: actor.profile.trackedAudience,
+      instructedCommitteeId: actor.profile.instructedCommitteeId,
     };
 
     const isCreator = Boolean(task.createdBy) && task.createdBy === actor.profile.id;
     const canManage =
       actor.profile.role === "master_admin" ||
-      (canManageWorkItem(effectiveActor, workType, task.committeeId) &&
+      (canManageWorkItem(effectiveActor, workType, task.committeeId, task.audience) &&
         (task.committeeId !== null || isCreator || actor.profile.role === "hr_admin" || actor.profile.role === "director"));
 
     if (!canManage) {
@@ -1518,7 +1712,7 @@ export async function updateTaskAsActor(
             )
           );
 
-        for (const { sub, memberRole } of gradedSubs) {
+        for (const { sub } of gradedSubs) {
           let nextPoints = sub.totalPoints;
           if (maxPointsChanged) {
             if (task.workType === "task") {
@@ -1547,7 +1741,7 @@ export async function updateTaskAsActor(
             }
           }
 
-          if (memberRole !== "attendee" && nextPoints !== null && nextPoints > 0) {
+          if (nextPoints !== null && nextPoints > 0) {
             await upsertScoreLedgerEntry(tx, {
               seasonId: task.seasonId,
               membershipId: sub.membershipId,
@@ -1605,12 +1799,14 @@ export async function deleteTaskAsActor(
           ? hrCommitteeId
           : actor.profile.committeeId,
       trackedCommitteeId: actor.profile.trackedCommitteeId,
+      trackedAudience: actor.profile.trackedAudience,
+      instructedCommitteeId: actor.profile.instructedCommitteeId,
     };
 
     const isCreator = Boolean(task.createdBy) && task.createdBy === actor.profile.id;
     const canManage =
       actor.profile.role === "master_admin" ||
-      (canManageWorkItem(effectiveActor, workType, task.committeeId) &&
+      (canManageWorkItem(effectiveActor, workType, task.committeeId, task.audience) &&
         (task.committeeId !== null || isCreator || actor.profile.role === "hr_admin" || actor.profile.role === "director"));
 
     if (!canManage) {
@@ -1775,11 +1971,6 @@ export async function toggleMemberTaskCompletion(
       };
     }
 
-    const targetMembership = personSeasonMemberships.find(
-      (m) => m.id === targetMembershipId
-    );
-    const isAttendee = targetMembership?.role === "attendee";
-
     const existing = existingSubmissions.find(
       (s) => s.membershipId === targetMembershipId
     );
@@ -1815,7 +2006,7 @@ export async function toggleMemberTaskCompletion(
         submissionId = inserted.id;
       }
 
-      if (!isAttendee && submissionId) {
+      if (submissionId) {
         const scope = resolveLedgerPostingScopeForWorkItem(task.committeeId);
         await upsertScoreLedgerEntry(tx, {
           seasonId: task.seasonId,

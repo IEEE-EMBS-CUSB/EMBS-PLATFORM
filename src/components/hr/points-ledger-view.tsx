@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { formatDisplayName, getFullNameTitle } from "@/lib/display-name";
 import { formatDateInCairo } from "@/lib/format";
 import { formatDisplayDateTime } from "@/lib/format";
@@ -17,14 +17,81 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { MemberCombobox } from "@/components/ui/member-combobox";
+import { MemberMultiCombobox } from "@/components/ui/member-combobox";
+import type { OperationalAudience } from "@/db/schema";
+
+const MONTH_NAMES = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+] as const;
+
+const SHORT_MONTH_NAMES = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
+
+function formatMonthLabel(ym: string, currentYm: string, short = false): string {
+  const match = /^(\d{4})-(\d{2})$/.exec(ym);
+  if (!match) return ym;
+  const year = Number(match[1]);
+  const monthIdx = Number(match[2]) - 1;
+  if (monthIdx < 0 || monthIdx > 11) return ym;
+  const name = short ? SHORT_MONTH_NAMES[monthIdx] : MONTH_NAMES[monthIdx];
+  return !short && ym === currentYm ? `${name} ${year} (Current)` : `${name} ${year}`;
+}
+
+function buildLedgerMonthOptions(
+  currentYm: string,
+  extraYm?: string
+): Array<{ value: string; label: string }> {
+  const match = /^(\d{4})-(\d{2})$/.exec(currentYm);
+  const baseYear = match ? Number(match[1]) : new Date().getUTCFullYear();
+  const baseMonthIdx = match ? Number(match[2]) - 1 : new Date().getUTCMonth();
+
+  const values: string[] = [];
+  for (let offset = 1; offset >= -10; offset -= 1) {
+    const d = new Date(Date.UTC(baseYear, baseMonthIdx + offset, 1));
+    const ym = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+    values.push(ym);
+  }
+  if (extraYm && /^\d{4}-\d{2}$/.test(extraYm) && !values.includes(extraYm)) {
+    values.push(extraYm);
+    values.sort((a, b) => b.localeCompare(a));
+  }
+  return values.map((value) => ({
+    value,
+    label: formatMonthLabel(value, currentYm),
+  }));
+}
 
 export interface LedgerEntryItem {
   id: string;
   membershipId: string;
   memberName: string;
   memberEmail: string;
+  committeeId?: string | null;
   committeeName: string;
+  audience?: OperationalAudience;
   month: string;
   sourceType: "attendance" | "task" | "assignment" | "event" | "manual_override";
   points: number;
@@ -50,6 +117,8 @@ interface PointsLedgerViewProps {
   defaultMonth?: string;
   readOnly?: boolean;
   scopedTrackName?: string;
+  canFilterAudience?: boolean;
+  committees?: Array<{ id: string; name: string }>;
   onAddEntry?: (input: {
     membershipId: string;
     points: number;
@@ -74,6 +143,8 @@ export function PointsLedgerView({
   defaultMonth,
   readOnly = false,
   scopedTrackName,
+  canFilterAudience = false,
+  committees = [],
   onAddEntry,
   onUpdateEntry,
   onDeleteEntry,
@@ -89,18 +160,28 @@ export function PointsLedgerView({
   }
   const [searchQuery, setSearchQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState<string>("all");
+  const [audienceFilter, setAudienceFilter] = useState<
+    "all" | OperationalAudience
+  >("all");
+  const [committeeFilter, setCommitteeFilter] = useState<string>("all");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingEntry, setEditingEntry] = useState<LedgerEntryItem | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [listError, setListError] = useState<string | null>(null);
 
-  // New adjustment form state
-  const [selectedMemberId, setSelectedMemberId] = useState("");
-  const [pointsDelta, setPointsDelta] = useState("10");
+  // New / Edit adjustment form state
+  const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([]);
+  const [direction, setDirection] = useState<"plus" | "minus">("plus");
+  const [pointsAmount, setPointsAmount] = useState("10");
   const [month, setMonth] = useState(resolvedDefaultMonth);
   const [reason, setReason] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+
+  const monthOptions = useMemo(
+    () => buildLedgerMonthOptions(resolvedDefaultMonth, editingEntry?.month ?? month),
+    [resolvedDefaultMonth, editingEntry?.month, month]
+  );
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -119,13 +200,27 @@ export function PointsLedgerView({
     const matchesType =
       typeFilter === "all" || entry.sourceType === typeFilter;
 
-    return matchesSearch && matchesType;
+    const matchesAudience =
+      !canFilterAudience ||
+      audienceFilter === "all" ||
+      (entry.audience === "attendees" ? "attendees" : "members") ===
+        audienceFilter;
+
+    const matchesCommittee =
+      committees.length <= 1 ||
+      committeeFilter === "all" ||
+      (committeeFilter === "unassigned"
+        ? !entry.committeeId
+        : entry.committeeId === committeeFilter);
+
+    return matchesSearch && matchesType && matchesAudience && matchesCommittee;
   });
 
   const openEditModal = (entry: LedgerEntryItem) => {
     setEditingEntry(entry);
-    setSelectedMemberId(entry.membershipId);
-    setPointsDelta(String(entry.points));
+    setSelectedMemberIds([entry.membershipId]);
+    setDirection(entry.points < 0 ? "minus" : "plus");
+    setPointsAmount(String(Math.abs(entry.points)));
     setMonth(entry.month);
     setReason(entry.reason);
     setFormError(null);
@@ -166,17 +261,25 @@ export function PointsLedgerView({
     e.preventDefault();
     if (!reason.trim() || isSubmitting) return;
 
-    const targetMember = members.find((m) => m.id === selectedMemberId);
-    if (!editingEntry && !targetMember) {
-      setFormError("Please select a target member.");
+    const targetMembers = selectedMemberIds
+      .map((id) => members.find((m) => m.id === id))
+      .filter((m): m is MemberOption => Boolean(m));
+    if (!editingEntry && targetMembers.length === 0) {
+      setFormError("Please select at least one recipient.");
       return;
     }
 
-    const pts = parseInt(pointsDelta, 10);
-    if (Number.isNaN(pts) || pts === 0) {
+    const rawMagnitude = parseInt(pointsAmount, 10);
+    if (Number.isNaN(rawMagnitude) || rawMagnitude === 0) {
       setFormError("Points adjustment must be a non-zero integer.");
       return;
     }
+    const pts =
+      rawMagnitude < 0
+        ? rawMagnitude
+        : direction === "minus"
+          ? -Math.abs(rawMagnitude)
+          : Math.abs(rawMagnitude);
 
     const targetMonth = month.trim() || resolvedDefaultMonth;
     setIsSubmitting(true);
@@ -211,45 +314,60 @@ export function PointsLedgerView({
         setEditingEntry(null);
         setIsModalOpen(false);
         setReason("");
-        setPointsDelta("10");
+        setDirection("plus");
+        setPointsAmount("10");
         return;
       }
 
-      if (!targetMember) return;
-      let createdId = `led-${Date.now()}`;
-      if (onAddEntry) {
-        const res = await onAddEntry({
-          membershipId: targetMember.id,
-          points: pts,
-          month: targetMonth,
-          reason: reason.trim(),
-        });
-        if (res && !res.ok) {
-          setFormError(res.error ?? "Failed to save adjustment.");
-          return;
+      const createdEntries: LedgerEntryItem[] = [];
+      const failedNames: string[] = [];
+      for (let i = 0; i < targetMembers.length; i += 1) {
+        const targetMember = targetMembers[i];
+        let createdId = `led-${Date.now()}-${i}`;
+        if (onAddEntry) {
+          const res = await onAddEntry({
+            membershipId: targetMember.id,
+            points: pts,
+            month: targetMonth,
+            reason: reason.trim(),
+          });
+          if (res && !res.ok) {
+            failedNames.push(
+              `${formatDisplayName(targetMember.fullName)} (${res.error ?? "failed"})`
+            );
+            continue;
+          }
+          if (res && res.id) createdId = res.id;
         }
-        if (res && res.id) createdId = res.id;
+        createdEntries.push({
+          id: createdId,
+          membershipId: targetMember.id,
+          memberName: targetMember.fullName,
+          memberEmail: targetMember.email,
+          committeeName: targetMember.committeeName,
+          month: targetMonth,
+          sourceType: "manual_override",
+          points: pts,
+          reason: reason.trim(),
+          createdByName: currentUserName,
+          createdAt: new Date().toISOString(),
+          canEdit: true,
+        });
       }
 
-      const newEntry: LedgerEntryItem = {
-        id: createdId,
-        membershipId: targetMember.id,
-        memberName: targetMember.fullName,
-        memberEmail: targetMember.email,
-        committeeName: targetMember.committeeName,
-        month: targetMonth,
-        sourceType: "manual_override",
-        points: pts,
-        reason: reason.trim(),
-        createdByName: currentUserName,
-        createdAt: new Date().toISOString(),
-        canEdit: true,
-      };
+      if (createdEntries.length > 0) {
+        setEntries((prev) => [...createdEntries, ...prev]);
+      }
+      if (failedNames.length > 0) {
+        setFormError(`Could not save for: ${failedNames.join(", ")}.`);
+        return;
+      }
 
-      setEntries((prev) => [newEntry, ...prev]);
       setIsModalOpen(false);
+      setSelectedMemberIds([]);
       setReason("");
-      setPointsDelta("10");
+      setDirection("plus");
+      setPointsAmount("10");
     } catch (err: unknown) {
       setFormError(
         err instanceof Error ? err.message : "Failed to save adjustment."
@@ -321,8 +439,9 @@ export function PointsLedgerView({
             onClick={() => {
               setEditingEntry(null);
               setFormError(null);
-              setSelectedMemberId("");
-              setPointsDelta("10");
+              setSelectedMemberIds([]);
+              setDirection("plus");
+              setPointsAmount("10");
               setMonth(resolvedDefaultMonth);
               setReason("");
               setIsModalOpen(true);
@@ -364,7 +483,52 @@ export function PointsLedgerView({
                 className="pl-9"
               />
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {canFilterAudience && (
+                <div
+                  role="group"
+                  aria-label="Filter ledger by audience"
+                  className="inline-flex rounded-lg border border-input bg-[#fafafa] p-0.5"
+                >
+                  {(
+                    [
+                      { key: "all", label: "All" },
+                      { key: "members", label: "Members" },
+                      { key: "attendees", label: "Attendees" },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      onClick={() => setAudienceFilter(opt.key)}
+                      className={`rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                        audienceFilter === opt.key
+                          ? "bg-[#772583] text-white"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {committees.length > 1 && (
+                <select
+                  aria-label="Filter ledger by committee"
+                  value={committeeFilter}
+                  onChange={(e) => setCommitteeFilter(e.target.value)}
+                  className="h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs focus-visible:outline-2 focus-visible:outline-[#00629b] sm:w-auto"
+                >
+                  <option value="all">All Committees</option>
+                  {committees.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+
               <select
                 aria-label="Filter by type"
                 value={typeFilter}
@@ -400,10 +564,10 @@ export function PointsLedgerView({
         </CardHeader>
         <CardContent className="p-0">
           <div
-            className={`hidden border-b border-border bg-[#f8f9fb] px-4 py-2.5 text-xs font-semibold text-muted-foreground lg:grid lg:items-center lg:gap-3 ${
+            className={`hidden border-b border-border bg-[#f8f9fb] px-4 py-2.5 text-xs font-semibold text-muted-foreground lg:grid lg:items-center lg:gap-4 ${
               readOnly
-                ? "lg:grid-cols-[148px_minmax(0,1.2fr)_minmax(0,0.9fr)_124px_minmax(0,1.5fr)_92px_minmax(0,0.8fr)]"
-                : "lg:grid-cols-[148px_minmax(0,1.2fr)_minmax(0,0.9fr)_124px_minmax(0,1.4fr)_92px_minmax(0,0.8fr)_76px]"
+                ? "lg:grid-cols-[136px_minmax(0,1.3fr)_minmax(0,1.15fr)_116px_minmax(0,1.4fr)_86px_minmax(0,1fr)]"
+                : "lg:grid-cols-[136px_minmax(0,1.3fr)_minmax(0,1.15fr)_116px_minmax(0,1.3fr)_86px_minmax(0,0.95fr)_74px]"
             }`}
           >
             <span>Date</span>
@@ -425,21 +589,31 @@ export function PointsLedgerView({
               {filteredEntries.map((entry) => (
                 <div
                   key={entry.id}
-                  className={`grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 gap-y-2 p-4 lg:items-center lg:gap-3 lg:py-3 ${
+                  className={`grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 gap-y-2 p-4 lg:items-center lg:gap-4 lg:py-3 ${
                     readOnly
-                      ? "lg:grid-cols-[148px_minmax(0,1.2fr)_minmax(0,0.9fr)_124px_minmax(0,1.5fr)_92px_minmax(0,0.8fr)]"
-                      : "lg:grid-cols-[148px_minmax(0,1.2fr)_minmax(0,0.9fr)_124px_minmax(0,1.4fr)_92px_minmax(0,0.8fr)_76px]"
+                      ? "lg:grid-cols-[136px_minmax(0,1.3fr)_minmax(0,1.15fr)_116px_minmax(0,1.4fr)_86px_minmax(0,1fr)]"
+                      : "lg:grid-cols-[136px_minmax(0,1.3fr)_minmax(0,1.15fr)_116px_minmax(0,1.3fr)_86px_minmax(0,0.95fr)_74px]"
                   }`}
                 >
                   {/* Member */}
                   <div className="min-w-0 lg:order-2">
-                    <div
-                      className="font-semibold text-foreground"
-                      title={getFullNameTitle(entry.memberName)}
-                    >
-                      {formatDisplayName(entry.memberName)}
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <span
+                        className="truncate text-sm font-semibold text-foreground"
+                        title={getFullNameTitle(entry.memberName)}
+                      >
+                        {formatDisplayName(entry.memberName)}
+                      </span>
+                      {entry.audience === "attendees" && (
+                        <span className="inline-flex shrink-0 rounded-full bg-[#f5edf7] px-1.5 py-0.5 text-[10px] font-semibold leading-none text-[#772583]">
+                          Attendee
+                        </span>
+                      )}
                     </div>
-                    <div className="truncate text-xs text-muted-foreground">
+                    <div
+                      className="truncate text-xs text-muted-foreground"
+                      title={entry.memberEmail}
+                    >
                       {entry.memberEmail}
                     </div>
                   </div>
@@ -530,143 +704,265 @@ export function PointsLedgerView({
       </Card>
 
       {/* Adjust Points Modal Dialog */}
-      {isModalOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Log Point Adjustment"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setIsModalOpen(false);
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-        >
-          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border border-border bg-white p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b pb-4">
-              <h2 className="text-lg font-bold text-[#002855]">
-                {editingEntry
-                  ? `Edit Point Adjustment · ${formatDisplayName(editingEntry.memberName)}`
-                  : "Log Point Adjustment"}
-              </h2>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                aria-label="Close modal"
-                onClick={() => setIsModalOpen(false)}
-                className="h-8 w-8 p-0"
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </Button>
-            </div>
+      {isModalOpen &&
+        (() => {
+          const isPlus = direction === "plus";
+          const parsedAmt = Math.abs(parseInt(pointsAmount, 10) || 0);
+          const presets = isPlus ? [5, 10, 15, 25] : [5, 10, 15, 20];
+          const recipientLabel =
+            selectedMemberIds.length === 1
+              ? formatDisplayName(
+                  members.find((m) => m.id === selectedMemberIds[0])?.fullName ??
+                    "1 person"
+                )
+              : selectedMemberIds.length > 1
+                ? `${selectedMemberIds.length} people`
+                : null;
+          const submitLabel = editingEntry
+            ? "Save Changes"
+            : isPlus
+              ? `Award +${parsedAmt} pts${recipientLabel ? ` to ${recipientLabel}` : ""}`
+              : `Deduct −${parsedAmt} pts${recipientLabel ? ` from ${recipientLabel}` : ""}`;
 
-            <form onSubmit={handleSaveAdjustment} className="mt-4 space-y-4">
-              {formError && (
-                <div
-                  role="alert"
-                  className="rounded-md bg-[#ba0c2f]/10 p-2.5 text-xs font-semibold text-[#ba0c2f]"
-                >
-                  {formError}
-                </div>
-              )}
-
-              {!editingEntry && (
-                <div>
-                  <label
-                    htmlFor="memberSelect"
-                    className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground"
-                  >
-                    Select Member
-                  </label>
-                  <div className="mt-1">
-                    <MemberCombobox
-                      id="memberSelect"
-                      ariaLabel="Select member"
-                      options={members}
-                      value={selectedMemberId}
-                      onChange={setSelectedMemberId}
-                      placeholder="Type a member's name, email, phone, or committee..."
-                      required
-                    />
+          return (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Log Point Adjustment"
+              onClick={(e) => {
+                if (e.target === e.currentTarget) setIsModalOpen(false);
+              }}
+              className="fixed inset-0 z-50 m-0! flex items-center justify-center bg-black/60 p-3 backdrop-blur-xs sm:p-4"
+            >
+              <div className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-border bg-white shadow-2xl">
+                <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border/70 bg-[#f8f9fb] px-5 py-4 sm:px-6">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="font-heading text-lg font-extrabold text-[#002855]">
+                        {editingEntry
+                          ? `Edit Point Adjustment · ${formatDisplayName(editingEntry.memberName)}`
+                          : "Log Point Adjustment"}
+                      </h2>
+                      <span className="inline-flex shrink-0 items-center rounded-full bg-[#ebf3f8] px-2.5 py-0.5 text-[11px] font-bold text-[#00629b]">
+                        {formatMonthLabel(month, resolvedDefaultMonth, true)}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {editingEntry
+                        ? "Update points, month, or reason for this manual ledger entry."
+                        : "Award a bonus or log a deduction for one or more recipients."}
+                    </p>
                   </div>
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label
-                    htmlFor="monthInput"
-                    className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-label="Close modal"
+                    onClick={() => setIsModalOpen(false)}
+                    className="h-8 w-8 shrink-0 p-0"
                   >
-                    Month (YYYY-MM)
-                  </label>
-                  <Input
-                    id="monthInput"
-                    value={month}
-                    onChange={(e) => setMonth(e.target.value)}
-                    className="mt-1"
-                    placeholder="2026-11"
-                    pattern="\d{4}-(0[1-9]|1[0-2])"
-                    required
-                  />
+                    <X className="h-4 w-4" aria-hidden="true" />
+                  </Button>
                 </div>
 
-                <div>
-                  <label
-                    htmlFor="pointsInput"
-                    className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground"
-                  >
-                    Points Adjustment (+/-)
-                  </label>
-                  <Input
-                    id="pointsInput"
-                    type="number"
-                    value={pointsDelta}
-                    onChange={(e) => setPointsDelta(e.target.value)}
-                    className="mt-1"
-                    placeholder="e.g. 10 or -5"
-                    required
-                  />
-                </div>
-              </div>
+                <form
+                  onSubmit={handleSaveAdjustment}
+                  className="flex min-h-0 flex-1 flex-col"
+                >
+                  <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-5 sm:px-6">
+                    {formError && (
+                      <div
+                        role="alert"
+                        className="rounded-lg border border-[#ba0c2f]/30 bg-[#ba0c2f]/10 p-2.5 text-xs font-semibold text-[#ba0c2f]"
+                      >
+                        {formError}
+                      </div>
+                    )}
 
-              <div>
-                <label
-                  htmlFor="reasonInput"
-                  className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground"
-                >
-                  Reason
-                </label>
-                <textarea
-                  id="reasonInput"
-                  rows={3}
-                  value={reason}
-                  onChange={(e) => setReason(e.target.value)}
-                  placeholder="Explain why points are being awarded or deducted..."
-                  className="mt-1 block w-full rounded-md border border-input bg-background p-2.5 text-sm shadow-xs focus-visible:outline-2 focus-visible:outline-[#00629b]"
-                  required
-                />
-              </div>
+                    {/* Bonus vs Deduction Segmented Switch */}
+                    <div
+                      role="radiogroup"
+                      aria-label="Adjustment direction"
+                      className="grid grid-cols-2 gap-1.5 rounded-xl border border-border bg-muted/70 p-1"
+                    >
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={isPlus}
+                        onClick={() => setDirection("plus")}
+                        className={`rounded-lg py-2 text-xs font-bold transition-all ${
+                          isPlus
+                            ? "bg-white text-[#1e6b0a] shadow-xs"
+                            : "text-muted-foreground hover:text-[#002855]"
+                        }`}
+                      >
+                        + Bonus Points
+                      </button>
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={!isPlus}
+                        onClick={() => setDirection("minus")}
+                        className={`rounded-lg py-2 text-xs font-bold transition-all ${
+                          !isPlus
+                            ? "bg-white text-[#ba0c2f] shadow-xs"
+                            : "text-muted-foreground hover:text-[#002855]"
+                        }`}
+                      >
+                        − Deduction
+                      </button>
+                    </div>
 
-              <div className="flex justify-end gap-2 pt-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setIsModalOpen(false)}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="bg-[#772583] text-white hover:bg-[#5a1b63]"
-                >
-                  {isSubmitting ? "Saving..." : "Save Adjustment"}
-                </Button>
+                    {!editingEntry && (
+                      <div className="min-w-0">
+                        <label
+                          htmlFor="memberSelect"
+                          className="block font-heading text-xs font-bold text-[#002855]"
+                        >
+                          Recipients
+                        </label>
+                        <div className="mt-1.5">
+                          <MemberMultiCombobox
+                            id="memberSelect"
+                            ariaLabel="Select member"
+                            options={members}
+                            values={selectedMemberIds}
+                            onChange={setSelectedMemberIds}
+                            placeholder="Search by name, email, phone, or committee..."
+                            emptyText="No matching people found."
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Quick Points Chips + Custom Amount */}
+                    <div className="space-y-2">
+                      <label
+                        htmlFor="pointsInput"
+                        className="block font-heading text-xs font-bold text-[#002855]"
+                      >
+                        Points Adjustment
+                      </label>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex flex-wrap gap-1.5">
+                          {presets.map((amt) => {
+                            const active = parsedAmt === amt;
+                            return (
+                              <button
+                                key={amt}
+                                type="button"
+                                onClick={() => setPointsAmount(String(amt))}
+                                className={`rounded-full border px-3 py-1.5 font-mono text-xs font-bold transition-colors ${
+                                  active
+                                    ? isPlus
+                                      ? "border-[#1e6b0a] bg-[#eaf5dd] text-[#1e6b0a]"
+                                      : "border-[#ba0c2f] bg-[#ba0c2f]/10 text-[#ba0c2f]"
+                                    : "border-border bg-white text-muted-foreground hover:border-[#772583]/40 hover:text-[#002855]"
+                                }`}
+                              >
+                                {isPlus ? `+${amt}` : `−${amt}`}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <Input
+                            id="pointsInput"
+                            type="number"
+                            min={1}
+                            max={500}
+                            value={pointsAmount}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              if (val.startsWith("-")) {
+                                setDirection("minus");
+                                setPointsAmount(val.slice(1));
+                              } else {
+                                setPointsAmount(val);
+                              }
+                            }}
+                            className="h-9 w-24 rounded-lg font-mono text-sm font-bold text-[#002855]"
+                            placeholder="10"
+                            required
+                          />
+                          <span className="text-xs font-semibold text-muted-foreground">
+                            pts
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Human-readable Month Selector */}
+                    <div>
+                      <label
+                        htmlFor="monthInput"
+                        className="block font-heading text-xs font-bold text-[#002855]"
+                      >
+                        Month
+                      </label>
+                      <select
+                        id="monthInput"
+                        value={month}
+                        onChange={(e) => setMonth(e.target.value)}
+                        className="mt-1.5 flex h-10 w-full min-w-0 rounded-xl border border-border bg-white pl-3 pr-7 text-xs font-semibold text-[#002855] focus:outline-2 focus:outline-[#772583]"
+                        required
+                      >
+                        {monthOptions.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {/* Clean Reason Textarea */}
+                    <div>
+                      <label
+                        htmlFor="reasonInput"
+                        className="block font-heading text-xs font-bold text-[#002855]"
+                      >
+                        Reason
+                      </label>
+                      <textarea
+                        id="reasonInput"
+                        rows={3}
+                        value={reason}
+                        onChange={(e) => setReason(e.target.value)}
+                        placeholder="Explain why points are being awarded or deducted..."
+                        className="mt-1.5 block w-full rounded-xl border border-input bg-white p-2.5 text-sm shadow-xs focus-visible:outline-2 focus-visible:outline-[#772583]"
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex shrink-0 items-center justify-end gap-2 border-t border-border/70 bg-[#f8f9fb] px-5 py-3.5 sm:px-6">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => setIsModalOpen(false)}
+                      className="h-9 px-4 text-xs font-semibold"
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      type="submit"
+                      disabled={isSubmitting}
+                      className={`h-9 px-4 text-xs font-bold text-white ${
+                        editingEntry
+                          ? "bg-[#772583] hover:bg-[#5a1b63]"
+                          : isPlus
+                            ? "bg-[#1e6b0a] hover:bg-[#175408]"
+                            : "bg-[#ba0c2f] hover:bg-[#990a26]"
+                      }`}
+                    >
+                      {isSubmitting ? "Saving..." : submitLabel}
+                    </Button>
+                  </div>
+                </form>
               </div>
-            </form>
-          </div>
-        </div>
-      )}
+            </div>
+          );
+        })()}
     </div>
   );
 }

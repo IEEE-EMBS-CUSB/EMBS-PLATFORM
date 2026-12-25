@@ -14,6 +14,7 @@ import {
   validateMembershipSwitch,
   type ContextViewMode,
 } from "@/services/context.service";
+import type { OperationalAudience } from "@/db/schema";
 import {
   encodeSessionToken,
   switchSessionMembership,
@@ -34,6 +35,8 @@ export async function GET() {
       authenticated: true,
       activeMembershipId: session.participantId,
       activeTrackedCommitteeId: session.trackedCommitteeId ?? null,
+      activeTrackedAudience: session.trackedAudience ?? null,
+      activeInstructedCommitteeId: session.instructedCommitteeId ?? null,
       contexts: contexts.map((c) => ({
         membershipId: c.membershipId,
         seasonId: c.seasonId,
@@ -44,7 +47,9 @@ export async function GET() {
         committeeSlug: c.committeeSlug,
         trackedCommitteeId: c.trackedCommitteeId ?? null,
         trackedCommitteeName: c.trackedCommitteeName ?? null,
+        trackedAudience: c.trackedAudience ?? null,
         trackedCommittees: c.trackedCommittees ?? [],
+        instructedCommittees: c.instructedCommittees ?? [],
         managedTrackId: c.managedTrackId,
         managedTrackName: c.managedTrackName,
       })),
@@ -72,12 +77,16 @@ export async function POST(request: NextRequest) {
     membershipId?: unknown;
     view?: unknown;
     trackedCommitteeId?: unknown;
+    trackedAudience?: unknown;
+    instructedCommitteeId?: unknown;
   };
   try {
     body = (await request.json()) as {
       membershipId?: unknown;
       view?: unknown;
       trackedCommitteeId?: unknown;
+      trackedAudience?: unknown;
+      instructedCommitteeId?: unknown;
     };
   } catch {
     return NextResponse.json(
@@ -94,11 +103,21 @@ export async function POST(request: NextRequest) {
     typeof body.trackedCommitteeId === "string"
       ? body.trackedCommitteeId.trim() || null
       : null;
+  const trackedAudience: OperationalAudience | null =
+    body.trackedAudience === "members" || body.trackedAudience === "attendees"
+      ? body.trackedAudience
+      : null;
+  const instructedCommitteeId =
+    typeof body.instructedCommitteeId === "string"
+      ? body.instructedCommitteeId.trim() || null
+      : null;
 
   const validated = await validateMembershipSwitch(
     session.personId,
     membershipId,
-    trackedCommitteeId
+    trackedCommitteeId,
+    trackedAudience,
+    instructedCommitteeId
   );
   if (!validated.ok) {
     return NextResponse.json(
@@ -112,6 +131,11 @@ export async function POST(request: NextRequest) {
     fullName: session.fullName,
     role: validated.context.role,
     trackedCommitteeId: validated.context.trackedCommitteeId ?? null,
+    trackedAudience: validated.context.trackedAudience ?? null,
+    instructedCommitteeId:
+      view === "personal"
+        ? null
+        : (validated.context.instructedCommitteeId ?? null),
   });
 
   let signedToken: string;

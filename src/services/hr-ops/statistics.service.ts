@@ -31,6 +31,9 @@ export interface StatisticsActor {
   committeeName?: string;
   trackedCommitteeId?: string | null;
   trackedCommitteeName?: string;
+  trackedAudience?: schema.OperationalAudience | null;
+  instructedCommitteeId?: string | null;
+  instructedCommitteeName?: string;
   managedTrackId?: string | null;
   managedTrackName?: string;
 }
@@ -101,8 +104,12 @@ export async function getAdminStatisticsDatasetForActor(input: {
   const canSwitchSeason = canSwitchStatisticsSeason(actor.role);
   const isChapterHrOrMaster =
     actor.role === "master_admin" || actor.role === "hr_admin";
+  const isAttendeeInstructor =
+    actor.role === "member" && Boolean(actor.instructedCommitteeId);
   const isCommitteeScoped =
-    actor.role === "committee_head" || actor.role === "hr_member";
+    actor.role === "committee_head" ||
+    actor.role === "hr_member" ||
+    isAttendeeInstructor;
   const operationalCommitteeId = getOperationalCommitteeScope(actor);
   const isTrackDirector =
     actor.role === "director" && Boolean(actor.managedTrackId);
@@ -116,7 +123,9 @@ export async function getAdminStatisticsDatasetForActor(input: {
   const fallbackScopeLabel = isCommitteeScoped
     ? actor.role === "hr_member"
       ? (actor.trackedCommitteeName ?? "Unassigned HR Committee")
-      : (actor.committeeName ?? "Assigned Committee")
+      : isAttendeeInstructor
+        ? `${actor.instructedCommitteeName ?? "Workshop"} Attendees`
+        : (actor.committeeName ?? "Assigned Committee")
     : isTrackDirector
       ? `${actor.managedTrackName ?? "Assigned"} Track`
       : "Whole Chapter";

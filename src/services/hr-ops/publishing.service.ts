@@ -11,6 +11,7 @@ import {
   type MemberRef,
 } from "@/services/hr.service";
 import {
+  isAttendeeBoardEligibleRole,
   isCommitteeBoardEligibleRole,
   isHrMemberEligibleForCommittee,
 } from "@/services/scoring.service";
@@ -41,17 +42,21 @@ interface StoredSnapshotPayload {
 }
 
 function sanitizeStoredCommitteeEntries(
-  committeeEntries: Record<string, CalculatedSnapshotEntry[]> | undefined
+  committeeEntries: Record<string, CalculatedSnapshotEntry[]> | undefined,
+  audience: schema.OperationalAudience = "members"
 ): Record<string, CalculatedSnapshotEntry[]> {
   if (!committeeEntries) return {};
   const result: Record<string, CalculatedSnapshotEntry[]> = {};
   for (const [slug, entries] of Object.entries(committeeEntries)) {
     const raw = entries ?? [];
-    const filtered = raw.filter(
-      (e) =>
-        isCommitteeBoardEligibleRole(e.role) &&
-        isHrMemberEligibleForCommittee(e.role, slug)
-    );
+    const filtered =
+      audience === "attendees"
+        ? raw.filter((e) => isAttendeeBoardEligibleRole(e.role))
+        : raw.filter(
+            (e) =>
+              isCommitteeBoardEligibleRole(e.role) &&
+              isHrMemberEligibleForCommittee(e.role, slug)
+          );
     if (filtered.length === 0) continue;
     const wasFiltered = filtered.length !== raw.length;
     const ranked = assignCompetitionRanks(filtered, (e) => e.monthlyScore);
@@ -63,7 +68,11 @@ function sanitizeStoredCommitteeEntries(
   return result;
 }
 
-async function buildDraft(month: string, seasonId: string) {
+async function buildDraft(
+  month: string,
+  seasonId: string,
+  audience: schema.OperationalAudience = "members"
+) {
   const dbMembers = await db
     .select({
       id: schema.rosterMemberships.id,
@@ -82,7 +91,9 @@ async function buildDraft(month: string, seasonId: string) {
         eq(schema.rosterMemberships.seasonId, seasonId),
         eq(schema.rosterMemberships.isActive, true),
         eq(schema.persons.isActive, true),
-        ne(schema.rosterMemberships.role, "attendee")
+        audience === "attendees"
+          ? eq(schema.rosterMemberships.role, "attendee")
+          : ne(schema.rosterMemberships.role, "attendee")
       )
     );
 
@@ -106,6 +117,7 @@ async function buildDraft(month: string, seasonId: string) {
     .select({
       membershipId: schema.scoreLedger.membershipId,
       personId: schema.rosterMemberships.personId,
+      membershipRole: schema.rosterMemberships.role,
       postingScope: schema.scoreLedger.postingScope,
       committeeId: schema.scoreLedger.committeeId,
       points: schema.scoreLedger.points,
@@ -118,12 +130,16 @@ async function buildDraft(month: string, seasonId: string) {
     .where(
       and(
         eq(schema.scoreLedger.seasonId, seasonId),
-        eq(schema.scoreLedger.month, month)
+        eq(schema.scoreLedger.month, month),
+        audience === "attendees"
+          ? eq(schema.rosterMemberships.role, "attendee")
+          : ne(schema.rosterMemberships.role, "attendee")
       )
     );
   const ledgerEntries = ledger.map((l) => ({
     membershipId: l.membershipId,
     personId: l.personId,
+    membershipRole: l.membershipRole,
     postingScope: l.postingScope,
     committeeId: l.committeeId,
     points: l.points,
@@ -135,6 +151,7 @@ async function buildDraft(month: string, seasonId: string) {
     .where(
       and(
         eq(schema.monthlySnapshots.seasonId, seasonId),
+        eq(schema.monthlySnapshots.audience, audience),
         eq(schema.monthlySnapshots.status, "published")
       )
     )
@@ -152,7 +169,10 @@ async function buildDraft(month: string, seasonId: string) {
 
   if (previous) {
     const json = previous.snapshotJson as StoredSnapshotPayload;
-    const prevCommittees = sanitizeStoredCommitteeEntries(json.committeeEntries);
+    const prevCommittees = sanitizeStoredCommitteeEntries(
+      json.committeeEntries,
+      audience
+    );
     previousSnapshot = {
       committees: Object.fromEntries(
         Object.entries(prevCommittees).map(([k, v]) => [
@@ -172,13 +192,15 @@ async function buildDraft(month: string, seasonId: string) {
     members: members as MemberRef[],
     ledgerEntries,
     previousSnapshot,
+    audience,
   });
   return { draft, members };
 }
 
 export async function publishMonthlySnapshotAsActor(
   month: string,
-  actor: PublishingActor
+  actor: PublishingActor,
+  audience: schema.OperationalAudience = "members"
 ) {
   if (!canPublishLeaderboard(actor.profile.role)) {
     return {
@@ -201,7 +223,8 @@ export async function publishMonthlySnapshotAsActor(
       .where(
         and(
           eq(schema.monthlySnapshots.seasonId, seasonId),
-          eq(schema.monthlySnapshots.month, month)
+          eq(schema.monthlySnapshots.month, month),
+          eq(schema.monthlySnapshots.audience, audience)
         )
       )
       .limit(1);
@@ -210,7 +233,7 @@ export async function publishMonthlySnapshotAsActor(
       return { ok: true };
     }
 
-    const { draft } = await buildDraft(month, seasonId);
+    const { draft } = await buildDraft(month, seasonId, audience);
 
     const snapshotJson: StoredSnapshotPayload = {
       monthLabel: formatMonthLabel(month),
@@ -231,6 +254,7 @@ export async function publishMonthlySnapshotAsActor(
       await db.insert(schema.monthlySnapshots).values({
         seasonId,
         month,
+        audience,
         status: "published",
         publishedAt: new Date(),
         publishedBy: actor.profile.id ?? null,
@@ -251,7 +275,10 @@ export async function publishMonthlySnapshotAsActor(
  * Server-side query for the HR Publishing page.
  * Returns frozen snapshot committee entries when already published, or live draft entries otherwise.
  */
-export async function getSnapshotForPublishingPage(month: string) {
+export async function getSnapshotForPublishingPage(
+  month: string,
+  audience: schema.OperationalAudience = "members"
+) {
   if (!isValidMonthKey(month)) return null;
 
   const seasonRes = await resolveActiveSeason();
@@ -264,7 +291,8 @@ export async function getSnapshotForPublishingPage(month: string) {
     .where(
       and(
         eq(schema.monthlySnapshots.seasonId, seasonId),
-        eq(schema.monthlySnapshots.month, month)
+        eq(schema.monthlySnapshots.month, month),
+        eq(schema.monthlySnapshots.audience, audience)
       )
     )
     .limit(1);
@@ -286,10 +314,12 @@ export async function getSnapshotForPublishingPage(month: string) {
 
     const json = existing.snapshotJson as StoredSnapshotPayload;
     const committeeEntries = sanitizeStoredCommitteeEntries(
-      json.committeeEntries
+      json.committeeEntries,
+      audience
     );
     return {
       month,
+      audience,
       status: "published" as const,
       publishedAt: existing.publishedAt
         ? formatDateInCairo(existing.publishedAt)
@@ -299,9 +329,10 @@ export async function getSnapshotForPublishingPage(month: string) {
     };
   }
 
-  const { draft } = await buildDraft(month, seasonId);
+  const { draft } = await buildDraft(month, seasonId, audience);
   return {
     month,
+    audience,
     status: "draft" as const,
     publishedAt: undefined,
     publishedByName: undefined,
@@ -310,7 +341,8 @@ export async function getSnapshotForPublishingPage(month: string) {
 }
 
 export async function getPublishingMonthOptions(
-  providedSeasonId?: string
+  providedSeasonId?: string,
+  audience: schema.OperationalAudience = "members"
 ): Promise<Array<{ month: string; status: "draft" | "published" }>> {
   let seasonId = providedSeasonId;
   if (!seasonId) {
@@ -323,14 +355,30 @@ export async function getPublishingMonthOptions(
     db
       .selectDistinct({ month: schema.scoreLedger.month })
       .from(schema.scoreLedger)
-      .where(eq(schema.scoreLedger.seasonId, seasonId)),
+      .innerJoin(
+        schema.rosterMemberships,
+        eq(schema.scoreLedger.membershipId, schema.rosterMemberships.id)
+      )
+      .where(
+        and(
+          eq(schema.scoreLedger.seasonId, seasonId),
+          audience === "attendees"
+            ? eq(schema.rosterMemberships.role, "attendee")
+            : ne(schema.rosterMemberships.role, "attendee")
+        )
+      ),
     db
       .select({
         month: schema.monthlySnapshots.month,
         status: schema.monthlySnapshots.status,
       })
       .from(schema.monthlySnapshots)
-      .where(eq(schema.monthlySnapshots.seasonId, seasonId)),
+      .where(
+        and(
+          eq(schema.monthlySnapshots.seasonId, seasonId),
+          eq(schema.monthlySnapshots.audience, audience)
+        )
+      ),
   ]);
 
   const statusMap = new Map<string, "draft" | "published">();
@@ -346,7 +394,9 @@ export async function getPublishingMonthOptions(
     .sort((a, b) => b.month.localeCompare(a.month));
 }
 
-export async function getAvailableMonthsForPublishingPage(): Promise<string[]> {
-  const options = await getPublishingMonthOptions();
+export async function getAvailableMonthsForPublishingPage(
+  audience: schema.OperationalAudience = "members"
+): Promise<string[]> {
+  const options = await getPublishingMonthOptions(undefined, audience);
   return options.map((o) => o.month);
 }

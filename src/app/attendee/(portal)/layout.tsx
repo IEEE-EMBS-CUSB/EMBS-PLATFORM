@@ -7,6 +7,7 @@ import {
   toContextPickerOptions,
 } from "@/services/context.service";
 import { getAttendeeNavNotifications } from "@/services/notifications.service";
+import { canAccessEventsWorkspace } from "@/services/events/access.service";
 
 export default async function AttendeePortalLayout({
   children,
@@ -14,11 +15,13 @@ export default async function AttendeePortalLayout({
   children: React.ReactNode;
 }) {
   const session = await requireAttendeeSession();
-  const [profile, eligibleContexts, navBadges] = await Promise.all([
-    getAttendeeProfile(session.participantId),
-    listEligibleContextsForPerson(session.personId),
-    getAttendeeNavNotifications(session.participantId),
-  ]);
+  const [profile, eligibleContexts, navBadges, showEventsWorkspace] =
+    await Promise.all([
+      getAttendeeProfile(session.participantId),
+      listEligibleContextsForPerson(session.personId),
+      getAttendeeNavNotifications(session.participantId),
+      canAccessEventsWorkspace(session.personId).catch(() => false),
+    ]);
 
   if (!profile) {
     redirect("/login?session=invalid");
@@ -32,7 +35,10 @@ export default async function AttendeePortalLayout({
       contexts={toContextPickerOptions(eligibleContexts)}
       activeMembershipId={session.participantId}
       activeTrackedCommitteeId={session.trackedCommitteeId ?? null}
+      activeTrackedAudience={session.trackedAudience ?? null}
+      activeInstructedCommitteeId={session.instructedCommitteeId ?? null}
       navBadges={navBadges}
+      showEventsWorkspace={showEventsWorkspace}
     >
       {children}
     </PortalShell>

@@ -75,12 +75,15 @@ describe("HrShell Component", () => {
     expect(
       screen.getAllByRole("link", { name: /assignments/i }).length
     ).toBeGreaterThan(0);
+    expect(
+      screen.getAllByRole("link", { name: /roster/i }).length
+    ).toBeGreaterThan(0);
     expect(screen.queryByRole("link", { name: /seasons/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /roster/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /committees/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /events/i })).not.toBeInTheDocument();
   });
 
-  it("gives hr_member a top-bar ContextSwitcher with My work and Track <Committee>", async () => {
+  it("gives hr_member a top-bar ContextSwitcher with My work and HR · <Committee> tracking views", async () => {
     const user = userEvent.setup();
     render(
       <HrShell
@@ -104,13 +107,14 @@ describe("HrShell Component", () => {
 
     const header = screen.getByRole("banner");
     const switcher = within(header).getByRole("button", {
-      name: /switch role or view: hr · member · track pr/i,
+      name: /switch role or view: hr · pr · track members/i,
     });
     await user.click(switcher);
 
     const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText("HR · PR")).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: /^my work$/i })).toBeInTheDocument();
-    expect(within(dialog).getByRole("button", { name: /^track pr$/i })).toHaveAttribute(
+    expect(within(dialog).getByRole("button", { name: /^track members$/i })).toHaveAttribute(
       "aria-current",
       "true"
     );

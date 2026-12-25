@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { CommitteesRubricsView } from "../committees-rubrics-view";
 import { RosterManagerView } from "../roster-manager-view";
@@ -228,14 +228,15 @@ describe("HR UI Salvage Regression Suite", () => {
       />
     );
 
-    const effortInput = screen.getByLabelText(/effort score for omar tarek/i);
-    await user.clear(effortInput);
-    await user.type(effortInput, "5");
+    const effortGroup = screen.getByRole("radiogroup", {
+      name: /effort score for omar tarek/i,
+    });
+    await user.click(within(effortGroup).getByRole("radio", { name: "5" }));
 
     // Must NOT flash fake Saved badge before clicking Save Grades
     expect(screen.queryByText(/^saved$/i)).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: /save grades/i }));
+    await user.click(screen.getByRole("button", { name: /^save grades$/i }));
     await waitFor(() => {
       expect(screen.getByRole("alert")).toHaveTextContent(/unauthorized/i);
     });

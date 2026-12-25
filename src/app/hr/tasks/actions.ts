@@ -33,6 +33,10 @@ function safeRevalidateTasks() {
     revalidatePath("/member/assignments");
     revalidatePath("/member");
     revalidatePath("/member/performance");
+    revalidatePath("/attendee/tasks");
+    revalidatePath("/attendee/assignments");
+    revalidatePath("/attendee");
+    revalidatePath("/attendee/performance");
   } catch {
     // Outside Next.js request context
   }

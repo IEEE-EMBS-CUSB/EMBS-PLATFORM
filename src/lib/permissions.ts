@@ -1,4 +1,7 @@
 import type { MembershipRole } from "./auth-helpers";
+import type { OperationalAudience } from "@/db/schema";
+
+export type { OperationalAudience };
 
 export interface UserPermissionContext {
   id: string;
@@ -7,6 +10,55 @@ export interface UserPermissionContext {
   role: MembershipRole;
   committeeId: string | null;
   trackedCommitteeId?: string | null;
+  trackedAudience?: OperationalAudience | null;
+  instructedCommitteeId?: string | null;
+}
+
+/**
+ * Returns true when a regular `member` is currently operating in their assigned
+ * Workshop Instructor view for a committee's `attendees` audience.
+ */
+export function isAttendeeInstructorContext(
+  user: Pick<UserPermissionContext, "role" | "instructedCommitteeId">
+): boolean {
+  return user.role === "member" && Boolean(user.instructedCommitteeId);
+}
+
+/**
+ * Returns the operational audiences (`members`, `attendees`) an actor is permitted
+ * to operate on in their current session context.
+ */
+export function getAllowedOperationalAudiences(
+  user: Pick<
+    UserPermissionContext,
+    "role" | "trackedAudience" | "instructedCommitteeId"
+  >
+): OperationalAudience[] {
+  if (
+    user.role === "master_admin" ||
+    user.role === "director" ||
+    user.role === "hr_admin" ||
+    user.role === "committee_head"
+  ) {
+    return ["members", "attendees"];
+  }
+  if (user.role === "hr_member") {
+    return [user.trackedAudience ?? "members"];
+  }
+  if (isAttendeeInstructorContext(user)) {
+    return ["attendees"];
+  }
+  return [];
+}
+
+export function canOperateOnAudience(
+  user: Pick<
+    UserPermissionContext,
+    "role" | "trackedAudience" | "instructedCommitteeId"
+  >,
+  audience: OperationalAudience
+): boolean {
+  return getAllowedOperationalAudiences(user).includes(audience);
 }
 
 /**
@@ -15,15 +67,22 @@ export interface UserPermissionContext {
  *   their operational HR duties (attendance, HR tasks, bonuses) scope to `trackedCommitteeId`.
  *   When `trackedCommitteeId` is explicitly present (including `null` when unassigned), it is
  *   authoritative so an HR member never gains HR-committee management scope by accident.
+ * - `member` acting as Workshop Instructor: scoped strictly to `instructedCommitteeId`.
  * - Other committee-scoped roles (`committee_head`, etc.): scoped to `committeeId`.
  */
 export function getOperationalCommitteeScope(
-  user: Pick<UserPermissionContext, "role" | "committeeId" | "trackedCommitteeId">
+  user: Pick<
+    UserPermissionContext,
+    "role" | "committeeId" | "trackedCommitteeId" | "instructedCommitteeId"
+  >
 ): string | null {
   if (user.role === "hr_member") {
     return user.trackedCommitteeId !== undefined
       ? user.trackedCommitteeId
       : user.committeeId;
+  }
+  if (isAttendeeInstructorContext(user)) {
+    return user.instructedCommitteeId ?? null;
   }
   return user.committeeId;
 }
@@ -49,8 +108,12 @@ export type WorkItemType = "assignment" | "task";
  * - master_admin & hr_admin: Both Assignments and Tasks
  */
 export function getAllowedWorkTypesForRole(
-  role: MembershipRole
+  role: MembershipRole,
+  options?: { isAttendeeInstructor?: boolean }
 ): WorkItemType[] {
+  if (role === "member" && options?.isAttendeeInstructor) {
+    return ["assignment"];
+  }
   switch (role) {
     case "master_admin":
     case "hr_admin":
@@ -67,9 +130,10 @@ export function getAllowedWorkTypesForRole(
 
 export function canCreateWorkType(
   role: MembershipRole,
-  workType: WorkItemType
+  workType: WorkItemType,
+  options?: { isAttendeeInstructor?: boolean }
 ): boolean {
-  return getAllowedWorkTypesForRole(role).includes(workType);
+  return getAllowedWorkTypesForRole(role, options).includes(workType);
 }
 
 export function getDefaultWorkTypeForRole(role: MembershipRole): WorkItemType {
@@ -154,20 +218,51 @@ export function canManageContactInquiries(role: MembershipRole): boolean {
 }
 
 /**
- * Manage sessions / events for a committee.
- * Master and HR Admin can manage for all committees.
- * HR Member (events) and Committee Head (making sessions) can manage only for their committee.
+ * Assign/remove committee members as Workshop Instructors over a committee's attendees.
+ * Granted to master_admin, director (track-checked in service), and the committee's head.
+ */
+export function canAssignAttendeeInstructors(
+  user: Pick<UserPermissionContext, "role" | "committeeId">,
+  committeeId: string | null
+): boolean {
+  if (!committeeId) return false;
+  if (user.role === "master_admin" || user.role === "director") {
+    return true;
+  }
+  if (user.role === "committee_head") {
+    return user.committeeId !== null && user.committeeId === committeeId;
+  }
+  return false;
+}
+
+/**
+ * Manage sessions / events for a committee and audience (`members` or `attendees`).
+ * Master and HR Admin can manage for all committees and both audiences.
+ * HR Member can manage only for their assigned (trackedCommitteeId, trackedAudience).
+ * Committee Head can manage both member and attendee sessions for their committee.
+ * Assigned Member Instructor can manage attendee sessions ONLY for their instructed committee.
  */
 export function canManageCommitteeSessions(
   user: UserPermissionContext,
-  committeeId: string | null
+  committeeId: string | null,
+  audience: OperationalAudience = "members"
 ): boolean {
+  if (!canOperateOnAudience(user, audience)) {
+    return false;
+  }
   if (user.role === "master_admin" || user.role === "hr_admin") {
     return true;
   }
   if (user.role === "hr_member" || user.role === "committee_head") {
     const scopeId = getOperationalCommitteeScope(user);
     return scopeId !== null && scopeId === committeeId;
+  }
+  if (isAttendeeInstructorContext(user)) {
+    return (
+      audience === "attendees" &&
+      user.instructedCommitteeId !== null &&
+      user.instructedCommitteeId === committeeId
+    );
   }
   return false;
 }
@@ -209,12 +304,17 @@ export const BRANCH_WIDE_INSTRUCTOR_ROLES: readonly MembershipRole[] = [
  */
 export function isEligibleSessionInstructor(
   candidate: {
+    id?: string;
     role: MembershipRole;
     committeeId: string | null;
     isActive?: boolean;
   },
   sessionCommitteeId: string | null,
-  hrCommitteeId?: string | null
+  hrCommitteeId?: string | null,
+  options?: {
+    audience?: OperationalAudience;
+    attendeeInstructorMembershipIds?: ReadonlySet<string> | null;
+  }
 ): boolean {
   if (candidate.isActive === false) return false;
   if (sessionCommitteeId === null) {
@@ -230,6 +330,14 @@ export function isEligibleSessionInstructor(
       candidate.committeeId === sessionCommitteeId
     );
   }
+  if (
+    candidate.role === "member" &&
+    options?.audience === "attendees" &&
+    candidate.id &&
+    options.attendeeInstructorMembershipIds?.has(candidate.id)
+  ) {
+    return true;
+  }
   if (candidate.role === "hr_admin") {
     if (hrCommitteeId) {
       return sessionCommitteeId === hrCommitteeId;
@@ -244,14 +352,18 @@ export function isEligibleSessionInstructor(
 
 /**
  * Manage attendance & live QR check-ins for a committee session.
- * Master and HR Admin can manage for all committees.
- * HR Member can manage only for their assigned tracked committee.
- * Committee Heads do NOT manage attendance (attendance is an HR duty).
+ * Master and HR Admin can manage for all committees and audiences.
+ * HR Member can manage only for their assigned (trackedCommitteeId, trackedAudience).
+ * Committee Heads and Member Instructors do NOT manage attendance (attendance is an HR duty).
  */
 export function canManageCommitteeAttendance(
   user: UserPermissionContext,
-  committeeId: string | null
+  committeeId: string | null,
+  audience: OperationalAudience = "members"
 ): boolean {
+  if (!canOperateOnAudience(user, audience)) {
+    return false;
+  }
   if (user.role === "master_admin" || user.role === "hr_admin") {
     return true;
   }
@@ -265,12 +377,17 @@ export function canManageCommitteeAttendance(
 /**
  * Create tasks/assignments and submit grades for a committee.
  * Master, Director, and HR Admin can manage across all committees.
- * Committee Head (assignments) and HR Member (tasks) can manage only for their operational committee.
+ * Committee Head (assignments), Assigned Member Instructor (attendee assignments),
+ * and HR Member (tasks in tracked audience) can manage only for their operational committee.
  */
 export function canManageCommitteeTasks(
   user: UserPermissionContext,
-  committeeId: string | null
+  committeeId: string | null,
+  audience: OperationalAudience = "members"
 ): boolean {
+  if (!canOperateOnAudience(user, audience)) {
+    return false;
+  }
   if (
     user.role === "master_admin" ||
     user.role === "director" ||
@@ -278,7 +395,11 @@ export function canManageCommitteeTasks(
   ) {
     return true;
   }
-  if (user.role === "committee_head" || user.role === "hr_member") {
+  if (
+    user.role === "committee_head" ||
+    user.role === "hr_member" ||
+    isAttendeeInstructorContext(user)
+  ) {
     const scopeId = getOperationalCommitteeScope(user);
     return scopeId !== null && scopeId === committeeId;
   }
@@ -286,18 +407,24 @@ export function canManageCommitteeTasks(
 }
 
 /**
- * Checks whether a user can manage (grade/check-off) a specific work item kind for a committee:
- * - master_admin: both assignments and tasks chapter-wide
- * - director: assignments only (tasks remain HR's responsibility)
- * - hr_admin: tasks chapter-wide; assignments for HR committee only
- * - committee_head: assignments for their own committee only
- * - hr_member: tasks for their tracked committee only
+ * Checks whether a user can manage (grade/check-off) a specific work item kind for a committee & audience:
+ * - master_admin: both assignments and tasks chapter-wide (both audiences)
+ * - director: assignments only (both audiences, track-scoped in services)
+ * - hr_admin: tasks chapter-wide (both audiences); assignments for HR committee members only
+ * - committee_head: assignments for their own committee (both audiences)
+ * - member (assigned attendee instructor): assignments for their instructed committee's attendees ONLY
+ * - hr_member: tasks for their assigned (trackedCommitteeId, trackedAudience) only
  */
 export function canManageWorkItem(
   user: UserPermissionContext,
   workType: WorkItemType,
-  committeeId: string | null
+  committeeId: string | null,
+  audience: OperationalAudience = "members"
 ): boolean {
+  if (!canOperateOnAudience(user, audience)) {
+    return false;
+  }
+
   if (user.role === "master_admin") {
     return true;
   }
@@ -311,6 +438,7 @@ export function canManageWorkItem(
       return true;
     }
     return (
+      audience === "members" &&
       user.committeeId !== null &&
       committeeId !== null &&
       user.committeeId === committeeId
@@ -322,6 +450,15 @@ export function canManageWorkItem(
       workType === "assignment" &&
       user.committeeId !== null &&
       user.committeeId === committeeId
+    );
+  }
+
+  if (isAttendeeInstructorContext(user)) {
+    return (
+      audience === "attendees" &&
+      workType === "assignment" &&
+      user.instructedCommitteeId !== null &&
+      user.instructedCommitteeId === committeeId
     );
   }
 
@@ -339,10 +476,11 @@ export function canManageWorkItem(
 
 /**
  * Award bonus or point overrides in score_ledger.
- * Master and HR Admin can award across all committees.
- * HR Member can award only to regular members (`member`) in their tracked committee
- * (never to committee heads or leadership roles).
- * Committee Head can award to members in their committee.
+ * Master and HR Admin can award across all committees and audiences.
+ * HR Member can award only to `member` (in members tracking) or `attendee` (in attendees tracking)
+ * in their tracked committee.
+ * Committee Head can award to `member` or `attendee` in their committee.
+ * Assigned Member Instructor can award to `attendee` in their instructed committee only.
  * Directors have read-only access to the points ledger and cannot edit points.
  */
 export function canAwardBonus(
@@ -354,14 +492,29 @@ export function canAwardBonus(
     return true;
   }
   if (user.role === "hr_member") {
-    if (targetMemberRole && targetMemberRole !== "member") {
+    const expectedTargetRole: MembershipRole =
+      (user.trackedAudience ?? "members") === "attendees"
+        ? "attendee"
+        : "member";
+    if (targetMemberRole && targetMemberRole !== expectedTargetRole) {
       return false;
     }
     const scopeId = getOperationalCommitteeScope(user);
     return scopeId !== null && scopeId === targetMemberCommitteeId;
   }
   if (user.role === "committee_head") {
-    if (targetMemberRole && targetMemberRole !== "member") {
+    if (
+      targetMemberRole &&
+      targetMemberRole !== "member" &&
+      targetMemberRole !== "attendee"
+    ) {
+      return false;
+    }
+    const scopeId = getOperationalCommitteeScope(user);
+    return scopeId !== null && scopeId === targetMemberCommitteeId;
+  }
+  if (isAttendeeInstructorContext(user)) {
+    if (targetMemberRole && targetMemberRole !== "attendee") {
       return false;
     }
     const scopeId = getOperationalCommitteeScope(user);
@@ -414,13 +567,32 @@ export function canGiveFeedback(
     return true;
   }
   if (user.role === "committee_head") {
-    if (targetMemberRole && targetMemberRole !== "member") {
+    if (
+      targetMemberRole &&
+      targetMemberRole !== "member" &&
+      targetMemberRole !== "attendee"
+    ) {
+      return false;
+    }
+    const scopeId = getOperationalCommitteeScope(user);
+    return scopeId !== null && scopeId === targetMemberCommitteeId;
+  }
+  if (isAttendeeInstructorContext(user)) {
+    if (targetMemberRole && targetMemberRole !== "attendee") {
       return false;
     }
     const scopeId = getOperationalCommitteeScope(user);
     return scopeId !== null && scopeId === targetMemberCommitteeId;
   }
   if (user.role === "hr_member") {
+    const activeAudience = user.trackedAudience ?? "members";
+    if (activeAudience === "attendees") {
+      if (targetMemberRole && targetMemberRole !== "attendee") {
+        return false;
+      }
+    } else if (targetMemberRole === "attendee") {
+      return false;
+    }
     const scopeId = getOperationalCommitteeScope(user);
     return scopeId !== null && scopeId === targetMemberCommitteeId;
   }
@@ -440,8 +612,10 @@ export function canSwitchStatisticsSeason(role: MembershipRole): boolean {
  */
 export function canAccessHrModule(
   role: MembershipRole,
-  moduleName: HrModuleName
+  moduleName: HrModuleName,
+  options?: { isAttendeeInstructor?: boolean }
 ): boolean {
+  const isInstructor = role === "member" && Boolean(options?.isAttendeeInstructor);
   switch (moduleName) {
     case "statistics":
       return (
@@ -449,7 +623,8 @@ export function canAccessHrModule(
         role === "director" ||
         role === "hr_admin" ||
         role === "hr_member" ||
-        role === "committee_head"
+        role === "committee_head" ||
+        isInstructor
       );
 
     case "seasons":
@@ -467,7 +642,8 @@ export function canAccessHrModule(
       return (
         role === "master_admin" ||
         role === "director" ||
-        role === "hr_admin"
+        role === "hr_admin" ||
+        role === "committee_head"
       );
 
     case "publishing":
@@ -481,7 +657,8 @@ export function canAccessHrModule(
         role === "master_admin" ||
         role === "hr_admin" ||
         role === "hr_member" ||
-        role === "committee_head"
+        role === "committee_head" ||
+        isInstructor
       );
 
     case "tasks":
@@ -490,7 +667,8 @@ export function canAccessHrModule(
         role === "director" ||
         role === "hr_admin" ||
         role === "hr_member" ||
-        role === "committee_head"
+        role === "committee_head" ||
+        isInstructor
       );
 
     case "ledger":
@@ -499,7 +677,8 @@ export function canAccessHrModule(
         role === "director" ||
         role === "hr_admin" ||
         role === "hr_member" ||
-        role === "committee_head"
+        role === "committee_head" ||
+        isInstructor
       );
 
     case "feedback":
@@ -508,7 +687,8 @@ export function canAccessHrModule(
         role === "director" ||
         role === "hr_admin" ||
         role === "hr_member" ||
-        role === "committee_head"
+        role === "committee_head" ||
+        isInstructor
       );
 
     default:
@@ -530,9 +710,13 @@ export function canAccessHrModule(
 export function canAssignTaskToRole(
   assignerRole: MembershipRole,
   targetRole: MembershipRole,
-  workType?: WorkItemType
+  workType?: WorkItemType,
+  options?: {
+    isAttendeeInstructor?: boolean;
+    trackedAudience?: OperationalAudience | null;
+  }
 ): boolean {
-  if (workType && !canCreateWorkType(assignerRole, workType)) {
+  if (workType && !canCreateWorkType(assignerRole, workType, options)) {
     return false;
   }
 
@@ -541,7 +725,8 @@ export function canAssignTaskToRole(
       targetRole === "committee_head" ||
       targetRole === "hr_admin" ||
       targetRole === "hr_member" ||
-      targetRole === "member"
+      targetRole === "member" ||
+      targetRole === "attendee"
     );
   }
 
@@ -549,7 +734,8 @@ export function canAssignTaskToRole(
     return (
       targetRole === "committee_head" ||
       targetRole === "hr_admin" ||
-      targetRole === "member"
+      targetRole === "member" ||
+      targetRole === "attendee"
     );
   }
 
@@ -561,18 +747,34 @@ export function canAssignTaskToRole(
       return (
         targetRole === "committee_head" ||
         targetRole === "hr_member" ||
-        targetRole === "member"
+        targetRole === "member" ||
+        targetRole === "attendee"
       );
     }
     return (
       targetRole === "hr_member" ||
       targetRole === "committee_head" ||
-      targetRole === "member"
+      targetRole === "member" ||
+      targetRole === "attendee"
     );
   }
 
-  if (assignerRole === "committee_head" || assignerRole === "hr_member") {
-    return targetRole === "member";
+  if (assignerRole === "committee_head") {
+    return targetRole === "member" || targetRole === "attendee";
+  }
+
+  if (assignerRole === "hr_member") {
+    if (options?.trackedAudience === "attendees") {
+      return targetRole === "attendee";
+    }
+    if (options?.trackedAudience === "members") {
+      return targetRole === "member";
+    }
+    return targetRole === "member" || targetRole === "attendee";
+  }
+
+  if (assignerRole === "member" && options?.isAttendeeInstructor) {
+    return targetRole === "attendee";
   }
 
   return false;
@@ -597,7 +799,13 @@ export function canAssignTask(
   target: UserPermissionContext,
   workType?: WorkItemType
 ): boolean {
-  if (!canAssignTaskToRole(assigner.role, target.role, workType)) {
+  const isInstructor = isAttendeeInstructorContext(assigner);
+  if (
+    !canAssignTaskToRole(assigner.role, target.role, workType, {
+      isAttendeeInstructor: isInstructor,
+      trackedAudience: assigner.role === "hr_member" ? (assigner.trackedAudience ?? "members") : null,
+    })
+  ) {
     return false;
   }
 
@@ -612,10 +820,32 @@ export function canAssignTask(
     return true;
   }
 
-  if (assigner.role === "committee_head" || assigner.role === "hr_member") {
+  if (assigner.role === "committee_head") {
     const scopeId = getOperationalCommitteeScope(assigner);
     return (
-      target.role === "member" &&
+      (target.role === "member" || target.role === "attendee") &&
+      scopeId !== null &&
+      scopeId === target.committeeId
+    );
+  }
+
+  if (assigner.role === "hr_member") {
+    const expectedRole: MembershipRole =
+      (assigner.trackedAudience ?? "members") === "attendees"
+        ? "attendee"
+        : "member";
+    const scopeId = getOperationalCommitteeScope(assigner);
+    return (
+      target.role === expectedRole &&
+      scopeId !== null &&
+      scopeId === target.committeeId
+    );
+  }
+
+  if (isInstructor) {
+    const scopeId = getOperationalCommitteeScope(assigner);
+    return (
+      target.role === "attendee" &&
       scopeId !== null &&
       scopeId === target.committeeId
     );
@@ -650,6 +880,7 @@ export function resolveWorkScopeCommitteeId(input: {
 export function canTaskHaveGradeableSubmissions(input: {
   actor: UserPermissionContext;
   workType: WorkItemType;
+  audience?: OperationalAudience;
   taskCommitteeId: string | null;
   directorTrackCommitteeIds?: ReadonlySet<string> | null;
   hrCommitteeId?: string | null;
@@ -657,10 +888,15 @@ export function canTaskHaveGradeableSubmissions(input: {
   const {
     actor,
     workType,
+    audience = "members",
     taskCommitteeId,
     directorTrackCommitteeIds,
     hrCommitteeId,
   } = input;
+
+  if (!canOperateOnAudience(actor, audience)) {
+    return false;
+  }
 
   const effectiveActor: UserPermissionContext =
     actor.role === "hr_admin" && !actor.committeeId
@@ -668,7 +904,7 @@ export function canTaskHaveGradeableSubmissions(input: {
       : actor;
 
   if (taskCommitteeId !== null) {
-    if (!canManageWorkItem(effectiveActor, workType, taskCommitteeId)) {
+    if (!canManageWorkItem(effectiveActor, workType, taskCommitteeId, audience)) {
       return false;
     }
     if (
@@ -683,10 +919,20 @@ export function canTaskHaveGradeableSubmissions(input: {
   if (actor.role === "master_admin") return true;
   if (actor.role === "director") return workType === "assignment";
   if (actor.role === "hr_admin") {
-    return workType === "task" || Boolean(effectiveActor.committeeId);
+    return (
+      workType === "task" ||
+      (audience === "members" && Boolean(effectiveActor.committeeId))
+    );
   }
   if (actor.role === "committee_head") {
     return workType === "assignment" && Boolean(actor.committeeId);
+  }
+  if (isAttendeeInstructorContext(actor)) {
+    return (
+      audience === "attendees" &&
+      workType === "assignment" &&
+      Boolean(actor.instructedCommitteeId)
+    );
   }
   if (actor.role === "hr_member") {
     return workType === "task" && Boolean(getOperationalCommitteeScope(actor));
@@ -702,6 +948,7 @@ export function canTaskHaveGradeableSubmissions(input: {
 export function canGradeWorkSubmission(input: {
   actor: UserPermissionContext;
   workType: WorkItemType;
+  audience?: OperationalAudience;
   taskCommitteeId: string | null;
   submissionMembershipId: string;
   submissionPersonId?: string | null;
@@ -722,6 +969,13 @@ export function canGradeWorkSubmission(input: {
     hrCommitteeId,
   } = input;
 
+  const audience: OperationalAudience =
+    input.audience ?? (memberRole === "attendee" ? "attendees" : "members");
+
+  if (!canOperateOnAudience(actor, audience)) {
+    return false;
+  }
+
   if (submissionMembershipId === actor.id) {
     return false;
   }
@@ -730,12 +984,26 @@ export function canGradeWorkSubmission(input: {
     return false;
   }
 
-  if (actor.role === "hr_member" && memberRole !== "member") {
-    return false;
+  if (actor.role === "hr_member") {
+    const expectedRole: MembershipRole =
+      (actor.trackedAudience ?? "members") === "attendees"
+        ? "attendee"
+        : "member";
+    if (memberRole !== expectedRole) {
+      return false;
+    }
   }
 
-  if (actor.role === "committee_head" && memberRole !== "member") {
-    return false;
+  if (actor.role === "committee_head") {
+    if (memberRole !== "member" && memberRole !== "attendee") {
+      return false;
+    }
+  }
+
+  if (isAttendeeInstructorContext(actor)) {
+    if (memberRole !== "attendee") {
+      return false;
+    }
   }
 
   const scopeCommitteeId = resolveWorkScopeCommitteeId({
@@ -750,7 +1018,7 @@ export function canGradeWorkSubmission(input: {
       ? { ...actor, committeeId: hrCommitteeId ?? null }
       : actor;
 
-  if (!canManageWorkItem(effectiveActor, workType, scopeCommitteeId)) {
+  if (!canManageWorkItem(effectiveActor, workType, scopeCommitteeId, audience)) {
     return false;
   }
 
@@ -767,17 +1035,23 @@ export function canGradeWorkSubmission(input: {
 /**
  * Pre-filters tasks/assignments visible in `/hr/tasks`, including read-only
  * visibility for:
- * - `hr_member`: assignments for regular members AND committee heads of their tracked committee
+ * - `hr_member`: assignments for their tracked committee & audience
  * - `hr_admin`: assignments across ALL other committees (while keeping HR assignments gradeable)
  */
 export function canTaskHaveVisibleSubmissions(input: {
   actor: UserPermissionContext;
   workType: WorkItemType;
+  audience?: OperationalAudience;
   taskCommitteeId: string | null;
   directorTrackCommitteeIds?: ReadonlySet<string> | null;
   hrCommitteeId?: string | null;
 }): boolean {
-  if (canTaskHaveGradeableSubmissions(input)) {
+  const audience = input.audience ?? "members";
+  if (!canOperateOnAudience(input.actor, audience)) {
+    return false;
+  }
+
+  if (canTaskHaveGradeableSubmissions({ ...input, audience })) {
     return true;
   }
 
@@ -798,14 +1072,14 @@ export function canTaskHaveVisibleSubmissions(input: {
  * Determines whether an operational actor can view a work submission in `/hr/tasks`.
  * - Anyone who can grade/verify the submission can view it.
  * - `hr_member` can also view (read-only) `assignment` submissions belonging to
- *   regular `member`s AND `committee_head`s in their active tracked committee
- *   (never their own hats, and never other committees).
+ *   their active tracked committee & audience (never their own hats, and never other committees).
  * - `hr_admin` can also view (read-only) `assignment` submissions across ALL
  *   other committees (never their own hats, which appear in Assigned to Me).
  */
 export function canViewWorkSubmission(input: {
   actor: UserPermissionContext;
   workType: WorkItemType;
+  audience?: OperationalAudience;
   taskCommitteeId: string | null;
   submissionMembershipId: string;
   submissionPersonId?: string | null;
@@ -814,7 +1088,14 @@ export function canViewWorkSubmission(input: {
   directorTrackCommitteeIds?: ReadonlySet<string> | null;
   hrCommitteeId?: string | null;
 }): boolean {
-  if (canGradeWorkSubmission(input)) {
+  const audience: OperationalAudience =
+    input.audience ?? (input.memberRole === "attendee" ? "attendees" : "members");
+
+  if (!canOperateOnAudience(input.actor, audience)) {
+    return false;
+  }
+
+  if (canGradeWorkSubmission({ ...input, audience })) {
     return true;
   }
 
@@ -849,8 +1130,13 @@ export function canViewWorkSubmission(input: {
     return false;
   }
 
-  if (memberRole !== "member" && memberRole !== "committee_head") {
-    return false;
+  const trackedAud = actor.trackedAudience ?? "members";
+  if (trackedAud === "attendees") {
+    if (memberRole !== "attendee") return false;
+  } else {
+    if (memberRole !== "member" && memberRole !== "committee_head") {
+      return false;
+    }
   }
 
   const scopeCommitteeId = resolveWorkScopeCommitteeId({

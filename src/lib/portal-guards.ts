@@ -47,13 +47,17 @@ export async function requireOperationalSession(): Promise<{
 
   const profile = await getOperationalUserProfile(
     session.participantId,
-    session.trackedCommitteeId
+    session.trackedCommitteeId,
+    session.trackedAudience,
+    session.instructedCommitteeId
   );
   if (!profile) {
     redirect("/login?session=invalid");
   }
 
-  if (!isOperationalRole(profile.role)) {
+  const isInstructor =
+    profile.role === "member" && Boolean(profile.instructedCommitteeId);
+  if (!isOperationalRole(profile.role) && !isInstructor) {
     redirect("/api/session/refresh");
   }
 
@@ -69,7 +73,11 @@ export async function requireHrModule(moduleName: HrModuleName): Promise<{
   profile: OperationalUserProfile;
 }> {
   const ctx = await requireOperationalSession();
-  if (!canAccessHrModule(ctx.profile.role, moduleName)) {
+  if (
+    !canAccessHrModule(ctx.profile.role, moduleName, {
+      isAttendeeInstructor: Boolean(ctx.profile.instructedCommitteeId),
+    })
+  ) {
     redirect("/hr");
   }
   return ctx;

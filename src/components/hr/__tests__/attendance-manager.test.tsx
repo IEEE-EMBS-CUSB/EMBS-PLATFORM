@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { AttendanceManagerView } from "@/components/hr/attendance-manager-view";
+import {
+  AttendanceManagerView,
+  getSessionQuickTimePresets,
+} from "@/components/hr/attendance-manager-view";
 import type { InstructorCandidate } from "@/services/hr-ops/attendance.service";
 
 describe("AttendanceManagerView Component", () => {
@@ -204,22 +207,20 @@ describe("AttendanceManagerView Component", () => {
     // Auto-start is always default behavior — no checkbox should exist
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
 
-    // Default mode is Offline: shows Location Address & Location Link, hides Web Conferencing Link, and reflects Offline HR points (12 + 6)
+    // Default mode is Offline: shows Location Address & Location Link, hides Web Conferencing Link, and reflects Offline HR points (12 + 6) in the rules summary
     expect(screen.getByLabelText(/location address/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/location link/i)).toBeInTheDocument();
     expect(
       screen.queryByLabelText(/web conferencing link/i)
     ).not.toBeInTheDocument();
-    expect(screen.getByLabelText(/base points/i)).toHaveValue(12);
-    expect(screen.getByLabelText(/punctuality bonus points/i)).toHaveValue(6);
+    expect(screen.getByText(/12 \+ 6 pts/i)).toBeInTheDocument();
 
     // Switch to Online: swaps to Web Conferencing Link (Required for committee_head) and updates points to Online HR defaults (6 + 2)
     await user.click(screen.getByRole("radio", { name: /online/i }));
     expect(
       screen.queryByLabelText(/location address/i)
     ).not.toBeInTheDocument();
-    expect(screen.getByLabelText(/base points/i)).toHaveValue(6);
-    expect(screen.getByLabelText(/punctuality bonus points/i)).toHaveValue(2);
+    expect(screen.getByText(/6 \+ 2 pts/i)).toBeInTheDocument();
 
     const meetingInput = screen.getByLabelText(/web conferencing link/i);
     expect(meetingInput).toBeRequired();
@@ -260,6 +261,10 @@ describe("AttendanceManagerView Component", () => {
     await user.click(instructorCombo);
     await user.click(screen.getByRole("option", { name: /youssef adel/i }));
 
+    // Expand Check-in Rules & Points and change Check-in Window to 45 minutes
+    await user.click(
+      screen.getByRole("button", { name: /check-in rules & points/i })
+    );
     const windowSelect = screen.getByLabelText(/check-in window/i);
     await user.selectOptions(windowSelect, "45");
 
@@ -846,5 +851,66 @@ describe("AttendanceManagerView Component", () => {
         instructorMembershipIds: ["inst-director"],
       })
     );
+  });
+
+  it("computes Starts now plus the next two upcoming half-hour slots in Cairo time", () => {
+    // 2026-12-25 18:43 Cairo (UTC+2 -> 16:43Z) => Starts now, 7:00 PM, 7:30 PM
+    const at643 = getSessionQuickTimePresets(Date.UTC(2026, 11, 25, 16, 43, 0));
+    expect(at643.map((p) => p.label)).toEqual([
+      "Starts now",
+      "7:00 PM",
+      "7:30 PM",
+    ]);
+    expect(at643[1].value).toBe("2026-12-25T19:00");
+    expect(at643[2].value).toBe("2026-12-25T19:30");
+
+    // 2026-12-25 18:12 Cairo (UTC+2 -> 16:12Z) => Starts now, 6:30 PM, 7:00 PM
+    const at612 = getSessionQuickTimePresets(Date.UTC(2026, 11, 25, 16, 12, 0));
+    expect(at612.map((p) => p.label)).toEqual([
+      "Starts now",
+      "6:30 PM",
+      "7:00 PM",
+    ]);
+
+    // 2026-12-25 18:00 Cairo exact => Starts now, 6:30 PM, 7:00 PM
+    const at600 = getSessionQuickTimePresets(Date.UTC(2026, 11, 25, 16, 0, 0));
+    expect(at600.map((p) => p.label)).toEqual([
+      "Starts now",
+      "6:30 PM",
+      "7:00 PM",
+    ]);
+
+    // 2026-12-25 18:30 Cairo exact => Starts now, 7:00 PM, 7:30 PM
+    const at630 = getSessionQuickTimePresets(Date.UTC(2026, 11, 25, 16, 30, 0));
+    expect(at630.map((p) => p.label)).toEqual([
+      "Starts now",
+      "7:00 PM",
+      "7:30 PM",
+    ]);
+  });
+
+  it("lets eligible committee heads add themselves as instructor in one click", async () => {
+    const user = userEvent.setup();
+    render(
+      <AttendanceManagerView
+        sessions={sampleSessions}
+        currentUserId="inst-ai-1"
+        currentUserRole="committee_head"
+        currentUserCommitteeId="comm-ai"
+        currentUserCommitteeName="AI and Machine Learning"
+        instructorCandidates={sampleInstructorCandidates}
+      />
+    );
+
+    await user.click(screen.getByRole("button", { name: /create session/i }));
+    const addSelfBtn = screen.getByRole("button", { name: /\+ add myself/i });
+    await user.click(addSelfBtn);
+
+    expect(
+      screen.getByRole("button", { name: /added myself/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /remove salma el-sayed/i })
+    ).toBeInTheDocument();
   });
 });

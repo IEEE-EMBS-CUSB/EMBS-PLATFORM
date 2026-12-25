@@ -14,12 +14,16 @@ function safeRevalidateFeedback() {
   try {
     revalidatePath("/hr", "layout");
     revalidatePath("/member", "layout");
+    revalidatePath("/attendee", "layout");
     revalidatePath("/hr/feedback");
     revalidatePath("/hr/ledger");
     revalidatePath("/hr/publishing");
     revalidatePath("/member/feedback");
     revalidatePath("/member/performance");
     revalidatePath("/member");
+    revalidatePath("/attendee/feedback");
+    revalidatePath("/attendee/performance");
+    revalidatePath("/attendee");
   } catch {
     // Outside Next.js request context
   }

@@ -26,13 +26,17 @@ import {
   type TaskCompletionMode,
 } from "@/lib/season-settings";
 
+import type { OperationalAudience } from "@/db/schema";
+
 export interface TaskHeaderRef {
   id: string;
   title: string;
   description?: string | null;
   dueAt?: string | null;
   workType?: "assignment" | "task";
+  audience?: OperationalAudience;
   completionMode?: TaskCompletionMode;
+  committeeId?: string | null;
   committeeName: string;
   maxPoints: number;
 }
@@ -137,9 +141,13 @@ export function BulkTaskGradingView({
   const [editError, setEditError] = useState<string | null>(null);
   const [deletingTask, setDeletingTask] = useState(false);
   const [submissions, setSubmissions] = useState(initialSubmissions);
+  const [savedSubmissions, setSavedSubmissions] = useState(initialSubmissions);
   const [prevInitialSubmissions, setPrevInitialSubmissions] =
     useState(initialSubmissions);
   const [isExpanded, setIsExpanded] = useState(defaultExpanded);
+  const [queueFilter, setQueueFilter] = useState<
+    "all" | "ungraded" | "submitted"
+  >("all");
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [dirtyIds, setDirtyIds] = useState<Set<string>>(() => new Set());
   const [savedNotification, setSavedNotification] = useState(false);
@@ -150,9 +158,19 @@ export function BulkTaskGradingView({
   if (initialSubmissions !== prevInitialSubmissions) {
     setPrevInitialSubmissions(initialSubmissions);
     setSubmissions(initialSubmissions);
+    setSavedSubmissions(initialSubmissions);
     setDirtyIds(new Set());
     setHasUnsavedChanges(false);
   }
+
+  const savedByKey = new Map(
+    savedSubmissions.map((s) => [s.submissionId ?? s.membershipId, s])
+  );
+  const isSavedUngraded = (sub: SubmissionGradingItem) => {
+    const key = sub.submissionId ?? sub.membershipId;
+    const saved = savedByKey.get(key);
+    return (saved ? saved.totalPoints : sub.totalPoints) === null;
+  };
 
   const effectiveCanManageTask = canManageTask ?? !readOnly;
   const isCheckableTask = taskState.workType === "task";
@@ -168,7 +186,7 @@ export function BulkTaskGradingView({
         (sub) =>
           sub.canGrade !== false &&
           isSubmissionSubmitted(sub) &&
-          sub.totalPoints === null
+          isSavedUngraded(sub)
       ).length;
   const pendingVerifyCount =
     isCheckableTask && isHrOnlyTask
@@ -228,6 +246,49 @@ export function BulkTaskGradingView({
     setHasUnsavedChanges(true);
     setSavedNotification(false);
     setSaveError(null);
+  };
+
+  const handleQuickFill = (idx: number, isLate: boolean) => {
+    const effortScore = 5;
+    const qualityScore = 5;
+    const timelinessScore = isLate ? 3 : 5;
+    setSubmissions((prev) => {
+      const copy = [...prev];
+      const item = {
+        ...copy[idx],
+        effortScore,
+        qualityScore,
+        timelinessScore,
+        totalPoints: calculateRubricPoints({
+          effortScore,
+          qualityScore,
+          timelinessScore,
+          maxPoints: taskState.maxPoints,
+          grading: gradingWeights,
+        }),
+      };
+      copy[idx] = item;
+      return copy;
+    });
+    const rowKey = submissions[idx]?.submissionId ?? submissions[idx]?.membershipId;
+    if (rowKey) {
+      setDirtyIds((prev) => {
+        const next = new Set(prev);
+        next.add(rowKey);
+        return next;
+      });
+    }
+    setHasUnsavedChanges(true);
+    setSavedNotification(false);
+    setSaveError(null);
+  };
+
+  const handleDiscardChanges = () => {
+    setSubmissions(savedSubmissions);
+    setDirtyIds(new Set());
+    setHasUnsavedChanges(false);
+    setSaveError(null);
+    setSavedNotification(false);
   };
 
   const handleNotesChange = (idx: number, value: string) => {
@@ -360,13 +421,13 @@ export function BulkTaskGradingView({
         gradableRows.map((r) => r.submissionId).filter(Boolean)
       );
       const gradedIso = new Date().toISOString();
-      setSubmissions((prev) =>
-        prev.map((row) =>
-          row.submissionId && gradedIds.has(row.submissionId)
-            ? { ...row, gradedAt: row.gradedAt ?? gradedIso }
-            : row
-        )
+      const nextSubmissions = submissions.map((row) =>
+        row.submissionId && gradedIds.has(row.submissionId)
+          ? { ...row, gradedAt: row.gradedAt ?? gradedIso }
+          : row
       );
+      setSubmissions(nextSubmissions);
+      setSavedSubmissions(nextSubmissions);
       setDirtyIds((prev) => {
         const next = new Set(prev);
         for (const r of gradableRows) {
@@ -514,6 +575,11 @@ export function BulkTaskGradingView({
                 >
                   {isCheckableTask ? "Task" : "Assignment"}
                 </span>
+                {taskState.audience === "attendees" && (
+                  <span className="inline-flex shrink-0 rounded-full border border-[#772583]/30 bg-[#f5edf7] px-2 py-0.5 text-[11px] font-semibold text-[#772583]">
+                    Attendees
+                  </span>
+                )}
                 {isCheckableTask && (
                   <span
                     className={
@@ -635,7 +701,7 @@ export function BulkTaskGradingView({
                 setEditModalOpen(false);
               }
             }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+            className="fixed inset-0 z-50 m-0! flex items-center justify-center bg-black/50 p-4"
           >
             <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border border-border bg-white p-6 shadow-xl">
               <div className="flex items-center justify-between border-b pb-3">
@@ -940,208 +1006,272 @@ export function BulkTaskGradingView({
         )}
       </div>
 
-      <Card className="overflow-hidden border-border bg-white shadow-xs">
-        <CardContent className="p-0">
-          {/* Desktop column header */}
-          <div className="hidden border-b border-border bg-[#f8f9fb] px-4 py-2.5 font-heading text-xs font-bold text-[#002855] lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_236px_74px_minmax(0,1.4fr)] lg:items-center lg:gap-3">
-            <span>Member</span>
-            <span>Submission</span>
-            <div className="grid grid-cols-3 gap-1.5 text-center">
-              <span>Effort</span>
-              <span>Quality</span>
-              <span>Time</span>
-            </div>
-            <span className="text-right">Total</span>
-            <span>Feedback Notes</span>
+      {/* Queue Filter Pills (shown when assignment has multiple recipients) */}
+      {submissions.length > 1 && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div
+            role="group"
+            aria-label="Filter submissions"
+            className="inline-flex flex-wrap rounded-lg border border-border bg-white p-0.5 shadow-xs"
+          >
+            <button
+              type="button"
+              onClick={() => setQueueFilter("all")}
+              className={`rounded-md px-3 py-1.5 text-xs font-bold transition-colors ${
+                queueFilter === "all"
+                  ? "bg-[#772583] text-white"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              Everyone ({submissions.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setQueueFilter("ungraded")}
+              className={`rounded-md px-3 py-1.5 text-xs font-bold transition-colors ${
+                queueFilter === "ungraded"
+                  ? "bg-[#772583] text-white"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              Needs Grading ({pendingGradingCount})
+            </button>
+            <button
+              type="button"
+              onClick={() => setQueueFilter("submitted")}
+              className={`rounded-md px-3 py-1.5 text-xs font-bold transition-colors ${
+                queueFilter === "submitted"
+                  ? "bg-[#772583] text-white"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              Submitted ({submittedCount})
+            </button>
           </div>
+        </div>
+      )}
 
-          <div className="divide-y divide-border/80">
-            {submissions.map((sub, idx) => {
+      {/* Distinct Per-Student Grading Cards */}
+      {(() => {
+        const indexedVisible = submissions
+          .map((sub, idx) => ({ sub, idx }))
+          .filter(({ sub }) => {
+            if (queueFilter === "ungraded") {
+              return (
+                sub.canGrade !== false &&
+                isSubmissionSubmitted(sub) &&
+                isSavedUngraded(sub)
+              );
+            }
+            if (queueFilter === "submitted") {
+              return isSubmissionSubmitted(sub);
+            }
+            return true;
+          });
+
+        if (indexedVisible.length === 0) {
+          return (
+            <div className="rounded-xl border border-border bg-white p-6 text-center text-xs font-semibold text-muted-foreground">
+              {queueFilter === "ungraded"
+                ? "All submitted assignments in this queue are graded."
+                : "No submissions match this filter."}
+            </div>
+          );
+        }
+
+        const rubricDimensions: Array<{
+          key: "effortScore" | "qualityScore" | "timelinessScore";
+          label: string;
+          ariaPrefix: string;
+        }> = [
+          { key: "effortScore", label: "Effort", ariaPrefix: "Effort score" },
+          { key: "qualityScore", label: "Quality", ariaPrefix: "Quality score" },
+          {
+            key: "timelinessScore",
+            label: "Timeliness",
+            ariaPrefix: "Timeliness score",
+          },
+        ];
+
+        return (
+          <div className="space-y-3">
+            {indexedVisible.map(({ sub, idx }) => {
               const rowReadOnly = readOnly || sub.canGrade === false;
               const safeUrl = isSafeHttpUrl(sub.submissionUrl)
                 ? sub.submissionUrl
                 : null;
+              const isLate = Boolean(
+                sub.submittedAt &&
+                  taskState.dueAt &&
+                  new Date(sub.submittedAt).getTime() >
+                    new Date(taskState.dueAt).getTime()
+              );
+              const hasPortalSubmission = Boolean(
+                safeUrl || sub.submissionText?.trim() || sub.submittedAt
+              );
+              const isGraded = sub.totalPoints !== null;
+
               return (
                 <div
                   key={sub.membershipId}
-                  className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 gap-y-3 p-3.5 sm:p-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_236px_74px_minmax(0,1.4fr)] lg:items-start lg:gap-3"
+                  className="space-y-3.5 rounded-xl border border-border bg-white p-4 shadow-xs"
                 >
-                  {/* Member name */}
-                  <div className="min-w-0 lg:order-1">
-                    <span
-                      className="font-heading text-sm font-bold text-[#002855]"
-                      title={getFullNameTitle(sub.memberName)}
-                    >
-                      {formatDisplayName(sub.memberName)}
-                    </span>
-                  </div>
-
-                  {/* Total points (single DOM node: pill top-right on mobile, aligned col 4 on desktop) */}
-                  <div className="shrink-0 justify-self-end rounded-full bg-[#f5edf7] px-2 py-0.5 font-heading text-xs font-bold text-[#5a1b63] tabular-nums lg:order-4 lg:justify-self-stretch lg:rounded-none lg:bg-transparent lg:px-0 lg:pt-2 lg:text-right lg:text-sm lg:text-[#002855]">
-                    {sub.totalPoints ?? "—"} pts
-                  </div>
-
-                  {/* Submission link, timestamps & full non-truncated multi-paragraph notes */}
-                  <div className="col-span-2 min-w-0 text-xs lg:order-2 lg:col-span-1">
-                    {(() => {
-                      const isLate = Boolean(
-                        sub.submittedAt &&
-                          taskState.dueAt &&
-                          new Date(sub.submittedAt).getTime() >
-                            new Date(taskState.dueAt).getTime()
-                      );
-                      const hasPortalSubmission = Boolean(
-                        safeUrl ||
-                          sub.submissionText?.trim() ||
-                          sub.submittedAt
-                      );
-                      if (!hasPortalSubmission && !sub.gradedAt) {
-                        return (
-                          <span className="text-muted-foreground">
-                            Not submitted
+                  {/* Card Top Strip: Identity, Submission Link, Quick Fill & Score */}
+                  <div className="flex flex-wrap items-start justify-between gap-2 border-b border-border/60 pb-3">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className="font-heading text-sm font-extrabold text-[#002855]"
+                          title={getFullNameTitle(sub.memberName)}
+                        >
+                          {formatDisplayName(sub.memberName)}
+                        </span>
+                        {safeUrl ? (
+                          <a
+                            href={safeUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-md bg-[#ebf3f8] px-2 py-0.5 text-xs font-bold text-[#00629b] hover:underline"
+                          >
+                            <span>Open link</span>
+                            <ExternalLink
+                              className="h-3 w-3"
+                              aria-hidden="true"
+                            />
+                          </a>
+                        ) : !hasPortalSubmission ? (
+                          <span className="rounded-md bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
+                            {sub.gradedAt
+                              ? "Not submitted on portal"
+                              : "Not submitted"}
                           </span>
-                        );
-                      }
-                      return (
-                        <div className="space-y-1.5">
-                          {!hasPortalSubmission && (
-                            <p className="text-[11px] font-medium text-muted-foreground">
-                              Not submitted on portal
-                            </p>
-                          )}
-                          {safeUrl && (
-                            <a
-                              href={safeUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 font-semibold text-[#00629b] underline-offset-2 hover:underline"
-                            >
-                              <span>Open link</span>
-                              <ExternalLink
-                                className="h-3 w-3"
-                                aria-hidden="true"
-                              />
-                            </a>
-                          )}
+                        ) : null}
+                        {isLate && (
+                          <span className="rounded bg-[#ba0c2f]/10 px-1.5 py-0.5 text-[10px] font-bold text-[#ba0c2f]">
+                            Late
+                          </span>
+                        )}
+                      </div>
+
+                      {(sub.submittedAt || sub.gradedAt) && (
+                        <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground tabular-nums">
                           {sub.submittedAt && (
-                            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground tabular-nums">
-                              <span>
-                                Submitted{" "}
-                                {formatDisplayDateTime(sub.submittedAt)}
-                              </span>
-                              {isLate && (
-                                <span className="rounded bg-[#ba0c2f]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[#ba0c2f]">
-                                  Late
-                                </span>
-                              )}
-                            </div>
+                            <span>
+                              Submitted {formatDisplayDateTime(sub.submittedAt)}
+                            </span>
                           )}
                           {sub.gradedAt && (
-                            <p className="text-[11px] text-muted-foreground tabular-nums">
-                              Graded {formatDisplayDateTime(sub.gradedAt)}
-                            </p>
+                            <span>
+                              · Graded {formatDisplayDateTime(sub.gradedAt)}
+                            </span>
                           )}
-                          {sub.submissionText?.trim() && (
-                            <p className="whitespace-pre-wrap break-words rounded-md border border-border/70 bg-[#f8f9fb] px-2.5 py-2 text-xs leading-relaxed text-foreground">
-                              {sub.submissionText}
-                            </p>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                      {!rowReadOnly && hasPortalSubmission && (
+                        <button
+                          type="button"
+                          onClick={() => handleQuickFill(idx, isLate)}
+                          className="rounded-full border border-[#772583]/30 bg-[#f5edf7] px-2.5 py-1 text-[11px] font-bold text-[#5a1b63] transition-colors hover:bg-[#772583] hover:text-white"
+                        >
+                          Full ({isLate ? "5/5/3" : "5/5/5"})
+                        </button>
+                      )}
+                      <span
+                        className={`rounded-lg px-2.5 py-1 font-heading text-xs font-extrabold tabular-nums ${
+                          isGraded
+                            ? "bg-[#eaf5dd] text-[#1e6b0a]"
+                            : "bg-muted text-muted-foreground"
+                        }`}
+                      >
+                        {sub.totalPoints !== null
+                          ? `${sub.totalPoints} pts`
+                          : "— pts"}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Student Submission Note (if provided) */}
+                  {sub.submissionText?.trim() && (
+                    <p className="whitespace-pre-wrap break-words rounded-lg border border-border/70 bg-[#f8f9fb] px-3 py-2 text-xs leading-relaxed text-foreground">
+                      {sub.submissionText}
+                    </p>
+                  )}
+
+                  {/* Horizontal 3-Column Rubric Segmented Bars */}
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    {rubricDimensions.map((dim) => {
+                      const val = sub[dim.key];
+                      return (
+                        <div key={dim.key} className="min-w-0 space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-heading text-xs font-bold text-[#002855]">
+                              {dim.label}
+                            </span>
+                            <span className="font-mono text-xs font-bold text-[#5a1b63] tabular-nums">
+                              {val !== null ? `${val}/5` : "—"}
+                            </span>
+                          </div>
+                          {rowReadOnly ? (
+                            <div className="rounded-lg border border-border bg-muted/50 py-1.5 text-center font-heading text-xs font-bold tabular-nums text-[#002855]">
+                              {val !== null ? `${val} / 5` : "Not graded"}
+                            </div>
+                          ) : (
+                            <div
+                              role="radiogroup"
+                              aria-label={`${dim.ariaPrefix} for ${sub.memberName}`}
+                              className="grid grid-cols-6 divide-x divide-border overflow-hidden rounded-lg border border-border bg-[#f8f9fb]"
+                            >
+                              {[0, 1, 2, 3, 4, 5].map((n) => {
+                                const selected = val === n;
+                                return (
+                                  <button
+                                    key={n}
+                                    type="button"
+                                    role="radio"
+                                    aria-checked={selected}
+                                    onClick={() =>
+                                      handleScoreChange(
+                                        idx,
+                                        dim.key,
+                                        String(n)
+                                      )
+                                    }
+                                    className={`py-1.5 text-center text-xs font-bold tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#772583] ${
+                                      selected
+                                        ? "bg-[#772583] text-white"
+                                        : "text-[#002855] hover:bg-[#f5edf7]"
+                                    }`}
+                                  >
+                                    {n}
+                                  </button>
+                                );
+                              })}
+                            </div>
                           )}
                         </div>
                       );
-                    })()}
+                    })}
                   </div>
 
-                  {/* 3-column Rubric Score Inputs (Effort / Quality / Timeliness) */}
-                  <div className="col-span-2 grid grid-cols-3 gap-2 lg:order-3 lg:col-span-1 lg:gap-1.5">
-                    <div>
-                      <span className="mb-1 block text-[11px] font-semibold text-muted-foreground lg:hidden">
-                        Effort (0-5)
-                      </span>
-                      {rowReadOnly ? (
-                        <span className="block rounded-md bg-muted/50 py-1.5 text-center font-heading text-sm font-bold tabular-nums text-[#002855]">
-                          {sub.effortScore ?? "—"}
-                        </span>
-                      ) : (
-                        <Input
-                          type="number"
-                          min={0}
-                          max={5}
-                          aria-label={`Effort score for ${sub.memberName}`}
-                          value={sub.effortScore ?? ""}
-                          onChange={(e) =>
-                            handleScoreChange(idx, "effortScore", e.target.value)
-                          }
-                          className="h-9 w-full text-center font-heading font-bold tabular-nums"
-                        />
-                      )}
-                    </div>
-                    <div>
-                      <span className="mb-1 block text-[11px] font-semibold text-muted-foreground lg:hidden">
-                        Quality (0-5)
-                      </span>
-                      {rowReadOnly ? (
-                        <span className="block rounded-md bg-muted/50 py-1.5 text-center font-heading text-sm font-bold tabular-nums text-[#002855]">
-                          {sub.qualityScore ?? "—"}
-                        </span>
-                      ) : (
-                        <Input
-                          type="number"
-                          min={0}
-                          max={5}
-                          aria-label={`Quality score for ${sub.memberName}`}
-                          value={sub.qualityScore ?? ""}
-                          onChange={(e) =>
-                            handleScoreChange(idx, "qualityScore", e.target.value)
-                          }
-                          className="h-9 w-full text-center font-heading font-bold tabular-nums"
-                        />
-                      )}
-                    </div>
-                    <div>
-                      <span className="mb-1 block text-[11px] font-semibold text-muted-foreground lg:hidden">
-                        Timeliness (0-5)
-                      </span>
-                      {rowReadOnly ? (
-                        <span className="block rounded-md bg-muted/50 py-1.5 text-center font-heading text-sm font-bold tabular-nums text-[#002855]">
-                          {sub.timelinessScore ?? "—"}
-                        </span>
-                      ) : (
-                        <Input
-                          type="number"
-                          min={0}
-                          max={5}
-                          aria-label={`Timeliness score for ${sub.memberName}`}
-                          value={sub.timelinessScore ?? ""}
-                          onChange={(e) =>
-                            handleScoreChange(
-                              idx,
-                              "timelinessScore",
-                              e.target.value
-                            )
-                          }
-                          className="h-9 w-full text-center font-heading font-bold tabular-nums"
-                        />
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Full multi-line Feedback Notes */}
-                  <div className="col-span-2 min-w-0 lg:order-5 lg:col-span-1">
-                    <span className="mb-1 block text-[11px] font-semibold text-muted-foreground lg:hidden">
-                      Feedback notes
-                    </span>
+                  {/* Full-Width Inline Feedback Notes */}
+                  <div className="min-w-0">
                     {rowReadOnly ? (
-                      <p className="whitespace-pre-wrap break-words text-xs leading-relaxed text-foreground">
-                        {sub.notes?.trim() ? sub.notes : "—"}
-                      </p>
+                      sub.notes?.trim() ? (
+                        <p className="whitespace-pre-wrap break-words rounded-lg border border-border/60 bg-[#f8f9fb] px-3 py-2 text-xs leading-relaxed text-foreground">
+                          {sub.notes}
+                        </p>
+                      ) : null
                     ) : (
                       <textarea
                         rows={2}
                         aria-label={`Feedback notes for ${sub.memberName}`}
-                        placeholder="Add feedback notes..."
+                        placeholder={`Optional reviewer feedback for ${formatDisplayName(sub.memberName)}...`}
                         value={sub.notes}
                         onChange={(e) => handleNotesChange(idx, e.target.value)}
-                        className="w-full min-h-[64px] resize-y rounded-lg border border-input bg-white px-2.5 py-1.5 text-xs leading-relaxed text-foreground placeholder:text-muted-foreground focus:outline-2 focus:outline-[#772583]"
+                        className="w-full min-h-[54px] resize-y rounded-lg border border-input bg-[#f8f9fb] px-3 py-2 text-xs leading-relaxed text-foreground placeholder:text-muted-foreground focus:bg-white focus:outline-2 focus:outline-[#772583]"
                       />
                     )}
                   </div>
@@ -1149,8 +1279,45 @@ export function BulkTaskGradingView({
               );
             })}
           </div>
-        </CardContent>
-      </Card>
+        );
+      })()}
+
+      {/* Sticky Bottom Unsaved Changes Bar */}
+      {!readOnly && hasUnsavedChanges && onGrade && (
+        <div className="sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#772583]/40 bg-white px-4 py-3 shadow-lg">
+          <div className="flex items-center gap-2">
+            <span
+              className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#772583]"
+              aria-hidden="true"
+            />
+            <span className="text-xs font-bold text-[#002855]">
+              {dirtyIds.size} unsaved{" "}
+              {dirtyIds.size === 1 ? "change" : "changes"}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isSaving}
+              onClick={handleDiscardChanges}
+              className="h-8 px-3 text-xs font-semibold"
+            >
+              Discard
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={isSaving}
+              onClick={handleSaveAll}
+              className="h-8 bg-[#772583] px-4 text-xs font-bold text-white hover:bg-[#5a1b63]"
+            >
+              {isSaving ? "Saving..." : "Save All Grades"}
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

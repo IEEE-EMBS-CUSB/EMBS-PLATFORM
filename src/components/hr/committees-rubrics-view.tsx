@@ -765,7 +765,7 @@ export function CommitteesRubricsView({
           onClick={(e) => {
             if (e.target === e.currentTarget) setTrackModalOpen(false);
           }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 m-0! flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
         >
           <div className="relative max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl border border-border bg-white p-6 shadow-xl">
             <button
@@ -864,7 +864,7 @@ export function CommitteesRubricsView({
           onClick={(e) => {
             if (e.target === e.currentTarget) setAddModalOpen(false);
           }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 m-0! flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
         >
           <div className="relative max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl border border-border bg-white p-6 shadow-xl">
             <button

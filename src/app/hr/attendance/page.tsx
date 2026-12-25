@@ -3,7 +3,11 @@ import {
   type SessionItem,
 } from "@/components/hr/attendance-manager-view";
 import { requireHrModule } from "@/lib/portal-guards";
-import { getOperationalCommitteeScope } from "@/lib/permissions";
+import {
+  getAllowedOperationalAudiences,
+  getOperationalCommitteeScope,
+  isAttendeeInstructorContext,
+} from "@/lib/permissions";
 import type { MembershipRole } from "@/lib/auth-helpers";
 import {
   DEFAULT_SEASON_SETTINGS,
@@ -22,20 +26,27 @@ import { and, asc, count, desc, eq, inArray, isNull, or } from "drizzle-orm";
 
 export default async function HrAttendancePage() {
   const { profile } = await requireHrModule("attendance");
+  const allowedAudiences = getAllowedOperationalAudiences(profile);
+  const isAttendeeInstructor = isAttendeeInstructorContext(profile);
 
   let dbSessionsList: SessionItem[] = [];
   let dbCommitteesList: Array<{ id: string; name: string }> = [];
   let instructorCandidates: InstructorCandidate[] = [];
+  let attendeeInstructorMembershipIds: string[] = [];
   let attendanceDefaults: SeasonAttendanceSettings =
     DEFAULT_SEASON_SETTINGS.attendance;
 
   const isCommitteeScoped =
-    profile.role === "committee_head" || profile.role === "hr_member";
+    profile.role === "committee_head" ||
+    profile.role === "hr_member" ||
+    isAttendeeInstructor;
   const operationalCommitteeId = getOperationalCommitteeScope(profile);
   const operationalCommitteeName =
     profile.role === "hr_member"
       ? profile.trackedCommitteeName
-      : profile.committeeName;
+      : isAttendeeInstructor
+        ? profile.instructedCommitteeName
+        : profile.committeeName;
 
   try {
     const [activeSeason] = await db
@@ -47,20 +58,23 @@ export default async function HrAttendancePage() {
     if (activeSeason) {
       const seasonId = activeSeason.id;
       const now = new Date();
-      // Lazily close any expired check-in windows before reading
       await closeExpiredSessionsForSeason(seasonId, now);
 
       attendanceDefaults = normalizeSeasonSettings(
         activeSeason.settingsJson
       ).attendance;
 
-      const sessionFilter =
-        isCommitteeScoped && operationalCommitteeId
-          ? and(
-              eq(schema.branchSessions.seasonId, seasonId),
-              eq(schema.branchSessions.committeeId, operationalCommitteeId)
-            )
-          : eq(schema.branchSessions.seasonId, seasonId);
+      const sessionConditions = [eq(schema.branchSessions.seasonId, seasonId)];
+      if (isCommitteeScoped && operationalCommitteeId) {
+        sessionConditions.push(
+          eq(schema.branchSessions.committeeId, operationalCommitteeId)
+        );
+      }
+      if (allowedAudiences.length === 1) {
+        sessionConditions.push(
+          eq(schema.branchSessions.audience, allowedAudiences[0])
+        );
+      }
 
       const skipSessionQuery = isCommitteeScoped && !operationalCommitteeId;
 
@@ -88,96 +102,145 @@ export default async function HrAttendancePage() {
               ])
             );
 
-      const [dbSessions, dbCommittees, attendanceCounts, dbInstructorRows] =
-        await Promise.all([
-          skipSessionQuery
-            ? Promise.resolve([])
-            : db
-                .select({
-                  id: schema.branchSessions.id,
-                  title: schema.branchSessions.title,
-                  committeeId: schema.branchSessions.committeeId,
-                  startsAt: schema.branchSessions.startsAt,
-                  checkinOpen: schema.branchSessions.checkinOpen,
-                  checkinCode: schema.branchSessions.checkinCode,
-                  checkinStartsAt: schema.branchSessions.checkinStartsAt,
-                  checkinEndsAt: schema.branchSessions.checkinEndsAt,
-                  punctualityStartsAt: schema.branchSessions.punctualityStartsAt,
-                  punctualityCutoffMinutes:
-                    schema.branchSessions.punctualityCutoffMinutes,
-                  basePoints: schema.branchSessions.basePoints,
-                  punctualityBonus: schema.branchSessions.punctualityBonus,
-                  sessionMode: schema.branchSessions.sessionMode,
-                  slideDeckUrl: schema.branchSessions.slideDeckUrl,
-                  webConferencingUrl: schema.branchSessions.webConferencingUrl,
-                  locationUrl: schema.branchSessions.locationUrl,
-                  locationAddress: schema.branchSessions.locationAddress,
-                })
-                .from(schema.branchSessions)
-                .where(sessionFilter)
-                .orderBy(desc(schema.branchSessions.startsAt)),
-          db
-            .select()
-            .from(schema.committees)
-            .where(
-              and(
-                eq(schema.committees.seasonId, seasonId),
-                eq(schema.committees.isActive, true)
+      const [
+        dbSessions,
+        dbCommittees,
+        attendanceCounts,
+        dbInstructorRows,
+        dbAttendeeInstRows,
+      ] = await Promise.all([
+        skipSessionQuery
+          ? Promise.resolve([])
+          : db
+              .select({
+                id: schema.branchSessions.id,
+                title: schema.branchSessions.title,
+                committeeId: schema.branchSessions.committeeId,
+                audience: schema.branchSessions.audience,
+                startsAt: schema.branchSessions.startsAt,
+                checkinOpen: schema.branchSessions.checkinOpen,
+                checkinCode: schema.branchSessions.checkinCode,
+                checkinStartsAt: schema.branchSessions.checkinStartsAt,
+                checkinEndsAt: schema.branchSessions.checkinEndsAt,
+                punctualityStartsAt: schema.branchSessions.punctualityStartsAt,
+                punctualityCutoffMinutes:
+                  schema.branchSessions.punctualityCutoffMinutes,
+                basePoints: schema.branchSessions.basePoints,
+                punctualityBonus: schema.branchSessions.punctualityBonus,
+                sessionMode: schema.branchSessions.sessionMode,
+                slideDeckUrl: schema.branchSessions.slideDeckUrl,
+                webConferencingUrl: schema.branchSessions.webConferencingUrl,
+                locationUrl: schema.branchSessions.locationUrl,
+                locationAddress: schema.branchSessions.locationAddress,
+              })
+              .from(schema.branchSessions)
+              .where(and(...sessionConditions))
+              .orderBy(desc(schema.branchSessions.startsAt)),
+        db
+          .select()
+          .from(schema.committees)
+          .where(
+            and(
+              eq(schema.committees.seasonId, seasonId),
+              eq(schema.committees.isActive, true)
+            )
+          ),
+        skipSessionQuery
+          ? Promise.resolve([])
+          : db
+              .select({
+                sessionId: schema.attendanceRecords.sessionId,
+                count: count(schema.attendanceRecords.id),
+              })
+              .from(schema.attendanceRecords)
+              .innerJoin(
+                schema.branchSessions,
+                eq(schema.attendanceRecords.sessionId, schema.branchSessions.id)
               )
-            ),
-          skipSessionQuery
-            ? Promise.resolve([])
-            : db
-                .select({
-                  sessionId: schema.attendanceRecords.sessionId,
-                  count: count(schema.attendanceRecords.id),
-                })
-                .from(schema.attendanceRecords)
-                .innerJoin(
-                  schema.branchSessions,
-                  eq(schema.attendanceRecords.sessionId, schema.branchSessions.id)
+              .innerJoin(
+                schema.rosterMemberships,
+                eq(
+                  schema.attendanceRecords.membershipId,
+                  schema.rosterMemberships.id
                 )
-                .innerJoin(
-                  schema.rosterMemberships,
-                  eq(
-                    schema.attendanceRecords.membershipId,
-                    schema.rosterMemberships.id
-                  )
-                )
-                .where(
-                  and(
-                    eq(schema.branchSessions.seasonId, seasonId),
-                    eq(schema.attendanceRecords.status, "present"),
-                    or(
-                      isNull(schema.branchSessions.committeeId),
-                      inArray(schema.rosterMemberships.role, [
-                        "member",
-                        "hr_member",
-                      ])
+              )
+              .where(
+                and(
+                  eq(schema.branchSessions.seasonId, seasonId),
+                  eq(schema.attendanceRecords.status, "present"),
+                  or(
+                    and(
+                      eq(schema.branchSessions.audience, "attendees"),
+                      eq(schema.rosterMemberships.role, "attendee")
+                    ),
+                    and(
+                      eq(schema.branchSessions.audience, "members"),
+                      or(
+                        isNull(schema.branchSessions.committeeId),
+                        inArray(schema.rosterMemberships.role, [
+                          "member",
+                          "hr_member",
+                        ])
+                      )
                     )
                   )
                 )
-                .groupBy(schema.attendanceRecords.sessionId),
-          skipSessionQuery
-            ? Promise.resolve([])
-            : db
-                .select({
-                  membershipId: schema.rosterMemberships.id,
-                  personId: schema.rosterMemberships.personId,
-                  fullName: schema.persons.fullName,
-                  email: schema.persons.email,
-                  phoneNumber: schema.persons.phoneNumber,
-                  role: schema.rosterMemberships.role,
-                  committeeId: schema.rosterMemberships.committeeId,
-                })
-                .from(schema.rosterMemberships)
-                .innerJoin(
-                  schema.persons,
-                  eq(schema.rosterMemberships.personId, schema.persons.id)
+              )
+              .groupBy(schema.attendanceRecords.sessionId),
+        skipSessionQuery
+          ? Promise.resolve([])
+          : db
+              .select({
+                membershipId: schema.rosterMemberships.id,
+                personId: schema.rosterMemberships.personId,
+                fullName: schema.persons.fullName,
+                email: schema.persons.email,
+                phoneNumber: schema.persons.phoneNumber,
+                role: schema.rosterMemberships.role,
+                committeeId: schema.rosterMemberships.committeeId,
+              })
+              .from(schema.rosterMemberships)
+              .innerJoin(
+                schema.persons,
+                eq(schema.rosterMemberships.personId, schema.persons.id)
+              )
+              .where(instructorCandidateFilter)
+              .orderBy(asc(schema.persons.fullName)),
+        allowedAudiences.includes("attendees")
+          ? db
+              .select({
+                id: schema.committeeAttendeeInstructors.id,
+                committeeId: schema.committeeAttendeeInstructors.committeeId,
+                membershipId: schema.rosterMemberships.id,
+                personId: schema.rosterMemberships.personId,
+                fullName: schema.persons.fullName,
+                email: schema.persons.email,
+                phoneNumber: schema.persons.phoneNumber,
+                role: schema.rosterMemberships.role,
+                homeCommitteeId: schema.rosterMemberships.committeeId,
+              })
+              .from(schema.committeeAttendeeInstructors)
+              .innerJoin(
+                schema.rosterMemberships,
+                eq(
+                  schema.committeeAttendeeInstructors.membershipId,
+                  schema.rosterMemberships.id
                 )
-                .where(instructorCandidateFilter)
-                .orderBy(asc(schema.persons.fullName)),
-        ]);
+              )
+              .innerJoin(
+                schema.persons,
+                eq(schema.rosterMemberships.personId, schema.persons.id)
+              )
+              .where(
+                and(
+                  eq(schema.committeeAttendeeInstructors.seasonId, seasonId),
+                  eq(schema.rosterMemberships.isActive, true),
+                  eq(schema.persons.isActive, true)
+                )
+              )
+              .orderBy(asc(schema.persons.fullName))
+          : Promise.resolve([]),
+      ]);
 
       const commMap = new Map(dbCommittees.map((c) => [c.id, c.name]));
       const countMap = new Map(
@@ -223,17 +286,40 @@ export default async function HrAttendancePage() {
         }
       }
 
-      instructorCandidates = dbInstructorRows.map((r) => ({
-        membershipId: r.membershipId,
-        personId: r.personId,
-        fullName: r.fullName,
-        email: r.email,
-        phoneNumber: r.phoneNumber,
-        role: r.role as MembershipRole,
-        committeeId: r.committeeId,
-        committeeName: r.committeeId ? (commMap.get(r.committeeId) ?? null) : null,
-        isActive: true,
-      }));
+      instructorCandidates = [
+        ...dbInstructorRows.map((r) => ({
+          membershipId: r.membershipId,
+          personId: r.personId,
+          fullName: r.fullName,
+          email: r.email,
+          phoneNumber: r.phoneNumber,
+          role: r.role as MembershipRole,
+          committeeId: r.committeeId,
+          committeeName: r.committeeId ? (commMap.get(r.committeeId) ?? null) : null,
+          isActive: true,
+        })),
+        ...dbAttendeeInstRows
+          .filter(
+            (r) =>
+              !isCommitteeScoped ||
+              (operationalCommitteeId !== null &&
+                r.committeeId === operationalCommitteeId)
+          )
+          .map((r) => ({
+            membershipId: r.membershipId,
+            personId: r.personId,
+            fullName: r.fullName,
+            email: r.email,
+            phoneNumber: r.phoneNumber,
+            role: r.role as MembershipRole,
+            committeeId: r.committeeId,
+            committeeName: commMap.get(r.committeeId) ?? null,
+            isActive: true,
+          })),
+      ];
+      attendeeInstructorMembershipIds = dbAttendeeInstRows.map(
+        (r) => r.membershipId
+      );
 
       dbCommitteesList = isCommitteeScoped
         ? dbCommittees
@@ -243,7 +329,11 @@ export default async function HrAttendancePage() {
                 c.id === operationalCommitteeId
             )
             .map((c) => ({ id: c.id, name: c.name }))
-        : dbCommittees.map((c) => ({ id: c.id, name: c.name }));
+        : profile.role === "director" && profile.managedTrackId
+          ? dbCommittees
+              .filter((c) => c.trackId === profile.managedTrackId)
+              .map((c) => ({ id: c.id, name: c.name }))
+          : dbCommittees.map((c) => ({ id: c.id, name: c.name }));
 
       dbSessionsList = dbSessions.map((s) => {
         const state = getSessionCheckinState(s, now);
@@ -253,7 +343,10 @@ export default async function HrAttendancePage() {
           committeeId: s.committeeId,
           committeeName: s.committeeId
             ? commMap.get(s.committeeId) ?? "Unknown"
-            : "Branch-wide",
+            : s.audience === "attendees"
+              ? "All Workshops"
+              : "Branch-wide",
+          audience: s.audience === "attendees" ? "attendees" : "members",
           startsAt: s.startsAt,
           checkinOpen: state !== "closed",
           checkinCode: s.checkinCode,
@@ -280,9 +373,13 @@ export default async function HrAttendancePage() {
   return (
     <AttendanceManagerView
       sessions={dbSessionsList}
+      currentUserId={profile.id}
       currentUserRole={profile.role}
       currentUserCommitteeId={operationalCommitteeId}
       currentUserCommitteeName={operationalCommitteeName}
+      allowedAudiences={allowedAudiences}
+      isAttendeeInstructor={isAttendeeInstructor}
+      attendeeInstructorMembershipIds={attendeeInstructorMembershipIds}
       committees={dbCommitteesList}
       instructorCandidates={instructorCandidates}
       attendanceDefaults={attendanceDefaults}

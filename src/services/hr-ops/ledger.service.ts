@@ -80,12 +80,6 @@ export async function addManualLedgerEntryAsActor(
     if (!member || !member.isActive || !member.personIsActive) {
       return { ok: false, error: "Active member not found." };
     }
-    if (member.role === "attendee") {
-      return {
-        ok: false,
-        error: "Attendees do not participate in member score ledgers.",
-      };
-    }
     if (isSamePersonOrMembership(actor.profile, member)) {
       return {
         ok: false,
@@ -99,6 +93,8 @@ export async function addManualLedgerEntryAsActor(
       role: actor.profile.role,
       committeeId: actor.profile.committeeId,
       trackedCommitteeId: actor.profile.trackedCommitteeId,
+      trackedAudience: actor.profile.trackedAudience,
+      instructedCommitteeId: actor.profile.instructedCommitteeId,
     };
     if (!canAwardBonus(permCtx, member.committeeId, member.role as MembershipRole)) {
       return {
@@ -106,11 +102,15 @@ export async function addManualLedgerEntryAsActor(
         error:
           actor.profile.role === "director"
             ? "Unauthorized: Directors have read-only access to the points ledger and cannot edit points."
-            : actor.profile.role === "hr_member" && member.role !== "member"
-              ? "Unauthorized: HR members cannot modify points for committee heads or leadership."
-              : actor.profile.role === "committee_head" && member.role !== "member"
+            : actor.profile.role === "hr_member"
+              ? member.role === "committee_head"
+                ? "Unauthorized: HR members cannot modify points for a Committee Head."
+                : "Unauthorized: HR members can only modify points within their assigned committee and audience."
+              : actor.profile.role === "committee_head" &&
+                  member.role !== "member" &&
+                  member.role !== "attendee"
                 ? "Unauthorized: Committee Heads cannot modify points for other heads or leadership."
-                : "Unauthorized: cannot award points to this member.",
+                : "Unauthorized: cannot award points to this recipient.",
       };
     }
 
@@ -243,6 +243,8 @@ export async function updateManualLedgerEntryAsActor(
       role: actor.profile.role,
       committeeId: actor.profile.committeeId,
       trackedCommitteeId: actor.profile.trackedCommitteeId,
+      trackedAudience: actor.profile.trackedAudience,
+      instructedCommitteeId: actor.profile.instructedCommitteeId,
     };
     const isAdmin =
       actor.profile.role === "master_admin" ||
@@ -335,6 +337,8 @@ export async function deleteManualLedgerEntryAsActor(
       role: actor.profile.role,
       committeeId: actor.profile.committeeId,
       trackedCommitteeId: actor.profile.trackedCommitteeId,
+      trackedAudience: actor.profile.trackedAudience,
+      instructedCommitteeId: actor.profile.instructedCommitteeId,
     };
     const isAdmin =
       actor.profile.role === "master_admin" ||

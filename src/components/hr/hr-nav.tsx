@@ -136,11 +136,18 @@ export const HR_NAV_ITEMS: readonly HrNavItem[] = [
   },
 ];
 
-function getWorkModuleLabels(role: MembershipRole): {
+function getWorkModuleLabels(
+  role: MembershipRole,
+  options?: { isAttendeeInstructor?: boolean }
+): {
   label: string;
   mobileLabel: string;
 } {
-  if (role === "director" || role === "committee_head") {
+  if (
+    role === "director" ||
+    role === "committee_head" ||
+    (role === "member" && options?.isAttendeeInstructor)
+  ) {
     return { label: "Assignments", mobileLabel: "Assign" };
   }
   if (role === "hr_member") {
@@ -150,14 +157,15 @@ function getWorkModuleLabels(role: MembershipRole): {
 }
 
 export function getVisibleHrNavItems(
-  currentUserRole: MembershipRole = "hr_admin"
+  currentUserRole: MembershipRole = "hr_admin",
+  options?: { isAttendeeInstructor?: boolean }
 ): HrNavItem[] {
   return HR_NAV_ITEMS.filter((item) => {
     if (item.key === "overview") return true;
-    return canAccessHrModule(currentUserRole, item.key);
+    return canAccessHrModule(currentUserRole, item.key, options);
   }).map((item) => {
     if (item.key === "tasks") {
-      return { ...item, ...getWorkModuleLabels(currentUserRole) };
+      return { ...item, ...getWorkModuleLabels(currentUserRole, options) };
     }
     return item;
   });
@@ -176,6 +184,7 @@ export function resolveHrTabFromPathname(pathname: string | null): HrTabKey {
 interface HrNavProps {
   activeTab?: HrTabKey;
   currentUserRole?: MembershipRole;
+  isAttendeeInstructor?: boolean;
   resolvedBadges?: Record<string, ResolvedNavBadge>;
   onNavigate?: () => void;
 }
@@ -183,12 +192,15 @@ interface HrNavProps {
 export function HrNav({
   activeTab,
   currentUserRole = "hr_admin",
+  isAttendeeInstructor = false,
   resolvedBadges,
   onNavigate,
 }: HrNavProps) {
   const pathname = usePathname();
   const resolvedTab = activeTab ?? resolveHrTabFromPathname(pathname);
-  const visibleItems = getVisibleHrNavItems(currentUserRole);
+  const visibleItems = getVisibleHrNavItems(currentUserRole, {
+    isAttendeeInstructor,
+  });
 
   return (
     <nav aria-label="HR Operations navigation" className="space-y-1">

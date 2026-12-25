@@ -109,11 +109,12 @@ describe("HrNav Component", () => {
     expect(screen.queryByRole("link", { name: /events/i })).not.toBeInTheDocument();
   });
 
-  it("filters navigation links for committee_head (sessions/attendance, assignments, ledger, feedback, overview)", () => {
+  it("filters navigation links for committee_head (roster, sessions/attendance, assignments, ledger, feedback, overview)", () => {
     render(<HrNav activeTab="tasks" currentUserRole="committee_head" />);
 
     expect(screen.getByRole("link", { name: /overview/i })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /statistics/i })).toHaveAttribute("href", "/hr/statistics");
+    expect(screen.getByRole("link", { name: /roster/i })).toHaveAttribute("href", "/hr/roster");
     expect(screen.getByRole("link", { name: /attendance/i })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /^assignments$/i })).toHaveAttribute("href", "/hr/tasks");
     expect(screen.getByRole("link", { name: /points ledger/i })).toBeInTheDocument();
@@ -121,7 +122,6 @@ describe("HrNav Component", () => {
 
     expect(screen.queryByRole("link", { name: /seasons/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /committees/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /roster/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /publishing/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /inquiries/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /events/i })).not.toBeInTheDocument();

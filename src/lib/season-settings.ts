@@ -65,7 +65,7 @@ export const DEFAULT_SEASON_SETTINGS: SeasonSettings = {
     effortWeight: 10,
     qualityWeight: 8,
     timelinessWeight: 2,
-    defaultMaxPoints: 100,
+    defaultMaxPoints: 40,
   },
   feedback: {
     maxBonusPoints: 50,

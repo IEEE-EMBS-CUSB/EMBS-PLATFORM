@@ -2,7 +2,13 @@ import type {
   ArrivalStatus,
   AttendanceStatus,
   AttendeeAssignmentStatus,
+  MonthKey,
 } from "./common";
+import type {
+  MemberUpcomingSession,
+  MonthlyScoreRecord,
+  PublishedFeedback,
+} from "./member";
 import type { SessionMode } from "@/lib/season-settings";
 
 export interface AttendeeProfile {
@@ -11,10 +17,15 @@ export interface AttendeeProfile {
   fullName: string;
   programTrack: string;
   cohortLabel: string;
+  committeeId?: string | null;
+  committeeName?: string | null;
+  committeeSlug?: string | null;
+  seasonId?: string;
 }
 
 export interface AttendeeSessionRecord {
   id: string;
+  month?: MonthKey;
   date: string;
   sessionTitle: string;
   committeeName: string;
@@ -22,6 +33,8 @@ export interface AttendeeSessionRecord {
   sessionMode?: SessionMode;
   status: AttendanceStatus;
   arrival?: ArrivalStatus;
+  excuseReason?: string;
+  pointsAwarded?: number;
   slideDeckUrl?: string | null;
   webConferencingUrl?: string | null;
   locationUrl?: string | null;
@@ -51,13 +64,36 @@ export interface AttendeeParticipationSummary {
   nextMilestoneNote?: string;
 }
 
-/**
- * Intentionally excludes member-only metrics such as monthly scores,
- * leaderboards, committee rankings, bonuses, and seasonal evaluations.
- */
+export interface AttendeeWorkshopLeaderboardEntry {
+  rank: number;
+  membershipId: string;
+  personId: string;
+  fullName: string;
+  totalScore: number;
+  isCurrentUser: boolean;
+}
+
+export interface AttendeeWorkshopLeaderboard {
+  month: MonthKey;
+  monthLabel: string;
+  committeeName: string;
+  isPublished: boolean;
+  entries: AttendeeWorkshopLeaderboardEntry[];
+  currentUserRank: number | null;
+  totalParticipants: number;
+}
+
 export interface AttendeeDashboardData {
   profile: AttendeeProfile;
   participation: AttendeeParticipationSummary;
   recentSessions: AttendeeSessionRecord[];
   recentAssignments: AttendeeAssignment[];
+  currentMonthScore?: MonthlyScoreRecord | null;
+  monthlyHistory?: MonthlyScoreRecord[];
+  livePoints?: number;
+  bonusesPoints?: number;
+  upcomingSessions?: MemberUpcomingSession[];
+  recentFeedback?: PublishedFeedback[];
+  tasksCompleted?: number;
+  totalTasks?: number;
 }

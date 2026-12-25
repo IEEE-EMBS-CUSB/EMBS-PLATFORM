@@ -5,21 +5,26 @@ import { getActorContext, unauthorizedResult } from "@/lib/action-auth";
 import type { MembershipRole } from "@/lib/auth-helpers";
 import {
   addRosterMemberAsActor,
+  assignCommitteeAttendeeInstructorAsActor,
   assignDirectorTrackAsActor,
   assignHrTrackedCommitteesAsActor,
+  assignHrTrackedScopesAsActor,
   assignMemberCommitteeAsActor,
   assignMemberRoleAsActor,
   bulkImportRosterAsActor,
+  enrollCampaignRegistrantsAsAttendeesAsActor,
   reactivateRosterMemberAsActor,
+  removeCommitteeAttendeeInstructorAsActor,
   removeRosterMemberAsActor,
   resetMemberPasswordAsActor,
   updatePersonInfoAsActor,
   updatePersonPhoneNumberAsActor,
   type AddRosterMemberInput,
+  type HrTrackedScopeInput,
   type UpdatePersonInfoInput,
 } from "@/services/hr-ops/roster.service";
 
-export type { AddRosterMemberInput, UpdatePersonInfoInput };
+export type { AddRosterMemberInput, HrTrackedScopeInput, UpdatePersonInfoInput };
 
 function safeRevalidateRoster() {
   try {
@@ -105,6 +110,76 @@ export async function assignHrTrackedCommitteesAction(
     actor
   );
   if (res.ok) safeRevalidateRoster();
+  return res;
+}
+
+export async function assignHrTrackedScopesAction(
+  memberId: string,
+  scopes: HrTrackedScopeInput[]
+) {
+  const actor = await getActorContext();
+  if (!actor) return unauthorizedResult();
+  const res = await assignHrTrackedScopesAsActor(memberId, scopes, actor);
+  if (res.ok) safeRevalidateRoster();
+  return res;
+}
+
+export async function assignCommitteeAttendeeInstructorAction(input: {
+  committeeId: string;
+  membershipId: string;
+}) {
+  const actor = await getActorContext();
+  if (!actor) return unauthorizedResult();
+  const res = await assignCommitteeAttendeeInstructorAsActor(input, actor);
+  if (res.ok) {
+    safeRevalidateRoster();
+    try {
+      revalidatePath("/hr/attendance");
+      revalidatePath("/hr/tasks");
+    } catch {
+      // Outside Next.js request context
+    }
+  }
+  return res;
+}
+
+export async function removeCommitteeAttendeeInstructorAction(input: {
+  committeeId: string;
+  membershipId: string;
+}) {
+  const actor = await getActorContext();
+  if (!actor) return unauthorizedResult();
+  const res = await removeCommitteeAttendeeInstructorAsActor(input, actor);
+  if (res.ok) {
+    safeRevalidateRoster();
+    try {
+      revalidatePath("/hr/attendance");
+      revalidatePath("/hr/tasks");
+    } catch {
+      // Outside Next.js request context
+    }
+  }
+  return res;
+}
+
+export async function enrollCampaignRegistrantsAsAttendeesAction(input: {
+  campaignId: string;
+  committeeId: string;
+  registrationIds?: string[];
+}) {
+  const actor = await getActorContext();
+  if (!actor) return unauthorizedResult();
+  const res = await enrollCampaignRegistrantsAsAttendeesAsActor(input, actor);
+  if (res.ok) {
+    safeRevalidateRoster();
+    try {
+      revalidatePath("/hr/attendance");
+      revalidatePath("/hr/tasks");
+      revalidatePath("/events-admin");
+    } catch {
+      // Outside Next.js request context
+    }
+  }
   return res;
 }
 

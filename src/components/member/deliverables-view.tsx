@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { ExternalLink } from "lucide-react";
 import { MetricCard } from "@/components/data-display/metric-card";
 import { MemberTaskStatusBadge } from "@/components/data-display/status-badge";
@@ -183,25 +183,35 @@ export function MemberDeliverablesView({
                       </div>
                     )}
 
-                  {item.submissionText && (
-                    <div className="rounded-md border border-border/70 bg-[#f8f9fb] px-3 py-2 text-xs">
-                      <p className="text-[11px] font-semibold text-[#002855]">
-                        Your submission note
-                      </p>
-                      <p className="mt-1 whitespace-pre-wrap break-words leading-relaxed text-foreground">
-                        {item.submissionText}
-                      </p>
-                    </div>
-                  )}
+                  {(item.submissionText || item.notes) && (
+                    <div
+                      className={
+                        item.submissionText && item.notes
+                          ? "grid grid-cols-1 gap-2 sm:grid-cols-2"
+                          : "grid grid-cols-1"
+                      }
+                    >
+                      {item.submissionText && (
+                        <div className="min-w-0 rounded-md border border-border/70 bg-[#f8f9fb] px-3 py-2 text-xs">
+                          <p className="text-[11px] font-semibold text-[#002855]">
+                            Your submission note
+                          </p>
+                          <p className="mt-1 whitespace-pre-wrap break-words leading-relaxed text-foreground">
+                            {item.submissionText}
+                          </p>
+                        </div>
+                      )}
 
-                  {item.notes && (
-                    <div className="rounded-md border border-[#772583]/20 bg-[#f5edf7]/50 px-3 py-2 text-xs">
-                      <p className="text-[11px] font-semibold text-[#5a1b63]">
-                        Reviewer feedback
-                      </p>
-                      <p className="mt-1 whitespace-pre-wrap break-words leading-relaxed text-foreground">
-                        {item.notes}
-                      </p>
+                      {item.notes && (
+                        <div className="min-w-0 rounded-md border border-[#772583]/20 bg-[#f5edf7]/50 px-3 py-2 text-xs">
+                          <p className="text-[11px] font-semibold text-[#5a1b63]">
+                            Reviewer feedback
+                          </p>
+                          <p className="mt-1 whitespace-pre-wrap break-words leading-relaxed text-foreground">
+                            {item.notes}
+                          </p>
+                        </div>
+                      )}
                     </div>
                   )}
 
@@ -270,138 +280,158 @@ export function MemberDeliverablesView({
                   const safeUrl = isSafeHttpUrl(item.submissionUrl)
                     ? item.submissionUrl
                     : null;
+                  const hasNotesRow = Boolean(item.submissionText || item.notes);
                   return (
-                    <TableRow key={item.id}>
-                      <TableCell className="py-3.5 pl-4">
-                        <p className="font-semibold text-foreground">
-                          {item.title}
-                        </p>
-                        {(item.submittedAt ||
-                          item.submittedDate ||
-                          item.completedAt ||
-                          item.completedDate ||
-                          (!isTask && safeUrl)) && (
-                          <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground tabular-nums">
-                            {(item.submittedAt || item.submittedDate) && (
-                              <span>
-                                {isTask ? "Marked" : "Submitted"}{" "}
-                                {item.submittedAt
-                                  ? formatDisplayDateTime(item.submittedAt)
-                                  : formatDisplayDate(item.submittedDate!)}
-                              </span>
-                            )}
-                            {(item.completedAt || item.completedDate) &&
-                              (!isTask ||
-                                item.completedAt !== item.submittedAt) && (
+                    <Fragment key={item.id}>
+                      <TableRow className={hasNotesRow ? "border-b-0" : undefined}>
+                        <TableCell className="py-3.5 pl-4">
+                          <p className="font-semibold text-foreground">
+                            {item.title}
+                          </p>
+                          {(item.submittedAt ||
+                            item.submittedDate ||
+                            item.completedAt ||
+                            item.completedDate ||
+                            (!isTask && safeUrl)) && (
+                            <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground tabular-nums">
+                              {(item.submittedAt || item.submittedDate) && (
                                 <span>
-                                  {isTask ? "Verified" : "Graded"}{" "}
-                                  {item.completedAt
-                                    ? formatDisplayDateTime(item.completedAt)
-                                    : formatDisplayDate(item.completedDate!)}
+                                  {isTask ? "Marked" : "Submitted"}{" "}
+                                  {item.submittedAt
+                                    ? formatDisplayDateTime(item.submittedAt)
+                                    : formatDisplayDate(item.submittedDate!)}
                                 </span>
                               )}
-                            {!isTask && safeUrl && (
-                              <a
-                                href={safeUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 font-semibold text-[#00629b] underline-offset-2 hover:underline"
+                              {(item.completedAt || item.completedDate) &&
+                                (!isTask ||
+                                  item.completedAt !== item.submittedAt) && (
+                                  <span>
+                                    {isTask ? "Verified" : "Graded"}{" "}
+                                    {item.completedAt
+                                      ? formatDisplayDateTime(item.completedAt)
+                                      : formatDisplayDate(item.completedDate!)}
+                                  </span>
+                                )}
+                              {!isTask && safeUrl && (
+                                <a
+                                  href={safeUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 font-semibold text-[#00629b] underline-offset-2 hover:underline"
+                                >
+                                  <span>Submitted link</span>
+                                  <ExternalLink
+                                    className="h-3 w-3"
+                                    aria-hidden="true"
+                                  />
+                                </a>
+                              )}
+                            </div>
+                          )}
+                          {isTask && item.description?.trim() && (
+                            <p className="mt-1 max-w-xl whitespace-pre-wrap break-words text-xs leading-relaxed text-muted-foreground">
+                              {item.description}
+                            </p>
+                          )}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap py-3.5 text-sm text-muted-foreground tabular-nums">
+                          {item.dueAt
+                            ? formatDisplayDateTime(item.dueAt)
+                            : formatDisplayDate(item.dueDate)}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap py-3.5 text-sm text-muted-foreground tabular-nums">
+                          {isTask ? (
+                            item.completionMode === "hr_only" ? (
+                              <span
+                                className={
+                                  item.status === "completed"
+                                    ? "inline-flex items-center rounded-full bg-[#eef8e0] px-2.5 py-0.5 text-xs font-semibold text-[#2f600b]"
+                                    : "inline-flex items-center rounded-full bg-[#f5edf7] px-2.5 py-0.5 text-xs font-semibold text-[#5a1b63]"
+                                }
                               >
-                                <span>Submitted link</span>
-                                <ExternalLink
-                                  className="h-3 w-3"
-                                  aria-hidden="true"
-                                />
-                              </a>
+                                {item.status === "completed"
+                                  ? "Verified by HR"
+                                  : "Pending HR verification"}
+                              </span>
+                            ) : (
+                              <TaskCheckToggle
+                                taskId={item.id}
+                                title={item.title}
+                                maxPoints={item.maxPoints}
+                                initialCompleted={item.status === "completed"}
+                              />
+                            )
+                          ) : item.effort !== null ? (
+                            <>
+                              Effort {item.effort}/5
+                              {item.quality !== null
+                                ? ` · Quality ${item.quality}/5`
+                                : ""}
+                              {item.timeliness !== null &&
+                              item.timeliness !== undefined
+                                ? ` · Timeliness ${item.timeliness}/5`
+                                : ""}
+                            </>
+                          ) : (
+                            <span>Pending grade</span>
+                          )}
+                        </TableCell>
+                        <TableCell className="py-3.5">
+                          <div className="flex items-center gap-2">
+                            <MemberTaskStatusBadge status={item.status} />
+                            {!isTask && item.onTime === false && (
+                              <span className="text-xs font-semibold text-[#9b0b27]">
+                                Late
+                              </span>
                             )}
                           </div>
-                        )}
-                        {isTask && item.description?.trim() && (
-                          <p className="mt-1 max-w-xl whitespace-pre-wrap break-words text-xs leading-relaxed text-muted-foreground">
-                            {item.description}
-                          </p>
-                        )}
-                        {item.submissionText && (
-                          <div className="mt-2 rounded-md border border-border/70 bg-[#f8f9fb] px-2.5 py-2 text-xs">
-                            <p className="text-[11px] font-semibold text-[#002855]">
-                              Your submission note
-                            </p>
-                            <p className="mt-0.5 whitespace-pre-wrap break-words leading-relaxed text-foreground">
-                              {item.submissionText}
-                            </p>
-                          </div>
-                        )}
-                        {item.notes && (
-                          <div className="mt-2 rounded-md border border-[#772583]/20 bg-[#f5edf7]/50 px-2.5 py-2 text-xs">
-                            <p className="text-[11px] font-semibold text-[#5a1b63]">
-                              Reviewer feedback
-                            </p>
-                            <p className="mt-0.5 whitespace-pre-wrap break-words leading-relaxed text-foreground">
-                              {item.notes}
-                            </p>
-                          </div>
-                        )}
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap py-3.5 text-sm text-muted-foreground tabular-nums">
-                        {item.dueAt
-                          ? formatDisplayDateTime(item.dueAt)
-                          : formatDisplayDate(item.dueDate)}
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap py-3.5 text-sm text-muted-foreground tabular-nums">
-                        {isTask ? (
-                          item.completionMode === "hr_only" ? (
-                            <span
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap py-3.5 pr-4 text-right font-heading text-sm font-bold text-[#002855] tabular-nums">
+                          {item.taskPoints !== null
+                            ? item.taskPoints
+                            : isTask && item.maxPoints
+                              ? `0 / ${item.maxPoints}`
+                              : "—"}
+                        </TableCell>
+                      </TableRow>
+                      {hasNotesRow && (
+                        <TableRow className="hover:bg-transparent">
+                          <TableCell
+                            colSpan={5}
+                            className="px-4 pt-0 pb-3.5"
+                          >
+                            <div
                               className={
-                                item.status === "completed"
-                                  ? "inline-flex items-center rounded-full bg-[#eef8e0] px-2.5 py-0.5 text-xs font-semibold text-[#2f600b]"
-                                  : "inline-flex items-center rounded-full bg-[#f5edf7] px-2.5 py-0.5 text-xs font-semibold text-[#5a1b63]"
+                                item.submissionText && item.notes
+                                  ? "grid grid-cols-2 gap-3"
+                                  : "grid grid-cols-1"
                               }
                             >
-                              {item.status === "completed"
-                                ? "Verified by HR"
-                                : "Pending HR verification"}
-                            </span>
-                          ) : (
-                            <TaskCheckToggle
-                              taskId={item.id}
-                              title={item.title}
-                              maxPoints={item.maxPoints}
-                              initialCompleted={item.status === "completed"}
-                            />
-                          )
-                        ) : item.effort !== null ? (
-                          <>
-                            Effort {item.effort}/5
-                            {item.quality !== null
-                              ? ` · Quality ${item.quality}/5`
-                              : ""}
-                            {item.timeliness !== null &&
-                            item.timeliness !== undefined
-                              ? ` · Timeliness ${item.timeliness}/5`
-                              : ""}
-                          </>
-                        ) : (
-                          <span>Pending grade</span>
-                        )}
-                      </TableCell>
-                      <TableCell className="py-3.5">
-                        <div className="flex items-center gap-2">
-                          <MemberTaskStatusBadge status={item.status} />
-                          {!isTask && item.onTime === false && (
-                            <span className="text-xs font-semibold text-[#9b0b27]">
-                              Late
-                            </span>
-                          )}
-                        </div>
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap py-3.5 pr-4 text-right font-heading text-sm font-bold text-[#002855] tabular-nums">
-                        {item.taskPoints !== null
-                          ? item.taskPoints
-                          : isTask && item.maxPoints
-                            ? `0 / ${item.maxPoints}`
-                            : "—"}
-                      </TableCell>
-                    </TableRow>
+                              {item.submissionText && (
+                                <div className="min-w-0 rounded-md border border-border/70 bg-[#f8f9fb] px-3 py-2 text-xs">
+                                  <p className="text-[11px] font-semibold text-[#002855]">
+                                    Your submission note
+                                  </p>
+                                  <p className="mt-0.5 whitespace-pre-wrap break-words leading-relaxed text-foreground">
+                                    {item.submissionText}
+                                  </p>
+                                </div>
+                              )}
+                              {item.notes && (
+                                <div className="min-w-0 rounded-md border border-[#772583]/20 bg-[#f5edf7]/50 px-3 py-2 text-xs">
+                                  <p className="text-[11px] font-semibold text-[#5a1b63]">
+                                    Reviewer feedback
+                                  </p>
+                                  <p className="mt-0.5 whitespace-pre-wrap break-words leading-relaxed text-foreground">
+                                    {item.notes}
+                                  </p>
+                                </div>
+                              )}
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      )}
+                    </Fragment>
                   );
                 })}
               </TableBody>

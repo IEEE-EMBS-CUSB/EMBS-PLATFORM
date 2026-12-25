@@ -6,9 +6,11 @@ import type { MembershipRole } from "@/lib/auth-helpers";
 import {
   canManageCommitteeSessions,
   getOperationalCommitteeScope,
+  isAttendeeInstructorContext,
   isEligibleSessionInstructor,
   isSlideDeckRequiredForRole,
   isWebConferencingRequiredForRole,
+  type OperationalAudience,
 } from "@/lib/permissions";
 import {
   getAttendanceScoringForMode,
@@ -174,25 +176,25 @@ export function computePointsForAttendanceStatus(input: {
   status: SessionAttendanceStatus;
   basePoints: number;
   punctualityBonus: number;
-  isAttendee: boolean;
+  isAttendee?: boolean;
 }): {
   dbStatus: "present" | "excused" | "absent";
   isPunctual: boolean;
   pointsAwarded: number;
 } {
-  const { status, basePoints, punctualityBonus, isAttendee } = input;
+  const { status, basePoints, punctualityBonus } = input;
   switch (status) {
     case "on_time":
       return {
         dbStatus: "present",
         isPunctual: true,
-        pointsAwarded: isAttendee ? 0 : basePoints + punctualityBonus,
+        pointsAwarded: basePoints + punctualityBonus,
       };
     case "late":
       return {
         dbStatus: "present",
         isPunctual: false,
-        pointsAwarded: isAttendee ? 0 : basePoints,
+        pointsAwarded: basePoints,
       };
     case "excused":
       return {
@@ -429,6 +431,8 @@ export function validateSessionInstructors(input: {
   resolvedCandidates: readonly InstructorCandidate[];
   sessionCommitteeId: string | null;
   hrCommitteeId?: string | null;
+  audience?: OperationalAudience;
+  attendeeInstructorMembershipIds?: ReadonlySet<string> | null;
 }):
   | { ok: true; instructors: SessionInstructorSummary[] }
   | { ok: false; error: string } {
@@ -456,7 +460,9 @@ export function validateSessionInstructors(input: {
   const scopeError =
     input.sessionCommitteeId === null
       ? "All instructors for a branch-wide session must be active Master Admins, Directors, or HR Admins."
-      : "All instructors for a committee session must be active Committee Heads (or HR Admins for Human Resources) of that committee.";
+      : input.audience === "attendees"
+        ? "All instructors for an attendee session must be active Committee Heads or assigned Workshop Instructors of that committee."
+        : "All instructors for a committee session must be active Committee Heads (or HR Admins for Human Resources) of that committee.";
 
   for (const id of uniqueRequestedIds) {
     const candidate = candidateById.get(id);
@@ -464,12 +470,17 @@ export function validateSessionInstructors(input: {
       !candidate ||
       !isEligibleSessionInstructor(
         {
+          id: candidate.membershipId,
           role: candidate.role,
           committeeId: candidate.committeeId,
           isActive: candidate.isActive,
         },
         input.sessionCommitteeId,
-        input.hrCommitteeId
+        input.hrCommitteeId,
+        {
+          audience: input.audience,
+          attendeeInstructorMembershipIds: input.attendeeInstructorMembershipIds,
+        }
       )
     ) {
       return { ok: false, error: scopeError };
@@ -493,6 +504,7 @@ export interface CreatedSessionSummary {
   title: string;
   committeeId: string | null;
   committeeName: string;
+  audience?: OperationalAudience;
   startsAt: Date;
   checkinOpen: boolean;
   checkinCode: string | null;
@@ -527,6 +539,7 @@ export interface CreateSessionInput {
   title: string;
   startsAt: string;
   committeeId?: string | null;
+  audience?: OperationalAudience;
   sessionMode?: SessionMode;
   slideDeckUrl?: string | null;
   webConferencingUrl?: string | null;
@@ -546,6 +559,8 @@ export interface AttendanceActor {
     role: MembershipRole;
     committeeId: string | null;
     trackedCommitteeId?: string | null;
+    trackedAudience?: OperationalAudience | null;
+    instructedCommitteeId?: string | null;
     email?: string;
     fullName?: string;
   };
@@ -559,15 +574,33 @@ export async function createSessionAsActor(
   const targetCommitteeId =
     input.committeeId !== undefined ? input.committeeId : actorScopeCommitteeId;
 
+  const resolvedAudience: OperationalAudience = isAttendeeInstructorContext(
+    actor.profile
+  )
+    ? "attendees"
+    : actor.profile.role === "hr_member"
+      ? (actor.profile.trackedAudience ?? "members")
+      : input.audience === "attendees"
+        ? "attendees"
+        : "members";
+
   const permCtx = {
     id: actor.profile.id,
     email: actor.profile.email ?? "",
     role: actor.profile.role,
     committeeId: actor.profile.committeeId,
     trackedCommitteeId: actor.profile.trackedCommitteeId,
+    trackedAudience: actor.profile.trackedAudience,
+    instructedCommitteeId: actor.profile.instructedCommitteeId,
   };
 
-  if (!canManageCommitteeSessions(permCtx, targetCommitteeId ?? null)) {
+  if (
+    !canManageCommitteeSessions(
+      permCtx,
+      targetCommitteeId ?? null,
+      resolvedAudience
+    )
+  ) {
     return {
       ok: false,
       error:
@@ -707,6 +740,20 @@ export async function createSessionAsActor(
         )
       );
 
+    let attendeeInstructorIds: Set<string> | null = null;
+    if (resolvedAudience === "attendees" && targetCommitteeId) {
+      const instRows = await db
+        .select({ membershipId: schema.committeeAttendeeInstructors.membershipId })
+        .from(schema.committeeAttendeeInstructors)
+        .where(
+          and(
+            eq(schema.committeeAttendeeInstructors.seasonId, seasonId),
+            eq(schema.committeeAttendeeInstructors.committeeId, targetCommitteeId)
+          )
+        );
+      attendeeInstructorIds = new Set(instRows.map((r) => r.membershipId));
+    }
+
     const instructorCheck = validateSessionInstructors({
       requestedIds: requestedInstructorIds,
       resolvedCandidates: dbInstructorRows.map((r) => ({
@@ -719,6 +766,8 @@ export async function createSessionAsActor(
       })),
       sessionCommitteeId: targetCommitteeId || null,
       hrCommitteeId: sessionHrCommitteeId,
+      audience: resolvedAudience,
+      attendeeInstructorMembershipIds: attendeeInstructorIds,
     });
     if (!instructorCheck.ok) {
       return { ok: false, error: instructorCheck.error };
@@ -736,6 +785,7 @@ export async function createSessionAsActor(
         .values({
           seasonId,
           committeeId: targetCommitteeId || null,
+          audience: resolvedAudience,
           title: trimmedTitle,
           startsAt: startsAtDate,
           checkinOpen,
@@ -770,6 +820,7 @@ export async function createSessionAsActor(
       title: session.title,
       committeeId: session.committeeId,
       committeeName,
+      audience: session.audience,
       startsAt: session.startsAt,
       checkinOpen: session.checkinOpen,
       checkinCode: session.checkinCode,
@@ -879,8 +930,12 @@ export async function updateSessionAsActor(
       role: actor.profile.role,
       committeeId: actor.profile.committeeId,
       trackedCommitteeId: actor.profile.trackedCommitteeId,
+      trackedAudience: actor.profile.trackedAudience,
+      instructedCommitteeId: actor.profile.instructedCommitteeId,
     };
-    if (!canManageCommitteeSessions(permCtx, existing.committeeId)) {
+    if (
+      !canManageCommitteeSessions(permCtx, existing.committeeId, existing.audience)
+    ) {
       return {
         ok: false,
         error: "Unauthorized: you can only edit sessions for your assigned committee.",
@@ -990,6 +1045,28 @@ export async function updateSessionAsActor(
               )
           : [];
 
+      let attendeeInstructorIds: Set<string> | null = null;
+      if (existing.audience === "attendees" && existing.committeeId) {
+        const instRows = await db
+          .select({
+            membershipId: schema.committeeAttendeeInstructors.membershipId,
+          })
+          .from(schema.committeeAttendeeInstructors)
+          .where(
+            and(
+              eq(
+                schema.committeeAttendeeInstructors.seasonId,
+                existing.seasonId
+              ),
+              eq(
+                schema.committeeAttendeeInstructors.committeeId,
+                existing.committeeId
+              )
+            )
+          );
+        attendeeInstructorIds = new Set(instRows.map((r) => r.membershipId));
+      }
+
       const instructorCheck = validateSessionInstructors({
         requestedIds: requestedInstructorIds,
         resolvedCandidates: dbInstructorRows.map((r) => ({
@@ -1002,6 +1079,8 @@ export async function updateSessionAsActor(
         })),
         sessionCommitteeId: existing.committeeId,
         hrCommitteeId: sessionHrCommitteeId,
+        audience: existing.audience,
+        attendeeInstructorMembershipIds: attendeeInstructorIds,
       });
       if (!instructorCheck.ok) {
         return { ok: false, error: instructorCheck.error };
@@ -1116,37 +1195,34 @@ export async function updateSessionAsActor(
           )
           .where(eq(schema.attendanceRecords.sessionId, existing.id));
 
-        for (const { rec, role } of existingAttendance) {
-          const isAttendee = role === "attendee";
+        for (const { rec } of existingAttendance) {
           const nextPoints =
-            isAttendee || rec.status !== "present"
+            rec.status !== "present"
               ? 0
               : effectiveBasePoints + (rec.isPunctual ? effectivePunctualityBonus : 0);
 
-          if (!isAttendee) {
-            if (nextPoints > 0) {
-              await upsertScoreLedgerEntry(tx, {
-                seasonId: existing.seasonId,
-                membershipId: rec.membershipId,
-                month: newMonth,
-                sourceType: "attendance",
-                sourceId: rec.id,
-                postingScope: existing.committeeId ? "committee" : "open",
-                committeeId: existing.committeeId,
-                points: nextPoints,
-                reason: `Attendance: ${trimmedTitle}${rec.isPunctual ? " (Punctual)" : ""}`,
-                createdBy: actor.profile.id,
-              });
-            } else {
-              await tx
-                .delete(schema.scoreLedger)
-                .where(
-                  and(
-                    eq(schema.scoreLedger.sourceType, "attendance"),
-                    eq(schema.scoreLedger.sourceId, rec.id)
-                  )
-                );
-            }
+          if (nextPoints > 0) {
+            await upsertScoreLedgerEntry(tx, {
+              seasonId: existing.seasonId,
+              membershipId: rec.membershipId,
+              month: newMonth,
+              sourceType: "attendance",
+              sourceId: rec.id,
+              postingScope: existing.committeeId ? "committee" : "open",
+              committeeId: existing.committeeId,
+              points: nextPoints,
+              reason: `Attendance: ${trimmedTitle}${rec.isPunctual ? " (Punctual)" : ""}`,
+              createdBy: actor.profile.id,
+            });
+          } else {
+            await tx
+              .delete(schema.scoreLedger)
+              .where(
+                and(
+                  eq(schema.scoreLedger.sourceType, "attendance"),
+                  eq(schema.scoreLedger.sourceId, rec.id)
+                )
+              );
           }
         }
       }
@@ -1243,8 +1319,12 @@ export async function deleteSessionAsActor(
       role: actor.profile.role,
       committeeId: actor.profile.committeeId,
       trackedCommitteeId: actor.profile.trackedCommitteeId,
+      trackedAudience: actor.profile.trackedAudience,
+      instructedCommitteeId: actor.profile.instructedCommitteeId,
     };
-    if (!canManageCommitteeSessions(permCtx, existing.committeeId)) {
+    if (
+      !canManageCommitteeSessions(permCtx, existing.committeeId, existing.audience)
+    ) {
       return {
         ok: false,
         error: "Unauthorized: you can only delete sessions for your assigned committee.",
@@ -1308,8 +1388,12 @@ export async function toggleSessionCheckinAsActor(
       role: actor.profile.role,
       committeeId: actor.profile.committeeId,
       trackedCommitteeId: actor.profile.trackedCommitteeId,
+      trackedAudience: actor.profile.trackedAudience,
+      instructedCommitteeId: actor.profile.instructedCommitteeId,
     };
-    if (!canManageCommitteeSessions(permCtx, session.committeeId)) {
+    if (
+      !canManageCommitteeSessions(permCtx, session.committeeId, session.audience)
+    ) {
       return {
         ok: false,
         error: "Unauthorized: you can only manage check-in for your assigned committee.",
@@ -1383,8 +1467,12 @@ export async function extendSessionCheckinWindowAsActor(
       role: actor.profile.role,
       committeeId: actor.profile.committeeId,
       trackedCommitteeId: actor.profile.trackedCommitteeId,
+      trackedAudience: actor.profile.trackedAudience,
+      instructedCommitteeId: actor.profile.instructedCommitteeId,
     };
-    if (!canManageCommitteeSessions(permCtx, session.committeeId)) {
+    if (
+      !canManageCommitteeSessions(permCtx, session.committeeId, session.audience)
+    ) {
       return {
         ok: false,
         error: "Unauthorized: you cannot extend check-in for this session.",
@@ -1473,14 +1561,19 @@ export async function getSessionAttendanceRosterAsActor(
       role: actor.profile.role,
       committeeId: actor.profile.committeeId,
       trackedCommitteeId: actor.profile.trackedCommitteeId,
+      trackedAudience: actor.profile.trackedAudience,
+      instructedCommitteeId: actor.profile.instructedCommitteeId,
     };
-    if (!canManageCommitteeSessions(permCtx, session.committeeId)) {
+    if (
+      !canManageCommitteeSessions(permCtx, session.committeeId, session.audience)
+    ) {
       return {
         ok: false,
         error: "Unauthorized: you can only inspect attendance for your assigned committee.",
       };
     }
 
+    const isAttendeeSession = session.audience === "attendees";
     const [rawMembers, dbCommittees, existingRecords] = await Promise.all([
       db
         .select({
@@ -1503,13 +1596,17 @@ export async function getSessionAttendanceRosterAsActor(
                 eq(schema.rosterMemberships.committeeId, session.committeeId),
                 eq(schema.rosterMemberships.isActive, true),
                 eq(schema.persons.isActive, true),
-                ne(schema.rosterMemberships.role, "attendee")
+                isAttendeeSession
+                  ? eq(schema.rosterMemberships.role, "attendee")
+                  : ne(schema.rosterMemberships.role, "attendee")
               )
             : and(
                 eq(schema.rosterMemberships.seasonId, session.seasonId),
                 eq(schema.rosterMemberships.isActive, true),
                 eq(schema.persons.isActive, true),
-                ne(schema.rosterMemberships.role, "attendee")
+                isAttendeeSession
+                  ? eq(schema.rosterMemberships.role, "attendee")
+                  : ne(schema.rosterMemberships.role, "attendee")
               )
         )
         .orderBy(asc(schema.persons.fullName)),
@@ -1552,11 +1649,13 @@ export async function getSessionAttendanceRosterAsActor(
     }
 
     const isCommitteeSession = session.committeeId !== null;
-    const scopedRawMembers = isCommitteeSession
-      ? rawMembers.filter((m) =>
-          isCommitteeSessionRosterRole(m.role as MembershipRole)
-        )
-      : rawMembers;
+    const scopedRawMembers = isAttendeeSession
+      ? rawMembers.filter((m) => m.role === "attendee")
+      : isCommitteeSession
+        ? rawMembers.filter((m) =>
+            isCommitteeSessionRosterRole(m.role as MembershipRole)
+          )
+        : rawMembers;
 
     // Deduplicate branch-wide sessions by personId so each human appears once
     const allowedIds = new Set(
@@ -1649,8 +1748,12 @@ export async function setSessionMemberAttendanceAsActor(
       role: actor.profile.role,
       committeeId: actor.profile.committeeId,
       trackedCommitteeId: actor.profile.trackedCommitteeId,
+      trackedAudience: actor.profile.trackedAudience,
+      instructedCommitteeId: actor.profile.instructedCommitteeId,
     };
-    if (!canManageCommitteeSessions(permCtx, session.committeeId)) {
+    if (
+      !canManageCommitteeSessions(permCtx, session.committeeId, session.audience)
+    ) {
       return {
         ok: false,
         error: "Unauthorized: you can only edit attendance for your assigned committee.",
@@ -1671,18 +1774,49 @@ export async function setSessionMemberAttendanceAsActor(
     if (!member) {
       return { ok: false, error: "Active member not found in this season." };
     }
-    if (actor.profile.role === "hr_member" && member.role !== "member") {
+    const isAttendeeSession = session.audience === "attendees";
+    if (isAttendeeSession && member.role !== "attendee") {
       return {
         ok: false,
-        error:
-          "Unauthorized: HR members cannot modify attendance points for committee heads or leadership.",
+        error: "Attendee workshop sessions only record attendance for attendees.",
       };
     }
-    if (actor.profile.role === "committee_head" && member.role !== "member") {
+    if (!isAttendeeSession && member.role === "attendee") {
+      return {
+        ok: false,
+        error: "Member sessions do not accept attendee attendance records.",
+      };
+    }
+    if (
+      actor.profile.role === "hr_member" &&
+      member.role !== (isAttendeeSession ? "attendee" : "member")
+    ) {
       return {
         ok: false,
         error:
-          "Unauthorized: Committee Heads can only record attendance for regular members in their committee.",
+          member.role === "committee_head"
+            ? "Unauthorized: HR members cannot modify attendance points for a Committee Head."
+            : "Unauthorized: HR members cannot modify attendance points outside their assigned audience.",
+      };
+    }
+    if (
+      actor.profile.role === "committee_head" &&
+      member.role !== (isAttendeeSession ? "attendee" : "member")
+    ) {
+      return {
+        ok: false,
+        error:
+          "Unauthorized: Committee Heads can only record attendance for members or attendees in their committee.",
+      };
+    }
+    if (
+      isAttendeeInstructorContext(actor.profile) &&
+      member.role !== "attendee"
+    ) {
+      return {
+        ok: false,
+        error:
+          "Unauthorized: Workshop Instructors can only record attendance for attendees in their assigned committee.",
       };
     }
     if (
@@ -1692,7 +1826,7 @@ export async function setSessionMemberAttendanceAsActor(
       return {
         ok: false,
         error:
-          "Committee session attendance is for committee members only. Heads attend branch-wide sessions.",
+          "Committee session attendance is for committee members or attendees only. Heads attend branch-wide sessions.",
       };
     }
     if (
@@ -1701,11 +1835,10 @@ export async function setSessionMemberAttendanceAsActor(
     ) {
       return {
         ok: false,
-        error: "Member does not belong to this session's committee.",
+        error: "Participant does not belong to this session's committee.",
       };
     }
 
-    const isAttendee = member.role === "attendee";
     const monthKey = formatMonthInCairo(session.startsAt);
 
     const { dbStatus, isPunctual, pointsAwarded } =
@@ -1713,7 +1846,6 @@ export async function setSessionMemberAttendanceAsActor(
         status: input.status,
         basePoints: session.basePoints,
         punctualityBonus: session.punctualityBonus,
-        isAttendee,
       });
 
     const reasonText =
@@ -1750,29 +1882,27 @@ export async function setSessionMemberAttendanceAsActor(
 
       persistedUpdatedAt = record.statusUpdatedAt ?? statusChangedAt;
 
-      if (!isAttendee) {
-        const statusLabel =
-          input.status === "on_time"
-            ? "On Time"
-            : input.status === "late"
-              ? "Late"
-              : input.status === "excused"
-                ? "Excused"
-                : "Absent";
+      const statusLabel =
+        input.status === "on_time"
+          ? "On Time"
+          : input.status === "late"
+            ? "Late"
+            : input.status === "excused"
+              ? "Excused"
+              : "Absent";
 
-        await upsertScoreLedgerEntry(tx, {
-          seasonId: session.seasonId,
-          membershipId: member.id,
-          month: monthKey,
-          sourceType: "attendance",
-          sourceId: record.id,
-          postingScope: session.committeeId ? "committee" : "open",
-          committeeId: session.committeeId,
-          points: pointsAwarded,
-          reason: `Attendance: ${session.title} (${statusLabel})`,
-          createdBy: actor.profile.id,
-        });
-      }
+      await upsertScoreLedgerEntry(tx, {
+        seasonId: session.seasonId,
+        membershipId: member.id,
+        month: monthKey,
+        sourceType: "attendance",
+        sourceId: record.id,
+        postingScope: session.committeeId ? "committee" : "open",
+        committeeId: session.committeeId,
+        points: pointsAwarded,
+        reason: `Attendance: ${session.title} (${statusLabel})`,
+        createdBy: actor.profile.id,
+      });
     });
 
     return {
@@ -1808,16 +1938,47 @@ export function selectCheckinMembershipForSession<
   activeMembership: T;
   allPersonSeasonMemberships: readonly T[];
   sessionCommitteeId: string | null;
+  sessionAudience?: OperationalAudience;
 }): T | null {
-  const { activeMembership, allPersonSeasonMemberships, sessionCommitteeId } =
-    input;
+  const {
+    activeMembership,
+    allPersonSeasonMemberships,
+    sessionCommitteeId,
+    sessionAudience = "members",
+  } = input;
+
+  if (sessionAudience === "attendees") {
+    if (sessionCommitteeId === null) {
+      if (activeMembership.role === "attendee") return activeMembership;
+      return (
+        allPersonSeasonMemberships.find((m) => m.role === "attendee") ?? null
+      );
+    }
+    if (
+      activeMembership.role === "attendee" &&
+      activeMembership.committeeId === sessionCommitteeId
+    ) {
+      return activeMembership;
+    }
+    return (
+      allPersonSeasonMemberships.find(
+        (m) => m.role === "attendee" && m.committeeId === sessionCommitteeId
+      ) ?? null
+    );
+  }
 
   if (sessionCommitteeId === null) {
-    return activeMembership;
+    if (activeMembership.role !== "attendee") {
+      return activeMembership;
+    }
+    return (
+      allPersonSeasonMemberships.find((m) => m.role !== "attendee") ?? null
+    );
   }
 
   if (
     activeMembership.committeeId === sessionCommitteeId &&
+    activeMembership.role !== "attendee" &&
     isCommitteeSessionCheckinRole(activeMembership.role)
   ) {
     return activeMembership;
@@ -1826,13 +1987,14 @@ export function selectCheckinMembershipForSession<
   const matching = allPersonSeasonMemberships.filter(
     (m) =>
       m.committeeId === sessionCommitteeId &&
+      m.role !== "attendee" &&
       isCommitteeSessionCheckinRole(m.role)
   );
   if (matching.length === 0) {
     return null;
   }
 
-  return matching.find((m) => m.role !== "attendee") ?? matching[0];
+  return matching[0];
 }
 
 export async function recordMemberCheckin(
@@ -1923,13 +2085,16 @@ export async function recordMemberCheckin(
         role: m.role as MembershipRole,
       })),
       sessionCommitteeId: sessionRow.committeeId,
+      sessionAudience: sessionRow.audience,
     });
 
     if (!member) {
       return {
         ok: false,
         error:
-          "Committee session attendance is for committee members only. Heads attend branch-wide sessions.",
+          sessionRow.audience === "attendees"
+            ? "This check-in code is for workshop attendees enrolled in this committee only."
+            : "Committee session attendance is for committee members only. Heads attend branch-wide sessions.",
       };
     }
 
@@ -1955,12 +2120,10 @@ export async function recordMemberCheckin(
     }
 
     const isPunctual = isCheckinPunctual(sessionRow, now);
-    const isAttendee = member.role === "attendee";
-    const punctualityBonusAwarded =
-      !isAttendee && isPunctual ? sessionRow.punctualityBonus : 0;
-    const pointsAwarded = isAttendee
-      ? 0
-      : sessionRow.basePoints + punctualityBonusAwarded;
+    const punctualityBonusAwarded = isPunctual
+      ? sessionRow.punctualityBonus
+      : 0;
+    const pointsAwarded = sessionRow.basePoints + punctualityBonusAwarded;
 
     const monthKey = formatMonthInCairo(sessionRow.startsAt);
 
@@ -1993,7 +2156,7 @@ export async function recordMemberCheckin(
               .returning()
           )[0]!;
 
-      if (!isAttendee && pointsAwarded > 0) {
+      if (pointsAwarded > 0) {
         await upsertScoreLedgerEntry(tx, {
           seasonId: sessionRow.seasonId,
           membershipId: member.id,
@@ -2005,7 +2168,7 @@ export async function recordMemberCheckin(
           points: pointsAwarded,
           reason: `Attendance: ${sessionRow.title}${isPunctual ? " (Punctual)" : ""}`,
         });
-      } else if (!isAttendee && existing) {
+      } else if (existing) {
         await tx
           .delete(schema.scoreLedger)
           .where(

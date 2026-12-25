@@ -12,6 +12,7 @@ import {
 } from "@/services/context.service";
 import type { SessionUser } from "@/types";
 import type { MembershipRole } from "@/lib/auth-helpers";
+import type { OperationalAudience } from "@/db/schema";
 import { db } from "@/db";
 import * as schema from "@/db/schema";
 import { eq } from "drizzle-orm";
@@ -143,16 +144,35 @@ export function resolveLiveSessionFromPersonState(input: {
     activeContext.role === "attendee" ? "attendee" : "member";
 
   let resolvedTrackedCommitteeId: string | null = null;
+  let resolvedTrackedAudience: OperationalAudience | null = null;
   if (activeContext.role === "hr_member") {
     const assigned = resolveTrackedCommitteesForContext(activeContext);
-    if (
-      sessionUser.trackedCommitteeId &&
-      assigned.some((c) => c.id === sessionUser.trackedCommitteeId)
-    ) {
-      resolvedTrackedCommitteeId = sessionUser.trackedCommitteeId;
-    } else {
-      resolvedTrackedCommitteeId = assigned[0]?.id ?? null;
-    }
+    const requestedAudience: OperationalAudience =
+      sessionUser.trackedAudience ?? "members";
+    const exactMatch = sessionUser.trackedCommitteeId
+      ? assigned.find(
+          (c) =>
+            c.id === sessionUser.trackedCommitteeId &&
+            c.audience === requestedAudience
+        )
+      : undefined;
+    const committeeFallback = sessionUser.trackedCommitteeId
+      ? assigned.find((c) => c.id === sessionUser.trackedCommitteeId)
+      : undefined;
+    const chosen = exactMatch ?? committeeFallback ?? assigned[0] ?? null;
+    resolvedTrackedCommitteeId = chosen?.id ?? null;
+    resolvedTrackedAudience = chosen?.audience ?? null;
+  }
+
+  let resolvedInstructedCommitteeId: string | null = null;
+  if (
+    activeContext.role === "member" &&
+    sessionUser.instructedCommitteeId &&
+    (activeContext.instructedCommittees ?? []).some(
+      (ic) => ic.id === sessionUser.instructedCommitteeId
+    )
+  ) {
+    resolvedInstructedCommitteeId = sessionUser.instructedCommitteeId;
   }
 
   return {
@@ -164,6 +184,8 @@ export function resolveLiveSessionFromPersonState(input: {
     participantType,
     membershipRole: activeContext.role as MembershipRole,
     trackedCommitteeId: resolvedTrackedCommitteeId,
+    trackedAudience: resolvedTrackedAudience,
+    instructedCommitteeId: resolvedInstructedCommitteeId,
   };
 }
 

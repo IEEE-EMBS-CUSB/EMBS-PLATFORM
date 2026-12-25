@@ -10,6 +10,8 @@ export interface HrActor {
     role: MembershipRole;
     committeeId: string | null;
     trackedCommitteeId?: string | null;
+    trackedAudience?: schema.OperationalAudience | null;
+    instructedCommitteeId?: string | null;
     managedTrackId?: string | null;
     email?: string;
     fullName?: string;

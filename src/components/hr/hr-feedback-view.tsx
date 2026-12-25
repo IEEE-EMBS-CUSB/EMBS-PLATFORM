@@ -32,13 +32,16 @@ import {
   DEFAULT_SEASON_SETTINGS,
   type SeasonFeedbackSettings,
 } from "@/lib/season-settings";
+import type { OperationalAudience } from "@/db/schema";
 
 export interface FeedbackItem {
   id: string;
   membershipId: string;
   memberName: string;
   memberEmail: string;
+  committeeId?: string | null;
   committeeName: string;
+  audience?: OperationalAudience;
   category?: FeedbackCategory;
   pointsDelta?: number;
   content: string;
@@ -67,6 +70,8 @@ interface HrFeedbackViewProps {
   canAwardPoints?: boolean;
   feedbackCaps?: SeasonFeedbackSettings;
   currentUserName?: string;
+  canFilterAudience?: boolean;
+  committees?: Array<{ id: string; name: string }>;
   onAddFeedback?: (input: {
     membershipId: string;
     category: FeedbackCategory;
@@ -143,6 +148,8 @@ export function HrFeedbackView({
   canAwardPoints = true,
   feedbackCaps = DEFAULT_SEASON_SETTINGS.feedback,
   currentUserName = "HR Team",
+  canFilterAudience = false,
+  committees = [],
   onAddFeedback,
   onUpdateFeedback,
   onDeleteFeedback,
@@ -157,6 +164,10 @@ export function HrFeedbackView({
   const [activeFilter, setActiveFilter] = useState<
     "all" | "member_visible" | "warnings" | "hidden"
   >("all");
+  const [audienceFilter, setAudienceFilter] = useState<
+    "all" | OperationalAudience
+  >("all");
+  const [committeeFilter, setCommitteeFilter] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<FeedbackItem | null>(null);
@@ -201,6 +212,15 @@ export function HrFeedbackView({
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return normalizedFeedback.filter((item) => {
+      if (canFilterAudience && audienceFilter !== "all") {
+        const itemAud: OperationalAudience =
+          item.audience === "attendees" ? "attendees" : "members";
+        if (itemAud !== audienceFilter) return false;
+      }
+      if (committees.length > 1 && committeeFilter !== "all") {
+        if (item.committeeId !== committeeFilter) return false;
+      }
+
       const matchesSearch =
         !q ||
         item.memberName.toLowerCase().includes(q) ||
@@ -220,7 +240,15 @@ export function HrFeedbackView({
       }
       return true;
     });
-  }, [normalizedFeedback, searchQuery, activeFilter]);
+  }, [
+    normalizedFeedback,
+    searchQuery,
+    activeFilter,
+    canFilterAudience,
+    audienceFilter,
+    committees.length,
+    committeeFilter,
+  ]);
 
   const openNewModal = () => {
     setEditingItem(null);
@@ -460,15 +488,66 @@ export function HrFeedbackView({
       {/* Filter and Search Bar */}
       <Card className="border-border">
         <CardContent className="p-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="relative flex-1">
-              <Search className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                placeholder="Search by member, committee, or content..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-9"
-              />
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="relative flex-1">
+                <Search className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  placeholder="Search by member, committee, or content..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="pl-9"
+                />
+              </div>
+
+              {(canFilterAudience || committees.length > 1) && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {canFilterAudience && (
+                    <div
+                      role="group"
+                      aria-label="Filter feedback by audience"
+                      className="inline-flex rounded-lg border border-input bg-[#fafafa] p-0.5"
+                    >
+                      {(
+                        [
+                          { key: "all", label: "All" },
+                          { key: "members", label: "Members" },
+                          { key: "attendees", label: "Attendees" },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.key}
+                          type="button"
+                          onClick={() => setAudienceFilter(opt.key)}
+                          className={`rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                            audienceFilter === opt.key
+                              ? "bg-[#772583] text-white"
+                              : "text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {committees.length > 1 && (
+                    <select
+                      aria-label="Filter feedback by committee"
+                      value={committeeFilter}
+                      onChange={(e) => setCommitteeFilter(e.target.value)}
+                      className="h-9 min-w-0 max-w-full rounded-md border border-input bg-background px-2.5 text-xs font-semibold text-[#002855] shadow-xs focus-visible:outline-2 focus-visible:outline-[#00629b]"
+                    >
+                      <option value="all">All Committees</option>
+                      {committees.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-input bg-[#fafafa] p-1">
@@ -558,6 +637,11 @@ export function HrFeedbackView({
                         <span className="text-xs text-muted-foreground">
                           · {item.committeeName}
                         </span>
+                        {item.audience === "attendees" && (
+                          <span className="inline-flex rounded-full border border-[#772583]/30 bg-[#f5edf7] px-1.5 py-0.25 text-[10px] font-semibold text-[#772583]">
+                            Attendee
+                          </span>
+                        )}
                       </div>
                       <div className="text-xs text-muted-foreground">
                         {item.memberEmail}
@@ -650,180 +734,291 @@ export function HrFeedbackView({
         )}
       </div>
 
-      {/* Add Feedback Modal Dialog */}
-      {isModalOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Log Feedback or Official Warning"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setIsModalOpen(false);
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-        >
-          <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-xl border border-border bg-white p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b pb-4">
-              <h2 className="text-lg font-bold text-[#002855]">
-                {editingItem
-                  ? `Edit Feedback · ${formatDisplayName(editingItem.memberName)}`
-                  : "Log Feedback or Official Warning"}
-              </h2>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                aria-label="Close modal"
-                onClick={() => setIsModalOpen(false)}
-                className="h-8 w-8 p-0"
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </Button>
-            </div>
+      {/* Add / Edit Feedback Modal Dialog */}
+      {isModalOpen &&
+        (() => {
+          const activeMeta = FEEDBACK_CATEGORY_META[selectedCategory];
+          const activeStyle = CATEGORY_STYLES[selectedCategory];
+          const isInternalNote = selectedCategory === "internal_note";
+          const currentDeltaNum = parseInt(
+            pointsDeltaInput.trim() === "" ? "0" : pointsDeltaInput,
+            10
+          );
+          const rawChipValues =
+            selectedCategory === "recognition"
+              ? [0, 5, 10, 15]
+              : selectedCategory === "warning"
+                ? [0, -5, -10, -15]
+                : selectedCategory === "other" ||
+                    selectedCategory === "excused_absence"
+                  ? [0, 5, -5]
+                  : [];
+          const quickPointChips = rawChipValues.filter(
+            (n) =>
+              n >= -feedbackCaps.maxDeductionPoints &&
+              n <= feedbackCaps.maxBonusPoints
+          );
 
-            <form onSubmit={handleSaveEntry} className="mt-4 space-y-4">
-              {formError && (
-                <div
-                  role="alert"
-                  className="rounded-md bg-[#ba0c2f]/10 p-2.5 text-xs font-semibold text-[#ba0c2f]"
-                >
-                  {formError}
-                </div>
-              )}
+          const ctaMeta: Record<
+            FeedbackCategory,
+            { label: string; className: string }
+          > = {
+            recognition: {
+              label: "Send Public Recognition",
+              className: "bg-[#1e6b0a] hover:bg-[#175408]",
+            },
+            excused_absence: {
+              label: "Log Excused Absence",
+              className: "bg-[#007377] hover:bg-[#00595c]",
+            },
+            other: {
+              label: "Send General Note",
+              className: "bg-[#00629b] hover:bg-[#002855]",
+            },
+            warning: {
+              label: "Issue Official Warning",
+              className: "bg-[#ba0c2f] hover:bg-[#990a26]",
+            },
+            internal_note: {
+              label: "Save Hidden HR Note",
+              className: "bg-[#772583] hover:bg-[#5a1b63]",
+            },
+          };
 
-              {!editingItem && (
-                <div>
-                  <label
-                    htmlFor="fbMemberCombobox"
-                    className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground"
-                  >
-                    Member
-                  </label>
-                  <div className="mt-1">
-                    <MemberCombobox
-                      id="fbMemberCombobox"
-                      ariaLabel="Select member"
-                      options={members}
-                      value={selectedMemberId}
-                      onChange={setSelectedMemberId}
-                      placeholder="Type a member's name, email, phone, or committee..."
-                      required
-                    />
+          const cta = editingItem
+            ? {
+                label: "Save Changes",
+                className: "bg-[#772583] hover:bg-[#5a1b63]",
+              }
+            : ctaMeta[selectedCategory];
+
+          return (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Log Feedback or Official Warning"
+              onClick={(e) => {
+                if (e.target === e.currentTarget) setIsModalOpen(false);
+              }}
+              className="fixed inset-0 z-50 m-0! flex items-center justify-center bg-black/60 p-3 backdrop-blur-xs sm:p-4"
+            >
+              <div className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-border bg-white shadow-2xl">
+                <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border/70 bg-[#f8f9fb] px-5 py-4 sm:px-6">
+                  <div className="min-w-0">
+                    <h2 className="font-heading text-lg font-extrabold text-[#002855]">
+                      {editingItem
+                        ? `Edit Feedback · ${formatDisplayName(editingItem.memberName)}`
+                        : "Log Feedback"}
+                    </h2>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      Choose a category — visibility and action update
+                      automatically.
+                    </p>
                   </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-label="Close modal"
+                    onClick={() => setIsModalOpen(false)}
+                    className="h-8 w-8 shrink-0 p-0"
+                  >
+                    <X className="h-4 w-4" aria-hidden="true" />
+                  </Button>
                 </div>
-              )}
 
-              <div>
-                <span className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  Category &amp; Visibility
-                </span>
-                <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                  {availableCategories.map((cat) => {
-                    const meta = FEEDBACK_CATEGORY_META[cat];
-                    const style = CATEGORY_STYLES[cat];
-                    const isSelected = selectedCategory === cat;
-                    return (
-                      <label
-                        key={cat}
-                        className={`flex cursor-pointer flex-col gap-1 rounded-lg border p-3 text-xs transition-colors ${
-                          isSelected
-                            ? style.radioActiveClass
-                            : "border-border bg-white hover:bg-muted/40"
-                        } ${cat === "internal_note" ? "sm:col-span-2" : ""}`}
+                <form
+                  onSubmit={handleSaveEntry}
+                  className="flex min-h-0 flex-1 flex-col"
+                >
+                  <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-5 sm:px-6">
+                    {formError && (
+                      <div
+                        role="alert"
+                        className="rounded-lg border border-[#ba0c2f]/30 bg-[#ba0c2f]/10 p-2.5 text-xs font-semibold text-[#ba0c2f]"
                       >
-                        <input
-                          type="radio"
-                          name="feedbackCategory"
-                          value={cat}
-                          checked={isSelected}
-                          onChange={() => setSelectedCategory(cat)}
-                          className="sr-only"
-                        />
-                        <div className="flex items-center gap-2 font-bold">
-                          <CategoryIcon category={cat} className="h-4 w-4" />
-                          <span>{meta.label}</span>
+                        {formError}
+                      </div>
+                    )}
+
+                    {!editingItem && (
+                      <div>
+                        <label
+                          htmlFor="fbMemberCombobox"
+                          className="block font-heading text-xs font-bold text-[#002855]"
+                        >
+                          Person
+                        </label>
+                        <div className="mt-1.5">
+                          <MemberCombobox
+                            id="fbMemberCombobox"
+                            ariaLabel="Select member"
+                            options={members}
+                            value={selectedMemberId}
+                            onChange={setSelectedMemberId}
+                            placeholder="Search by name, email, phone, or committee..."
+                            required
+                          />
                         </div>
-                        <span className="text-[11px] opacity-85">
-                          {meta.visibilitySummary}
-                        </span>
+                      </div>
+                    )}
+
+                    {/* Compact Category Pills + Live Visibility Banner */}
+                    <div className="space-y-2">
+                      <span className="block font-heading text-xs font-bold text-[#002855]">
+                        Category
+                      </span>
+                      <div
+                        role="radiogroup"
+                        aria-label="Feedback category"
+                        className="flex flex-wrap gap-1.5"
+                      >
+                        {availableCategories.map((cat) => {
+                          const meta = FEEDBACK_CATEGORY_META[cat];
+                          const style = CATEGORY_STYLES[cat];
+                          const isSelected = selectedCategory === cat;
+                          return (
+                            <button
+                              key={cat}
+                              type="button"
+                              role="radio"
+                              aria-checked={isSelected}
+                              onClick={() => {
+                                setSelectedCategory(cat);
+                                if (cat === "internal_note") {
+                                  setPointsDeltaInput("0");
+                                }
+                              }}
+                              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold transition-colors ${
+                                isSelected
+                                  ? style.radioActiveClass
+                                  : "border-border bg-white text-muted-foreground hover:bg-muted/40 hover:text-[#002855]"
+                              }`}
+                            >
+                              <CategoryIcon
+                                category={cat}
+                                className="h-3.5 w-3.5 shrink-0"
+                              />
+                              <span>{meta.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div
+                        className={`rounded-lg border px-3 py-2 text-xs font-semibold ${activeStyle.badgeClass}`}
+                      >
+                        {activeMeta.visibilitySummary}
+                      </div>
+                    </div>
+
+                    {/* Message Textarea (front and center) */}
+                    <div>
+                      <label
+                        htmlFor="contentInput"
+                        className="block font-heading text-xs font-bold text-[#002855]"
+                      >
+                        Feedback Content
                       </label>
-                    );
-                  })}
-                </div>
-              </div>
+                      <textarea
+                        id="contentInput"
+                        rows={3}
+                        value={content}
+                        onChange={(e) => setContent(e.target.value)}
+                        placeholder="Write clear, actionable feedback, recognition, excuse confirmation, or warning details..."
+                        className="mt-1.5 block w-full rounded-xl border border-input bg-white p-2.5 text-sm shadow-xs focus-visible:outline-2 focus-visible:outline-[#772583]"
+                        required
+                      />
+                    </div>
 
-              {canAwardPointsForSelected ? (
-                <div>
-                  <label
-                    htmlFor="fbPointsDelta"
-                    className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground"
-                  >
-                    Optional Bonus / Deduction (pts)
-                  </label>
-                  <div className="mt-1 flex items-center gap-3">
-                    <Input
-                      id="fbPointsDelta"
-                      type="number"
-                      min={-feedbackCaps.maxDeductionPoints}
-                      max={feedbackCaps.maxBonusPoints}
-                      value={pointsDeltaInput}
-                      onChange={(e) => setPointsDeltaInput(e.target.value)}
-                      className="h-10 w-36 font-mono font-bold"
-                    />
-                    <span className="text-xs text-muted-foreground">
-                      Default 0 · Allowed range: −
-                      {feedbackCaps.maxDeductionPoints} to +
-                      {feedbackCaps.maxBonusPoints} pts
-                    </span>
+                    {/* Optional Points Row (hidden for private HR notes so ledger never leaks) */}
+                    {canAwardPointsForSelected && !isInternalNote ? (
+                      <div className="space-y-2 rounded-xl border border-border bg-[#f8f9fb] p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <label
+                            htmlFor="fbPointsDelta"
+                            className="font-heading text-xs font-bold text-[#002855]"
+                          >
+                            Optional Bonus / Deduction (pts)
+                          </label>
+                          <span className="text-[11px] text-muted-foreground tabular-nums">
+                            −{feedbackCaps.maxDeductionPoints} to +
+                            {feedbackCaps.maxBonusPoints} pts
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {quickPointChips.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5">
+                              {quickPointChips.map((n) => {
+                                const active = currentDeltaNum === n;
+                                return (
+                                  <button
+                                    key={n}
+                                    type="button"
+                                    onClick={() =>
+                                      setPointsDeltaInput(String(n))
+                                    }
+                                    className={`rounded-full border px-2.5 py-1 font-mono text-xs font-bold transition-colors ${
+                                      active
+                                        ? "border-[#772583] bg-[#772583] text-white"
+                                        : "border-border bg-white text-muted-foreground hover:border-[#772583]/40 hover:text-[#002855]"
+                                    }`}
+                                  >
+                                    {n === 0
+                                      ? "No points"
+                                      : n > 0
+                                        ? `+${n}`
+                                        : `${n}`}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+                          <Input
+                            id="fbPointsDelta"
+                            type="number"
+                            min={-feedbackCaps.maxDeductionPoints}
+                            max={feedbackCaps.maxBonusPoints}
+                            value={pointsDeltaInput}
+                            onChange={(e) =>
+                              setPointsDeltaInput(e.target.value)
+                            }
+                            className="h-8 w-24 rounded-lg bg-white font-mono text-xs font-bold"
+                          />
+                        </div>
+                      </div>
+                    ) : !canAwardPointsForSelected ? (
+                      <p className="rounded-lg border border-border bg-[#f8f9fb] px-3 py-2 text-xs text-muted-foreground">
+                        {canAwardPoints &&
+                        selectedMember?.canAwardPoints === false
+                          ? "Points cannot be awarded or deducted for this role from this scope. Feedback logged here carries 0 point change."
+                          : "Point bonuses and deductions are managed by authorized reviewers for eligible roles. Feedback logged here carries 0 point change."}
+                      </p>
+                    ) : null}
                   </div>
-                </div>
-              ) : (
-                <p className="rounded-lg border border-border bg-[#f8f9fb] px-3 py-2 text-xs text-muted-foreground">
-                  {canAwardPoints && selectedMember?.canAwardPoints === false
-                    ? selectedMember.role === "attendee"
-                      ? "Attendees are non-scored workshop participants. Feedback logged here carries 0 point change."
-                      : "Points cannot be awarded or deducted for this role from this scope. Feedback logged here carries 0 point change."
-                    : "Point bonuses and deductions are managed by authorized reviewers for eligible roles. Feedback logged here carries 0 point change."}
-                </p>
-              )}
 
-              <div>
-                <label
-                  htmlFor="contentInput"
-                  className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground"
-                >
-                  Feedback Content
-                </label>
-                <textarea
-                  id="contentInput"
-                  rows={4}
-                  value={content}
-                  onChange={(e) => setContent(e.target.value)}
-                  placeholder="Enter detailed feedback, recognition, excuse confirmation, or warning details..."
-                  className="mt-1 block w-full rounded-md border border-input bg-background p-2.5 text-sm shadow-xs focus-visible:outline-2 focus-visible:outline-[#00629b]"
-                  required
-                />
+                  <div className="flex shrink-0 items-center justify-end gap-2 border-t border-border/70 bg-[#f8f9fb] px-5 py-3.5 sm:px-6">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => setIsModalOpen(false)}
+                      className="h-9 px-4 text-xs font-semibold"
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      type="submit"
+                      disabled={isSubmitting}
+                      className={`h-9 px-4 text-xs font-bold text-white ${cta.className}`}
+                    >
+                      {isSubmitting ? "Saving..." : cta.label}
+                    </Button>
+                  </div>
+                </form>
               </div>
-
-              <div className="flex justify-end gap-2 border-t pt-4">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setIsModalOpen(false)}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="bg-[#772583] text-white hover:bg-[#5a1b63]"
-                >
-                  {isSubmitting ? "Saving..." : "Save Entry"}
-                </Button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+            </div>
+          );
+        })()}
     </div>
   );
 }

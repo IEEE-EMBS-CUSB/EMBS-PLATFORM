@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import type { MembershipRole } from "@/lib/auth-helpers";
+import type { OperationalAudience } from "@/db/schema";
 import type { ParticipantType, SessionUser } from "@/types";
 
 export const SESSION_DURATION_DAYS = 30;
@@ -63,6 +64,8 @@ export function createSessionForMember(member: {
   fullName: string;
   role: string;
   trackedCommitteeId?: string | null;
+  trackedAudience?: OperationalAudience | null;
+  instructedCommitteeId?: string | null;
 }): SessionUser {
   const now = new Date();
   const participantType: ParticipantType =
@@ -78,6 +81,12 @@ export function createSessionForMember(member: {
     membershipRole: member.role as MembershipRole,
     trackedCommitteeId:
       member.role === "hr_member" ? (member.trackedCommitteeId ?? null) : null,
+    trackedAudience:
+      member.role === "hr_member"
+        ? (member.trackedAudience ?? (member.trackedCommitteeId ? "members" : null))
+        : null,
+    instructedCommitteeId:
+      member.role === "member" ? (member.instructedCommitteeId ?? null) : null,
     keyVersion: CURRENT_SESSION_KEY_VERSION,
     issuedAt: now.toISOString(),
     expiresAt: computeExpirationIso(now),
@@ -94,6 +103,8 @@ export function encodeSessionToken(user: SessionUser): string {
     role: user.participantType,
     mrole: user.membershipRole,
     ...(user.trackedCommitteeId ? { tcid: user.trackedCommitteeId } : {}),
+    ...(user.trackedAudience ? { taud: user.trackedAudience } : {}),
+    ...(user.instructedCommitteeId ? { icid: user.instructedCommitteeId } : {}),
     kv: user.keyVersion,
     iat: user.issuedAt,
     exp: user.expiresAt,
@@ -158,6 +169,14 @@ export function decodeSessionToken(
         typeof parsed.tcid === "string" && parsed.tcid.length > 0
           ? parsed.tcid
           : null,
+      trackedAudience:
+        parsed.taud === "members" || parsed.taud === "attendees"
+          ? parsed.taud
+          : null,
+      instructedCommitteeId:
+        typeof parsed.icid === "string" && parsed.icid.length > 0
+          ? parsed.icid
+          : null,
       keyVersion: parsed.kv,
       issuedAt: parsed.iat,
       expiresAt: parsed.exp,
@@ -189,6 +208,8 @@ export function switchSessionMembership(
     fullName: string;
     role: MembershipRole;
     trackedCommitteeId?: string | null;
+    trackedAudience?: OperationalAudience | null;
+    instructedCommitteeId?: string | null;
   },
   now: Date = new Date()
 ): SessionUser {
@@ -204,6 +225,12 @@ export function switchSessionMembership(
     membershipRole: target.role,
     trackedCommitteeId:
       target.role === "hr_member" ? (target.trackedCommitteeId ?? null) : null,
+    trackedAudience:
+      target.role === "hr_member"
+        ? (target.trackedAudience ?? (target.trackedCommitteeId ? "members" : null))
+        : null,
+    instructedCommitteeId:
+      target.role === "member" ? (target.instructedCommitteeId ?? null) : null,
     expiresAt: computeExpirationIso(now),
   };
 }

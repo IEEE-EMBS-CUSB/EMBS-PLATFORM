@@ -95,6 +95,8 @@ const MEMBER_NAV_ITEMS: readonly NavItem[] = [
   },
 ];
 
+import type { OperationalAudience } from "@/db/schema";
+
 const ATTENDEE_NAV_ITEMS: readonly NavItem[] = [
   {
     href: "/attendee",
@@ -104,16 +106,34 @@ const ATTENDEE_NAV_ITEMS: readonly NavItem[] = [
     exact: true,
   },
   {
+    href: "/attendee/performance",
+    label: "Performance",
+    mobileLabel: "Score",
+    icon: BarChart3,
+  },
+  {
     href: "/attendee/attendance",
     label: "Attendance",
-    mobileLabel: "Sessions",
+    mobileLabel: "Attend",
     icon: CalendarCheck,
   },
   {
     href: "/attendee/assignments",
     label: "Assignments",
-    mobileLabel: "Assignments",
+    mobileLabel: "Assign",
     icon: ClipboardCheck,
+  },
+  {
+    href: "/attendee/tasks",
+    label: "Tasks",
+    mobileLabel: "Tasks",
+    icon: CheckSquare,
+  },
+  {
+    href: "/attendee/feedback",
+    label: "Feedback",
+    mobileLabel: "Feedback",
+    icon: MessageSquare,
   },
 ];
 
@@ -125,6 +145,8 @@ interface PortalShellProps {
   contexts?: readonly ContextPickerOption[];
   activeMembershipId?: string | null;
   activeTrackedCommitteeId?: string | null;
+  activeTrackedAudience?: OperationalAudience | null;
+  activeInstructedCommitteeId?: string | null;
   navBadges?: NavBadgeMap;
   showEventsWorkspace?: boolean;
   children: ReactNode;
@@ -138,6 +160,8 @@ export function PortalShell({
   contexts = [],
   activeMembershipId,
   activeTrackedCommitteeId,
+  activeTrackedAudience,
+  activeInstructedCommitteeId,
   navBadges,
   showEventsWorkspace = false,
   children,
@@ -147,13 +171,11 @@ export function PortalShell({
 
   const navItems =
     portalType === "member" ? MEMBER_NAV_ITEMS : ATTENDEE_NAV_ITEMS;
-  const primaryMobileTabs =
-    portalType === "member" ? MEMBER_NAV_ITEMS.slice(0, 4) : ATTENDEE_NAV_ITEMS;
-  const overflowMemberTabs =
-    portalType === "member" ? MEMBER_NAV_ITEMS.slice(4) : [];
+  const primaryMobileTabs = navItems.slice(0, 4);
+  const overflowTabs = navItems.slice(4);
   const resolvedBadges = useResolvedNavBadges(navBadges, pathname);
   const overflowBadge = aggregateOverflowBadge(
-    overflowMemberTabs.map((item) => resolvedBadges[item.href])
+    overflowTabs.map((item) => resolvedBadges[item.href])
   );
   const portalLabel =
     portalType === "attendee"
@@ -166,6 +188,8 @@ export function PortalShell({
     contexts,
     activeMembershipId,
     activeTrackedCommitteeId,
+    activeTrackedAudience,
+    activeInstructedCommitteeId,
     activePortal: portalType,
     fallbackLabel: subtitle,
   });
@@ -175,9 +199,7 @@ export function PortalShell({
     return pathname === item.href || pathname.startsWith(`${item.href}/`);
   }
 
-  const isSecondaryMemberRouteActive =
-    portalType === "member" &&
-    MEMBER_NAV_ITEMS.slice(4).some((item) => isActive(item));
+  const isSecondaryRouteActive = overflowTabs.some((item) => isActive(item));
 
   const navList = (onNavigate?: () => void) => (
     <nav aria-label={portalLabel} className="space-y-1">
@@ -239,6 +261,8 @@ export function PortalShell({
               contexts={contexts}
               activeMembershipId={activeMembershipId}
               activeTrackedCommitteeId={activeTrackedCommitteeId}
+              activeTrackedAudience={activeTrackedAudience}
+              activeInstructedCommitteeId={activeInstructedCommitteeId}
               activePortal={portalType}
               variant="header"
               fallbackLabel={portalLabel}
@@ -353,12 +377,7 @@ export function PortalShell({
         aria-label="Mobile navigation"
         className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-sm lg:hidden"
       >
-        <div
-          className={cn(
-            "mx-auto grid max-w-lg",
-            portalType === "member" ? "grid-cols-5" : "grid-cols-3"
-          )}
-        >
+        <div className="mx-auto grid max-w-lg grid-cols-5">
           {primaryMobileTabs.map((item) => {
             const Icon = item.icon;
             const active = isActive(item);
@@ -395,19 +414,19 @@ export function PortalShell({
             );
           })}
 
-          {portalType === "member" && (
+          {overflowTabs.length > 0 && (
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
               className={cn(
                 "relative flex min-h-14 flex-col items-center justify-center gap-1 px-1 text-[11px] font-medium transition-all duration-150 active:scale-95",
-                isSecondaryMemberRouteActive
+                isSecondaryRouteActive
                   ? "font-semibold text-[#772583]"
                   : "text-muted-foreground active:text-foreground"
               )}
               aria-label="More sections"
             >
-              {isSecondaryMemberRouteActive && (
+              {isSecondaryRouteActive && (
                 <span
                   aria-hidden="true"
                   className="absolute top-0 h-0.5 w-8 rounded-full bg-[#772583]"

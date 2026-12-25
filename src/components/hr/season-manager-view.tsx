@@ -829,7 +829,7 @@ export function SeasonManagerView({
           onClick={(e) => {
             if (e.target === e.currentTarget) setSettingsModalOpen(false);
           }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 backdrop-blur-xs sm:p-6"
+          className="fixed inset-0 z-50 m-0! flex items-center justify-center bg-black/60 p-3 backdrop-blur-xs sm:p-6"
         >
           <div className="relative flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-border bg-white shadow-2xl">
             {/* Sticky Modal Header */}
@@ -1855,7 +1855,7 @@ export function SeasonManagerView({
           onClick={(e) => {
             if (e.target === e.currentTarget) setCreateModalOpen(false);
           }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 m-0! flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
         >
           <div className="relative max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl border border-border bg-white p-6 shadow-xl">
             <button
@@ -1971,7 +1971,7 @@ export function SeasonManagerView({
           onClick={(e) => {
             if (e.target === e.currentTarget) setCloneModalOpen(false);
           }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 m-0! flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
         >
           <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl border border-border bg-white p-6 shadow-xl">
             <div className="flex items-center gap-3 text-[#772583]">

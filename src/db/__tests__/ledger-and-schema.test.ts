@@ -103,10 +103,10 @@ describe("Database Schema Constraints & Table Naming", () => {
     expect(uniqueIndex?.config.unique).toBe(true);
   });
 
-  it("enforces strict unique index on monthlySnapshots (seasonId, month)", () => {
+  it("enforces strict unique index on monthlySnapshots (seasonId, month, audience)", () => {
     const config = getTableConfig(monthlySnapshots);
     const uniqueIndex = config.indexes.find(
-      (idx) => idx.config.name === "monthly_snapshots_season_month_idx"
+      (idx) => idx.config.name === "monthly_snapshots_season_month_audience_idx"
     );
     expect(uniqueIndex).toBeDefined();
     expect(uniqueIndex?.config.unique).toBe(true);

@@ -1,7 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { BulkTaskGradingView } from "@/components/hr/bulk-task-grading-view";
+
+async function pickRubricScore(
+  user: ReturnType<typeof userEvent.setup>,
+  groupLabel: RegExp,
+  score: string
+) {
+  const group = screen.getByRole("radiogroup", { name: groupLabel });
+  await user.click(within(group).getByRole("radio", { name: score }));
+}
 
 describe("BulkTaskGradingView Component", () => {
   const sampleTask = {
@@ -34,7 +43,7 @@ describe("BulkTaskGradingView Component", () => {
     },
   ];
 
-  it("renders submissions and allows keyboard input navigation across grading cells", async () => {
+  it("renders distinct per-student grading cards with 0-5 segmented rubric pills", async () => {
     const user = userEvent.setup();
     render(
       <BulkTaskGradingView
@@ -46,13 +55,16 @@ describe("BulkTaskGradingView Component", () => {
     expect(screen.getByText("Nourhan Khaled")).toBeInTheDocument();
     expect(screen.getByText("Omar Tarek")).toBeInTheDocument();
 
-    const effortInputs = screen.getAllByLabelText(/effort/i);
-    expect(effortInputs).toHaveLength(2);
-    expect(effortInputs[0]).toHaveValue(4);
+    const effortGroups = screen.getAllByRole("radiogroup", { name: /effort/i });
+    expect(effortGroups).toHaveLength(2);
+    expect(
+      within(effortGroups[0]).getByRole("radio", { name: "4" })
+    ).toHaveAttribute("aria-checked", "true");
 
-    await user.clear(effortInputs[0]);
-    await user.type(effortInputs[0], "5");
-    expect(effortInputs[0]).toHaveValue(5);
+    await user.click(within(effortGroups[0]).getByRole("radio", { name: "5" }));
+    expect(
+      within(effortGroups[0]).getByRole("radio", { name: "5" })
+    ).toHaveAttribute("aria-checked", "true");
   });
 
   it("calculates total points dynamically using custom season grading weights", async () => {
@@ -70,9 +82,7 @@ describe("BulkTaskGradingView Component", () => {
       />
     );
 
-    const effortInputs = screen.getAllByLabelText(/effort/i);
-    await user.clear(effortInputs[0]);
-    await user.type(effortInputs[0], "3");
+    await pickRubricScore(user, /effort score for nourhan khaled/i, "3");
 
     // Custom weights (12 / 4 / 2 -> maxWeighted = 90): (3*12 + 5*4 + 5*2) / 90 * 100 = 73 pts
     expect(screen.getByText("73 pts")).toBeInTheDocument();
@@ -250,28 +260,19 @@ describe("BulkTaskGradingView Component", () => {
     );
 
     // Partially filling only Effort for Ahmed should show a clear row-specific error
-    await user.type(
-      screen.getByLabelText(/effort score for ahmed ai member/i),
-      "5"
-    );
-    await user.click(screen.getByRole("button", { name: /save grades/i }));
+    await pickRubricScore(user, /effort score for ahmed ai member/i, "5");
+    await user.click(screen.getByRole("button", { name: /^save grades$/i }));
     expect(screen.getByRole("alert")).toHaveTextContent(/ahmed ai member/i);
     expect(onGrade).not.toHaveBeenCalled();
 
     // Completing all 3 scores for Ahmed (while leaving Omar blank) should save Ahmed cleanly
-    await user.type(
-      screen.getByLabelText(/quality score for ahmed ai member/i),
-      "4"
-    );
-    await user.type(
-      screen.getByLabelText(/timeliness score for ahmed ai member/i),
-      "5"
-    );
+    await pickRubricScore(user, /quality score for ahmed ai member/i, "4");
+    await pickRubricScore(user, /timeliness score for ahmed ai member/i, "5");
     await user.type(
       screen.getByLabelText(/feedback notes for ahmed ai member/i),
       "Great filter plots!"
     );
-    await user.click(screen.getByRole("button", { name: /save grades/i }));
+    await user.click(screen.getByRole("button", { name: /^save grades$/i }));
 
     await waitFor(() => {
       expect(onGrade).toHaveBeenCalledTimes(1);
@@ -713,30 +714,27 @@ describe("BulkTaskGradingView Component", () => {
       />
     );
 
-    const effortInput = screen.getByLabelText(/effort score for nourhan khaled/i);
-    const qualityInput = screen.getByLabelText(/quality score for nourhan khaled/i);
-    const timeInput = screen.getByLabelText(/timeliness score for nourhan khaled/i);
-
     // 1, 1, 1 on a 20-point assignment must calculate as 4 pts (20%), not 20 pts
-    await user.type(effortInput, "1");
-    await user.type(qualityInput, "1");
-    await user.type(timeInput, "1");
+    await pickRubricScore(user, /effort score for nourhan khaled/i, "1");
+    await pickRubricScore(user, /quality score for nourhan khaled/i, "1");
+    await pickRubricScore(user, /timeliness score for nourhan khaled/i, "1");
     expect(screen.getByText("4 pts")).toBeInTheDocument();
 
     // 0, 0, 0 must be accepted and produce 0 pts
-    await user.clear(effortInput);
-    await user.type(effortInput, "0");
-    await user.clear(qualityInput);
-    await user.type(qualityInput, "0");
-    await user.clear(timeInput);
-    await user.type(timeInput, "0");
+    await pickRubricScore(user, /effort score for nourhan khaled/i, "0");
+    await pickRubricScore(user, /quality score for nourhan khaled/i, "0");
+    await pickRubricScore(user, /timeliness score for nourhan khaled/i, "0");
 
-    expect(effortInput).toHaveValue(0);
-    expect(qualityInput).toHaveValue(0);
-    expect(timeInput).toHaveValue(0);
+    expect(
+      within(
+        screen.getByRole("radiogroup", {
+          name: /effort score for nourhan khaled/i,
+        })
+      ).getByRole("radio", { name: "0" })
+    ).toHaveAttribute("aria-checked", "true");
     expect(screen.getByText("0 pts")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: /save grades/i }));
+    await user.click(screen.getByRole("button", { name: /^save grades$/i }));
     await waitFor(() => {
       expect(onGrade).toHaveBeenCalledWith({
         submissionId: "sub-20-1",
@@ -793,16 +791,18 @@ describe("BulkTaskGradingView Component", () => {
     );
 
     expect(
-      screen.getByLabelText(/effort score for hr member one/i)
+      screen.getByRole("radiogroup", {
+        name: /effort score for hr member one/i,
+      })
     ).toBeInTheDocument();
     expect(
-      screen.queryByLabelText(/effort score for tech member two/i)
+      screen.queryByRole("radiogroup", {
+        name: /effort score for tech member two/i,
+      })
     ).not.toBeInTheDocument();
 
-    await user.type(screen.getByLabelText(/effort score for hr member one/i), "5");
-    await user.type(screen.getByLabelText(/quality score for hr member one/i), "5");
-    await user.type(screen.getByLabelText(/timeliness score for hr member one/i), "5");
-    await user.click(screen.getByRole("button", { name: /save grades/i }));
+    await user.click(screen.getByRole("button", { name: /full \(5\/5\/5\)/i }));
+    await user.click(screen.getByRole("button", { name: /save all grades/i }));
 
     await waitFor(() => {
       expect(onGrade).toHaveBeenCalledTimes(1);
@@ -814,5 +814,66 @@ describe("BulkTaskGradingView Component", () => {
       timelinessScore: 5,
       notes: "",
     });
+  });
+
+  it("keeps a freshly scored submission visible under Needs Grading until Save is clicked", async () => {
+    const user = userEvent.setup();
+    const onGrade = vi.fn().mockResolvedValue({ ok: true });
+
+    render(
+      <BulkTaskGradingView
+        task={{
+          id: "t-queue",
+          title: "AI Lab 2",
+          committeeName: "AI",
+          maxPoints: 40,
+          workType: "assignment",
+        }}
+        submissions={[
+          {
+            submissionId: "sub-u1",
+            membershipId: "m-u1",
+            memberName: "Youssef Adel",
+            effortScore: null,
+            qualityScore: null,
+            timelinessScore: null,
+            totalPoints: null,
+            notes: "",
+            submittedAt: "2026-11-20T12:00:00.000Z",
+          },
+          {
+            submissionId: "sub-g1",
+            membershipId: "m-g1",
+            memberName: "Karim Mostafa",
+            effortScore: 5,
+            qualityScore: 4,
+            timelinessScore: 5,
+            totalPoints: 36,
+            notes: "Done",
+            submittedAt: "2026-11-19T12:00:00.000Z",
+          },
+        ]}
+        onGrade={onGrade}
+      />
+    );
+
+    await user.click(screen.getByRole("button", { name: /needs grading \(1\)/i }));
+    expect(screen.getByText("Youssef Adel")).toBeInTheDocument();
+    expect(screen.queryByText("Karim Mostafa")).not.toBeInTheDocument();
+
+    // Score Youssef completely — card must NOT vanish before saving
+    await user.click(screen.getByRole("button", { name: /full \(5\/5\/5\)/i }));
+    expect(screen.getByText("Youssef Adel")).toBeInTheDocument();
+    expect(screen.getByText("40 pts")).toBeInTheDocument();
+
+    // Now save — only after saving should Youssef leave the Needs Grading queue
+    await user.click(screen.getByRole("button", { name: /save all grades/i }));
+    await waitFor(() => {
+      expect(onGrade).toHaveBeenCalledTimes(1);
+    });
+    expect(screen.queryByText("Youssef Adel")).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/all submitted assignments in this queue are graded/i)
+    ).toBeInTheDocument();
   });
 });

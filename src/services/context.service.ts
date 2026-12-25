@@ -2,11 +2,18 @@ import { db } from "@/db";
 import * as schema from "@/db/schema";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import type { MembershipRole, SeasonStatus } from "@/lib/auth-helpers";
+import type { OperationalAudience } from "@/db/schema";
 import type { ContextPickerOption } from "@/lib/context-picker";
 
 export type ContextViewMode = "manage" | "personal";
 
 export interface TrackedCommitteeRef {
+  id: string;
+  name: string;
+  audience?: OperationalAudience;
+}
+
+export interface InstructedCommitteeRef {
   id: string;
   name: string;
 }
@@ -24,7 +31,10 @@ export interface RawContextCandidate {
   committeeSlug: string | null;
   trackedCommitteeId?: string | null;
   trackedCommitteeName?: string | null;
+  trackedAudience?: OperationalAudience | null;
   trackedCommittees?: TrackedCommitteeRef[];
+  instructedCommitteeId?: string | null;
+  instructedCommittees?: InstructedCommitteeRef[];
   managedTrackId: string | null;
   managedTrackName: string | null;
   isActive: boolean;
@@ -43,7 +53,10 @@ export interface EligibleContextOption {
   committeeSlug: string | null;
   trackedCommitteeId?: string | null;
   trackedCommitteeName?: string | null;
+  trackedAudience?: OperationalAudience | null;
   trackedCommittees?: TrackedCommitteeRef[];
+  instructedCommitteeId?: string | null;
+  instructedCommittees?: InstructedCommitteeRef[];
   managedTrackId: string | null;
   managedTrackName: string | null;
   isActive: boolean;
@@ -84,17 +97,22 @@ function compareContextPriority(
 export function resolveTrackedCommitteesForContext(
   c: Pick<
     EligibleContextOption,
-    "trackedCommitteeId" | "trackedCommitteeName" | "trackedCommittees"
+    "trackedCommitteeId" | "trackedCommitteeName" | "trackedAudience" | "trackedCommittees"
   >
-): TrackedCommitteeRef[] {
+): Array<{ id: string; name: string; audience: OperationalAudience }> {
   if (c.trackedCommittees && c.trackedCommittees.length > 0) {
-    return c.trackedCommittees;
+    return c.trackedCommittees.map((tc) => ({
+      id: tc.id,
+      name: tc.name,
+      audience: tc.audience ?? "members",
+    }));
   }
   if (c.trackedCommitteeId) {
     return [
       {
         id: c.trackedCommitteeId,
         name: c.trackedCommitteeName ?? "Committee",
+        audience: c.trackedAudience ?? "members",
       },
     ];
   }
@@ -104,6 +122,7 @@ export function resolveTrackedCommitteesForContext(
 function toEligibleOption(c: RawContextCandidate): EligibleContextOption {
   const trackedCommittees = resolveTrackedCommitteesForContext(c);
   const primaryTracked = trackedCommittees[0] ?? null;
+  const instructedCommittees = c.instructedCommittees ?? [];
   return {
     membershipId: c.membershipId,
     personId: c.personId,
@@ -117,7 +136,10 @@ function toEligibleOption(c: RawContextCandidate): EligibleContextOption {
     trackedCommitteeId: primaryTracked?.id ?? c.trackedCommitteeId ?? null,
     trackedCommitteeName:
       primaryTracked?.name ?? c.trackedCommitteeName ?? null,
+    trackedAudience: primaryTracked?.audience ?? c.trackedAudience ?? null,
     trackedCommittees,
+    instructedCommitteeId: c.instructedCommitteeId ?? null,
+    instructedCommittees,
     managedTrackId: c.managedTrackId,
     managedTrackName: c.managedTrackName,
     isActive: c.isActive,
@@ -190,7 +212,9 @@ export function selectInitialLoginContext(
 export function resolveContextSwitch(
   eligibleContexts: readonly EligibleContextOption[],
   targetMembershipId: string,
-  targetTrackedCommitteeId?: string | null
+  targetTrackedCommitteeId?: string | null,
+  targetTrackedAudience?: OperationalAudience | null,
+  targetInstructedCommitteeId?: string | null
 ): ContextSwitchResult {
   const trimmed = targetMembershipId?.trim() ?? "";
   if (!trimmed) {
@@ -215,13 +239,17 @@ export function resolveContextSwitch(
   if (found.role === "hr_member") {
     const assigned = resolveTrackedCommitteesForContext(found);
     if (trimmedTracked) {
-      const matched = assigned.find((c) => c.id === trimmedTracked);
+      const matched = targetTrackedAudience
+        ? assigned.find(
+            (c) => c.id === trimmedTracked && c.audience === targetTrackedAudience
+          )
+        : assigned.find((c) => c.id === trimmedTracked);
       if (!matched) {
         return {
           ok: false,
           code: "FORBIDDEN",
           error:
-            "Unauthorized: you are not assigned to track the requested committee.",
+            "Unauthorized: you are not assigned to track the requested committee scope.",
         };
       }
       return {
@@ -230,6 +258,7 @@ export function resolveContextSwitch(
           ...found,
           trackedCommitteeId: matched.id,
           trackedCommitteeName: matched.name,
+          trackedAudience: matched.audience,
           trackedCommittees: assigned,
         },
       };
@@ -242,7 +271,38 @@ export function resolveContextSwitch(
         ...found,
         trackedCommitteeId: first?.id ?? null,
         trackedCommitteeName: first?.name ?? null,
+        trackedAudience: first?.audience ?? null,
         trackedCommittees: assigned,
+      },
+    };
+  }
+
+  const trimmedInstructed = targetInstructedCommitteeId?.trim() || null;
+  if (found.role === "member") {
+    if (trimmedInstructed) {
+      const instructed = found.instructedCommittees ?? [];
+      const matched = instructed.find((ic) => ic.id === trimmedInstructed);
+      if (!matched) {
+        return {
+          ok: false,
+          code: "FORBIDDEN",
+          error:
+            "Unauthorized: you are not assigned as an attendee instructor for the requested committee.",
+        };
+      }
+      return {
+        ok: true,
+        context: {
+          ...found,
+          instructedCommitteeId: matched.id,
+        },
+      };
+    }
+    return {
+      ok: true,
+      context: {
+        ...found,
+        instructedCommitteeId: null,
       },
     };
   }
@@ -255,13 +315,23 @@ export function resolveContextSwitch(
  * Only roles with personal-work access (`committee_head`, `hr_member`, `member`) can land on `/member`.
  */
 export function resolveDestinationForContext(
-  context: Pick<EligibleContextOption, "role">,
+  context: Pick<
+    EligibleContextOption,
+    "role" | "instructedCommitteeId" | "instructedCommittees"
+  >,
   requestedView?: ContextViewMode
 ): "/hr" | "/member" | "/attendee" {
   switch (context.role) {
     case "attendee":
       return "/attendee";
     case "member":
+      if (
+        requestedView === "manage" &&
+        (context.instructedCommitteeId ||
+          (context.instructedCommittees?.length ?? 0) > 0)
+      ) {
+        return "/hr";
+      }
       return "/member";
     case "committee_head":
     case "hr_member":
@@ -337,6 +407,7 @@ export async function listEligibleContextsForPerson(
           membershipId: schema.hrMemberTrackedCommittees.membershipId,
           committeeId: schema.committees.id,
           committeeName: schema.committees.name,
+          audience: schema.hrMemberTrackedCommittees.audience,
         })
         .from(schema.hrMemberTrackedCommittees)
         .innerJoin(
@@ -352,14 +423,59 @@ export async function listEligibleContextsForPerson(
             eq(schema.committees.isActive, true)
           )
         )
-        .orderBy(asc(schema.committees.name));
+        .orderBy(
+          asc(schema.committees.name),
+          asc(schema.hrMemberTrackedCommittees.audience)
+        );
 
       for (const jr of joinRows) {
         const list = trackedByMembership.get(jr.membershipId) ?? [];
-        if (!list.some((item) => item.id === jr.committeeId)) {
-          list.push({ id: jr.committeeId, name: jr.committeeName });
+        const aud: OperationalAudience =
+          jr.audience === "attendees" ? "attendees" : "members";
+        if (
+          !list.some(
+            (item) => item.id === jr.committeeId && (item.audience ?? "members") === aud
+          )
+        ) {
+          list.push({ id: jr.committeeId, name: jr.committeeName, audience: aud });
         }
         trackedByMembership.set(jr.membershipId, list);
+      }
+    }
+
+    const memberMembershipIds = rows
+      .filter((r) => r.role === "member")
+      .map((r) => r.membershipId);
+    const instructedByMembership = new Map<string, InstructedCommitteeRef[]>();
+    if (memberMembershipIds.length > 0) {
+      const instRows = await db
+        .select({
+          membershipId: schema.committeeAttendeeInstructors.membershipId,
+          committeeId: schema.committees.id,
+          committeeName: schema.committees.name,
+        })
+        .from(schema.committeeAttendeeInstructors)
+        .innerJoin(
+          schema.committees,
+          eq(schema.committeeAttendeeInstructors.committeeId, schema.committees.id)
+        )
+        .where(
+          and(
+            inArray(
+              schema.committeeAttendeeInstructors.membershipId,
+              memberMembershipIds
+            ),
+            eq(schema.committees.isActive, true)
+          )
+        )
+        .orderBy(asc(schema.committees.name));
+
+      for (const ir of instRows) {
+        const list = instructedByMembership.get(ir.membershipId) ?? [];
+        if (!list.some((item) => item.id === ir.committeeId)) {
+          list.push({ id: ir.committeeId, name: ir.committeeName });
+        }
+        instructedByMembership.set(ir.membershipId, list);
       }
     }
 
@@ -421,7 +537,10 @@ export async function listEligibleContextsForPerson(
           committeeSlug: r.committeeSlug ?? null,
           trackedCommitteeId: primaryTracked?.id ?? null,
           trackedCommitteeName: primaryTracked?.name ?? null,
+          trackedAudience: primaryTracked?.audience ?? null,
           trackedCommittees: resolvedTracked,
+          instructedCommitteeId: null,
+          instructedCommittees: instructedByMembership.get(r.membershipId) ?? [],
           managedTrackId: r.managedTrackId ?? null,
           managedTrackName: r.managedTrackName ?? null,
           isActive: r.isActive,
@@ -446,7 +565,10 @@ export function toContextPickerOptions(
       trackedCommitteeId: c.trackedCommitteeId ?? trackedCommittees[0]?.id ?? null,
       trackedCommitteeName:
         c.trackedCommitteeName ?? trackedCommittees[0]?.name ?? null,
+      trackedAudience: c.trackedAudience ?? trackedCommittees[0]?.audience ?? null,
       trackedCommittees,
+      instructedCommitteeId: c.instructedCommitteeId ?? null,
+      instructedCommittees: c.instructedCommittees ?? [],
       managedTrackName: c.managedTrackName ?? null,
     };
   });
@@ -458,12 +580,16 @@ export function toContextPickerOptions(
 export async function validateMembershipSwitch(
   personId: string,
   targetMembershipId: string,
-  targetTrackedCommitteeId?: string | null
+  targetTrackedCommitteeId?: string | null,
+  targetTrackedAudience?: OperationalAudience | null,
+  targetInstructedCommitteeId?: string | null
 ): Promise<ContextSwitchResult> {
   const eligible = await listEligibleContextsForPerson(personId);
   return resolveContextSwitch(
     eligible,
     targetMembershipId,
-    targetTrackedCommitteeId
+    targetTrackedCommitteeId,
+    targetTrackedAudience,
+    targetInstructedCommitteeId
   );
 }

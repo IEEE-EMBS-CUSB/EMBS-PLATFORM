@@ -1,5 +1,6 @@
 import type { ParticipantType } from "./common";
 import type { MembershipRole } from "@/lib/auth-helpers";
+import type { OperationalAudience } from "@/db/schema";
 
 export type AccessKeyStatus = "active" | "revoked";
 
@@ -16,6 +17,8 @@ export interface SessionUser {
   participantType: ParticipantType;
   membershipRole?: MembershipRole;
   trackedCommitteeId?: string | null;
+  trackedAudience?: OperationalAudience | null;
+  instructedCommitteeId?: string | null;
   keyVersion: number;
   issuedAt: string;
   expiresAt: string;

@@ -36,12 +36,26 @@ export async function GET(request: NextRequest) {
     requestedMonth = monthParam;
   }
 
+  const audienceParam = request.nextUrl.searchParams.get("audience");
+  if (
+    audienceParam !== null &&
+    audienceParam !== "" &&
+    audienceParam !== "members" &&
+    audienceParam !== "attendees"
+  ) {
+    return NextResponse.json(
+      { error: "Invalid audience. Expected 'members' or 'attendees'." },
+      { status: 400, headers: PUBLIC_API_CORS_HEADERS }
+    );
+  }
+  const audience = audienceParam === "attendees" ? "attendees" : "members";
+
   const [seasonLabel, committees, publishedMonths, spotlights] =
     await Promise.all([
       getPublicSeasonLabel(),
       getCommittees(),
-      getPublishedMonths(),
-      getCommitteeLeaders(requestedMonth),
+      getPublishedMonths(audience),
+      getCommitteeLeaders(requestedMonth, audience),
     ]);
 
   const selectedMonthOption = requestedMonth

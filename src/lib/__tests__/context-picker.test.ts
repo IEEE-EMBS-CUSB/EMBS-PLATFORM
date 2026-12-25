@@ -46,7 +46,7 @@ describe("buildContextPickerModel", () => {
     ]);
   });
 
-  it("gives hr_member both My work and Track <Committee> views under HR · Member", () => {
+  it("gives hr_member My work under HR · Member and Track members under HR · <Committee>", () => {
     const contexts: ContextPickerOption[] = [
       {
         membershipId: "m-hr-1",
@@ -64,14 +64,20 @@ describe("buildContextPickerModel", () => {
     });
 
     expect(model.isInteractive).toBe(true);
+    expect(model.groups).toHaveLength(2);
     expect(model.groups[0].heading).toBe("HR · Member");
-    expect(model.activeTriggerLabel).toBe(
-      "HR · Member · Track AI and Machine Learning"
-    );
     expect(model.groups[0].views.map((v) => [v.label, v.viewMode, v.isActive])).toEqual([
       ["My work", "personal", false],
-      ["Track AI and Machine Learning", "manage", true],
     ]);
+    expect(model.groups[1].heading).toBe("HR · AI and Machine Learning");
+    expect(model.groups[1].views.map((v) => [v.label, v.viewMode, v.isActive])).toEqual([
+      ["Track members", "manage", true],
+    ]);
+    expect(model.activeHeading).toBe("HR · AI and Machine Learning");
+    expect(model.activeViewLabel).toBe("Track members");
+    expect(model.activeTriggerLabel).toBe(
+      "HR · AI and Machine Learning · Track members"
+    );
   });
 
   it("handles multi-hat users (PR Head + AI Member + Robotics Attendee) with accurate active selection", () => {
@@ -114,7 +120,7 @@ describe("buildContextPickerModel", () => {
     ]);
     expect(model.groups[0].views.every((v) => !v.isActive)).toBe(true);
     expect(model.groups[1].views[0].isActive).toBe(true);
-    expect(model.groups[2].views[0].label).toBe("Attendee portal");
+    expect(model.groups[2].views[0].label).toBe("Attendee");
     expect(model.groups[2].views[0].isActive).toBe(false);
   });
 
@@ -184,7 +190,7 @@ describe("buildContextPickerModel", () => {
     expect(singleAttendee.activeTriggerLabel).toBe("Attendee");
   });
 
-  it("renders one Track <Committee> hat per assigned committee under a single HR Member group", () => {
+  it("groups HR Member tracking views under one HR · <Committee> section per assigned committee", () => {
     const model = buildContextPickerModel({
       contexts: [
         {
@@ -206,18 +212,22 @@ describe("buildContextPickerModel", () => {
     });
 
     expect(model.isInteractive).toBe(true);
-    expect(model.groups).toHaveLength(1);
-    expect(model.groups[0].heading).toBe("HR · Member");
-    expect(model.groups[0].views.map((v) => v.label)).toEqual([
-      "My work",
-      "Track AI & ML",
-      "Track Robotics",
+    expect(model.groups).toHaveLength(3);
+    expect(model.groups.map((g) => g.heading)).toEqual([
+      "HR · Member",
+      "HR · AI & ML",
+      "HR · Robotics",
     ]);
+    expect(model.groups[0].views[0].label).toBe("My work");
     expect(model.groups[0].views[0].isActive).toBe(false);
-    expect(model.groups[0].views[1].isActive).toBe(false);
-    expect(model.groups[0].views[1].trackedCommitteeId).toBe("comm-ai");
-    expect(model.groups[0].views[2].isActive).toBe(true);
-    expect(model.groups[0].views[2].trackedCommitteeId).toBe("comm-robotics");
-    expect(model.activeTriggerLabel).toBe("HR · Member · Track Robotics");
+    expect(model.groups[1].views[0].label).toBe("Track members");
+    expect(model.groups[1].views[0].isActive).toBe(false);
+    expect(model.groups[1].views[0].trackedCommitteeId).toBe("comm-ai");
+    expect(model.groups[2].views[0].label).toBe("Track members");
+    expect(model.groups[2].views[0].isActive).toBe(true);
+    expect(model.groups[2].views[0].trackedCommitteeId).toBe("comm-robotics");
+    expect(model.activeHeading).toBe("HR · Robotics");
+    expect(model.activeViewLabel).toBe("Track members");
+    expect(model.activeTriggerLabel).toBe("HR · Robotics · Track members");
   });
 });

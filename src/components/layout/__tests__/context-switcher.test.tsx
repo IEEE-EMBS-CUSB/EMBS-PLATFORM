@@ -148,7 +148,7 @@ describe("ContextSwitcher", () => {
     );
 
     const trigger = screen.getByRole("button", {
-      name: /switch role or view: hr · member · track pr/i,
+      name: /switch role or view: hr · pr · track members/i,
     });
     await user.click(trigger);
 

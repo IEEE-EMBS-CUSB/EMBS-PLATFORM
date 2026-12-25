@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { OperationalAudience } from "@/db/schema";
 import { formatDisplayName, getFullNameTitle } from "@/lib/display-name";
 import {
   Check,
@@ -31,6 +32,11 @@ import {
   type CsvRosterParseResult,
 } from "@/services/hr.service";
 
+export interface HrTrackedScopeItem {
+  committeeId: string;
+  audience: OperationalAudience;
+}
+
 export interface RosterMemberItem {
   id: string;
   personId?: string;
@@ -39,6 +45,8 @@ export interface RosterMemberItem {
   phoneNumber?: string | null;
   committeeId?: string | null;
   trackedCommitteeIds?: string[];
+  trackedScopes?: HrTrackedScopeItem[];
+  instructedCommitteeNames?: string[];
   committeeName: string;
   trackId?: string | null;
   managedTrackId?: string | null;
@@ -93,6 +101,7 @@ interface RosterManagerViewProps {
   currentUserId?: string;
   currentUserPersonId?: string;
   scopedTrackName?: string | null;
+  scopedCommitteeName?: string | null;
   availableCommittees?: CommitteeOption[];
   availableTracks?: TrackOption[];
   onAssignRole?: (
@@ -107,6 +116,11 @@ interface RosterManagerViewProps {
     memberId: string,
     committeeIds: string[]
   ) => Promise<{ ok: boolean; error?: string } | void> | void;
+  onAssignHrTrackedScopes?: (
+    memberId: string,
+    scopes: HrTrackedScopeItem[]
+  ) => Promise<{ ok: boolean; error?: string } | void> | void;
+  topSupplementarySection?: ReactNode;
   onAssignDirectorTrack?: (
     memberId: string,
     trackId: string | null
@@ -185,7 +199,7 @@ const ROLE_BADGE_COLORS: Record<MembershipRole, string> = {
 };
 
 const SELECT_CLASS =
-  "h-9 w-full min-w-0 rounded-md border border-border bg-white px-2.5 text-xs font-semibold text-[#002855] focus:outline-2 focus:outline-[#772583] lg:h-8 lg:max-w-[190px]";
+  "h-9 w-full min-w-0 truncate rounded-md border border-border bg-white pl-2.5 pr-7 text-xs font-semibold text-[#002855] focus:outline-2 focus:outline-[#772583] lg:h-8";
 
 const FILTER_SELECT_CLASS =
   "h-10 w-full min-w-0 max-w-full rounded-lg border border-border bg-white px-3 text-xs font-semibold text-[#002855] focus:outline-2 focus:outline-[#772583] sm:w-auto";
@@ -197,6 +211,7 @@ export function RosterManagerView({
   currentUserId,
   currentUserPersonId,
   scopedTrackName = null,
+  scopedCommitteeName = null,
   availableCommittees = [
     { id: "comm-ai-ml", name: "AI and Machine Learning" },
     { id: "comm-web-dev", name: "Web Development" },
@@ -219,6 +234,8 @@ export function RosterManagerView({
   onAssignRole,
   onAssignCommittee,
   onAssignHrTrackedCommittees,
+  onAssignHrTrackedScopes,
+  topSupplementarySection,
   onAssignDirectorTrack,
   onResetPassword,
   onAddMember,
@@ -498,10 +515,24 @@ export function RosterManagerView({
 
   const getHrTrackedIds = (m: RosterMemberItem): string[] => {
     if (m.role !== "hr_member") return [];
+    if (m.trackedScopes !== undefined) {
+      return Array.from(new Set(m.trackedScopes.map((s) => s.committeeId)));
+    }
     if (m.trackedCommitteeIds !== undefined) {
       return m.trackedCommitteeIds;
     }
     return m.committeeId ? [m.committeeId] : [];
+  };
+
+  const getHrTrackedScopes = (m: RosterMemberItem): HrTrackedScopeItem[] => {
+    if (m.role !== "hr_member") return [];
+    if (m.trackedScopes !== undefined) {
+      return m.trackedScopes;
+    }
+    return getHrTrackedIds(m).map((committeeId) => ({
+      committeeId,
+      audience: "members" as const,
+    }));
   };
 
   const uncoveredCommittees = useMemo(() => {
@@ -1006,6 +1037,84 @@ export function RosterManagerView({
     }
   };
 
+  const handleHrTrackedScopesChange = async (
+    memberId: string,
+    nextScopes: HrTrackedScopeItem[]
+  ) => {
+    const previous = members.find((m) => m.id === memberId);
+    if (!previous || previous.role !== "hr_member") return;
+
+    const seen = new Set<string>();
+    const cleanScopes: HrTrackedScopeItem[] = [];
+    for (const scope of nextScopes) {
+      const comm = committeeById.get(scope.committeeId);
+      if (!comm) continue;
+      const isHrSelf =
+        comm.slug === "human-resources" ||
+        comm.name.toLowerCase() === "human resources";
+      if (isHrSelf) continue;
+      const aud: OperationalAudience =
+        scope.audience === "attendees" ? "attendees" : "members";
+      const key = `${scope.committeeId}:${aud}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      cleanScopes.push({ committeeId: scope.committeeId, audience: aud });
+    }
+
+    const cleanIds = Array.from(new Set(cleanScopes.map((s) => s.committeeId)));
+    const scopeLabels = cleanScopes
+      .map((s) => {
+        const name = committeeById.get(s.committeeId)?.name;
+        if (!name) return null;
+        return `${name} (${s.audience === "attendees" ? "Attendees" : "Members"})`;
+      })
+      .filter((label): label is string => Boolean(label));
+    const primaryId = cleanIds[0] ?? null;
+    const primaryComm = primaryId ? committeeById.get(primaryId) : undefined;
+
+    setActionError(null);
+    setMembers((prev) =>
+      prev.map((m) =>
+        m.id === memberId
+          ? {
+              ...m,
+              committeeId: primaryId,
+              trackedCommitteeIds: cleanIds,
+              trackedScopes: cleanScopes,
+              committeeName:
+                scopeLabels.length > 0
+                  ? `Tracks ${scopeLabels.join(", ")}`
+                  : "Unassigned",
+              trackId: primaryComm?.trackId ?? null,
+            }
+          : m
+      )
+    );
+
+    try {
+      const res = onAssignHrTrackedScopes
+        ? await onAssignHrTrackedScopes(memberId, cleanScopes)
+        : await onAssignHrTrackedCommittees?.(memberId, cleanIds);
+      if (res && !res.ok) {
+        setMembers((prev) =>
+          prev.map((m) => (m.id === memberId ? previous : m))
+        );
+        setActionError(
+          res.error ?? "Failed to update HR tracked audience scopes."
+        );
+      }
+    } catch (err: unknown) {
+      setMembers((prev) =>
+        prev.map((m) => (m.id === memberId ? previous : m))
+      );
+      setActionError(
+        err instanceof Error
+          ? err.message
+          : "Failed to update HR tracked audience scopes."
+      );
+    }
+  };
+
   const handleResetPassword = async (member: RosterMemberItem) => {
     setResettingId(member.id);
     setActionError(null);
@@ -1242,14 +1351,20 @@ export function RosterManagerView({
       <div className="flex flex-col gap-4 border-b border-border pb-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="font-heading text-2xl font-bold tracking-tight text-[#002855]">
-            Chapter Roster
+            {currentUserRole === "committee_head" && scopedCommitteeName
+              ? `${scopedCommitteeName} Roster`
+              : currentUserRole === "committee_head"
+                ? "Committee Roster"
+                : "Chapter Roster"}
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {isMaster
               ? "Manage chapter members, assign roles, and assign HR members to committees."
               : currentUserRole === "hr_admin"
                 ? "View the chapter roster and assign HR members to committees."
-                : "View active members and leadership across your assigned committees."}
+                : currentUserRole === "committee_head"
+                  ? "View members and workshop attendees in your committee and assign workshop instructors."
+                  : "View active members and leadership across your assigned committees."}
           </p>
         </div>
 
@@ -1309,10 +1424,27 @@ export function RosterManagerView({
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {activeHrMembers.map((hr) => {
                 const trackedIds = getHrTrackedIds(hr);
+                const trackedScopes = getHrTrackedScopes(hr);
+                const useAudienceScopes = Boolean(onAssignHrTrackedScopes);
                 const unassignedTrackable = trackableCommittees.filter(
                   (c) => !trackedIds.includes(c.id)
                 );
-                const useMultiHrControl = Boolean(onAssignHrTrackedCommittees);
+                const unassignedMemberCommittees = trackableCommittees.filter(
+                  (c) =>
+                    !trackedScopes.some(
+                      (s) => s.committeeId === c.id && s.audience === "members"
+                    )
+                );
+                const unassignedAttendeeCommittees = trackableCommittees.filter(
+                  (c) =>
+                    !trackedScopes.some(
+                      (s) =>
+                        s.committeeId === c.id && s.audience === "attendees"
+                    )
+                );
+                const useMultiHrControl = Boolean(
+                  onAssignHrTrackedScopes || onAssignHrTrackedCommittees
+                );
                 return (
                   <div
                     key={`hr-assign-${hr.id}`}
@@ -1329,27 +1461,50 @@ export function RosterManagerView({
                         {hr.email}
                       </p>
                     </div>
-                    {useMultiHrControl && trackedIds.length > 0 && (
+                    {useAudienceScopes && trackedScopes.length > 0 && (
                       <div className="flex flex-wrap gap-1.5">
-                        {trackedIds.map((cid) => {
+                        {trackedScopes.map((scope) => {
                           const cName =
-                            committeeById.get(cid)?.name ?? "Committee";
+                            committeeById.get(scope.committeeId)?.name ??
+                            "Committee";
+                          const isAtt = scope.audience === "attendees";
+                          const label = `${cName} · ${isAtt ? "Attendees" : "Members"}`;
                           return (
                             <span
-                              key={cid}
-                              className="inline-flex max-w-full items-center gap-1 rounded-full bg-[#e3f5f6] px-2 py-0.5 text-[11px] font-semibold text-[#005559]"
+                              key={`${scope.committeeId}:${scope.audience}`}
+                              title={label}
+                              className={`inline-flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                                isAtt
+                                  ? "bg-[#f5edf7] text-[#5a1b63]"
+                                  : "bg-[#e3f5f6] text-[#005559]"
+                              }`}
                             >
-                              <span className="truncate">{cName}</span>
+                              <span className="min-w-0 truncate">{cName}</span>
+                              <span
+                                className={`shrink-0 rounded px-1 text-[9px] font-bold uppercase ${
+                                  isAtt
+                                    ? "bg-[#772583]/15 text-[#5a1b63]"
+                                    : "bg-[#007377]/15 text-[#005559]"
+                                }`}
+                              >
+                                {isAtt ? "Attendees" : "Members"}
+                              </span>
                               <button
                                 type="button"
-                                aria-label={`Remove ${cName} from ${hr.fullName}`}
+                                aria-label={`Remove ${label} from ${hr.fullName}`}
                                 onClick={() =>
-                                  handleHrTrackedCommitteesChange(
+                                  handleHrTrackedScopesChange(
                                     hr.id,
-                                    trackedIds.filter((id) => id !== cid)
+                                    trackedScopes.filter(
+                                      (s) =>
+                                        !(
+                                          s.committeeId === scope.committeeId &&
+                                          s.audience === scope.audience
+                                        )
+                                    )
                                   )
                                 }
-                                className="shrink-0 rounded-full p-0.5 transition-colors hover:bg-[#007377]/20 focus-visible:outline-2 focus-visible:outline-[#772583]"
+                                className="shrink-0 rounded-full p-0.5 transition-colors hover:bg-black/10 focus-visible:outline-2 focus-visible:outline-[#772583]"
                               >
                                 <X className="h-3 w-3" aria-hidden="true" />
                               </button>
@@ -1358,7 +1513,85 @@ export function RosterManagerView({
                         })}
                       </div>
                     )}
-                    {useMultiHrControl ? (
+                    {!useAudienceScopes &&
+                      useMultiHrControl &&
+                      trackedIds.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {trackedIds.map((cid) => {
+                            const cName =
+                              committeeById.get(cid)?.name ?? "Committee";
+                            return (
+                              <span
+                                key={cid}
+                                className="inline-flex max-w-full items-center gap-1 rounded-full bg-[#e3f5f6] px-2 py-0.5 text-[11px] font-semibold text-[#005559]"
+                              >
+                                <span className="truncate">{cName}</span>
+                                <button
+                                  type="button"
+                                  aria-label={`Remove ${cName} from ${hr.fullName}`}
+                                  onClick={() =>
+                                    handleHrTrackedCommitteesChange(
+                                      hr.id,
+                                      trackedIds.filter((id) => id !== cid)
+                                    )
+                                  }
+                                  className="shrink-0 rounded-full p-0.5 transition-colors hover:bg-[#007377]/20 focus-visible:outline-2 focus-visible:outline-[#772583]"
+                                >
+                                  <X className="h-3 w-3" aria-hidden="true" />
+                                </button>
+                              </span>
+                            );
+                          })}
+                        </div>
+                      )}
+                    {useAudienceScopes ? (
+                      <select
+                        aria-label={`Assign tracked committee and audience for HR member ${hr.fullName}`}
+                        value=""
+                        disabled={
+                          unassignedMemberCommittees.length === 0 &&
+                          unassignedAttendeeCommittees.length === 0
+                        }
+                        onChange={(e) => {
+                          if (!e.target.value) return;
+                          const [cid, aud] = e.target.value.split("::");
+                          if (!cid || (aud !== "members" && aud !== "attendees"))
+                            return;
+                          handleHrTrackedScopesChange(hr.id, [
+                            ...trackedScopes,
+                            { committeeId: cid, audience: aud },
+                          ]);
+                        }}
+                        className="h-9 w-full min-w-0 max-w-full rounded-md border border-border bg-white px-2.5 text-xs font-semibold text-[#002855] focus:outline-2 focus:outline-[#772583] disabled:opacity-60"
+                      >
+                        <option value="">
+                          {unassignedMemberCommittees.length === 0 &&
+                          unassignedAttendeeCommittees.length === 0
+                            ? "Tracking all committees & audiences"
+                            : trackedScopes.length > 0
+                              ? "+ Add committee (Members or Attendees)..."
+                              : "Assign committee (Members or Attendees)..."}
+                        </option>
+                        {unassignedMemberCommittees.length > 0 && (
+                          <optgroup label="Committee Members">
+                            {unassignedMemberCommittees.map((c) => (
+                              <option key={`${c.id}::members`} value={`${c.id}::members`}>
+                                {c.name} · Members
+                              </option>
+                            ))}
+                          </optgroup>
+                        )}
+                        {unassignedAttendeeCommittees.length > 0 && (
+                          <optgroup label="Workshop Attendees">
+                            {unassignedAttendeeCommittees.map((c) => (
+                              <option key={`${c.id}::attendees`} value={`${c.id}::attendees`}>
+                                {c.name} · Attendees (Workshops)
+                              </option>
+                            ))}
+                          </optgroup>
+                        )}
+                      </select>
+                    ) : useMultiHrControl ? (
                       <select
                         aria-label={`Assign tracked committee for HR member ${hr.fullName}`}
                         value=""
@@ -1428,6 +1661,8 @@ export function RosterManagerView({
         </Card>
       )}
 
+      {topSupplementarySection}
+
       {/* Search + Google-style Suggestions Dropdown + Multi-Facet Filters */}
       <Card className="overflow-visible border-border bg-white shadow-xs">
         <CardContent className="space-y-3 p-4">
@@ -1439,7 +1674,11 @@ export function RosterManagerView({
               aria-expanded={searchDropdownOpen && searchSuggestions.length > 0}
               aria-controls="roster-search-suggestions"
               aria-autocomplete="list"
-              placeholder="Search by name or email... (or press Enter to add new member)"
+              placeholder={
+                isMaster
+                  ? "Search by name or email... (or press Enter to add new member)"
+                  : "Search by name, email, or phone..."
+              }
               value={search}
               onFocus={() => {
                 if (search.trim()) setSearchDropdownOpen(true);
@@ -1719,43 +1958,52 @@ export function RosterManagerView({
               className={FILTER_SELECT_CLASS}
             >
               <option value="all">All Roles</option>
-              <option value="master_admin">Master</option>
-              <option value="director">Director</option>
-              <option value="hr_admin">HR Admin</option>
-              <option value="hr_member">HR Member</option>
+              {currentUserRole !== "committee_head" && (
+                <>
+                  <option value="master_admin">Master</option>
+                  <option value="director">Director</option>
+                  <option value="hr_admin">HR Admin</option>
+                  <option value="hr_member">HR Member</option>
+                </>
+              )}
               <option value="committee_head">Head</option>
               <option value="member">Member</option>
               <option value="attendee">Attendee</option>
             </select>
 
-            <select
-              aria-label="Filter by committee"
-              value={committeeFilter}
-              onChange={(e) => setCommitteeFilter(e.target.value)}
-              className={FILTER_SELECT_CLASS}
-            >
-              <option value="all">All Committees</option>
-              <option value="unassigned">Unassigned</option>
-              {availableCommittees.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
+            {availableCommittees.length > 1 && (
+              <select
+                aria-label="Filter by committee"
+                value={committeeFilter}
+                onChange={(e) => setCommitteeFilter(e.target.value)}
+                className={FILTER_SELECT_CLASS}
+              >
+                <option value="all">All Committees</option>
+                <option value="unassigned">Unassigned</option>
+                {availableCommittees.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            )}
 
-            <select
-              aria-label="Filter by track"
-              value={trackFilter}
-              onChange={(e) => setTrackFilter(e.target.value)}
-              className={FILTER_SELECT_CLASS}
-            >
-              <option value="all">All Tracks</option>
-              {availableTracks.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name} Track
-                </option>
-              ))}
-            </select>
+            {currentUserRole !== "committee_head" &&
+              availableTracks.length > 1 && (
+                <select
+                  aria-label="Filter by track"
+                  value={trackFilter}
+                  onChange={(e) => setTrackFilter(e.target.value)}
+                  className={FILTER_SELECT_CLASS}
+                >
+                  <option value="all">All Tracks</option>
+                  {availableTracks.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name} Track
+                    </option>
+                  ))}
+                </select>
+              )}
 
             <select
               aria-label="Filter by status"
@@ -1806,8 +2054,8 @@ export function RosterManagerView({
             role="row"
             className={`hidden border-b border-border bg-[#f8f9fb] px-4 py-2.5 font-heading text-xs font-bold text-[#002855] lg:grid lg:items-center lg:gap-3 ${
               isMaster || canAssignHr
-                ? "lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1.1fr)_148px_92px_auto]"
-                : "lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1.2fr)_148px_96px]"
+                ? "lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1.25fr)_132px_78px_284px]"
+                : "lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1.3fr)_136px_88px]"
             }`}
           >
             <span role="columnheader">Member</span>
@@ -1856,8 +2104,8 @@ export function RosterManagerView({
                   role="row"
                   className={`space-y-3 p-4 lg:grid lg:items-center lg:gap-3 lg:space-y-0 lg:py-3 ${
                     isMaster || canAssignHr
-                      ? "lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1.1fr)_148px_92px_auto]"
-                      : "lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1.2fr)_148px_96px]"
+                      ? "lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1.25fr)_132px_78px_284px]"
+                      : "lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1.3fr)_136px_88px]"
                   }`}
                 >
                   {/* Member identity */}
@@ -1899,6 +2147,17 @@ export function RosterManagerView({
                     <div className="truncate font-mono text-xs text-muted-foreground">
                       {m.email}
                     </div>
+                    {m.instructedCommitteeNames &&
+                      m.instructedCommitteeNames.length > 0 && (
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          <span
+                            title={`Workshop Instructor · ${m.instructedCommitteeNames.join(", ")}`}
+                            className="inline-flex max-w-full items-center truncate rounded-full bg-[#f5edf7] px-2 py-0.5 text-[10px] font-semibold text-[#5a1b63]"
+                          >
+                            Workshop Instructor
+                          </span>
+                        </div>
+                      )}
                     {editingPhoneMemberId === m.id ? (
                       <div className="mt-1 flex flex-wrap items-center gap-1.5">
                         <Input
@@ -2031,7 +2290,151 @@ export function RosterManagerView({
                           Human Resources
                         </span>
                       ) : canAssignThisCommittee ? (
-                        m.role === "hr_member" && onAssignHrTrackedCommittees ? (
+                        m.role === "hr_member" && onAssignHrTrackedScopes ? (
+                          (() => {
+                            const trackedScopes = getHrTrackedScopes(m);
+                            const unassignedMemberCommittees =
+                              trackableCommittees.filter(
+                                (c) =>
+                                  !trackedScopes.some(
+                                    (s) =>
+                                      s.committeeId === c.id &&
+                                      s.audience === "members"
+                                  )
+                              );
+                            const unassignedAttendeeCommittees =
+                              trackableCommittees.filter(
+                                (c) =>
+                                  !trackedScopes.some(
+                                    (s) =>
+                                      s.committeeId === c.id &&
+                                      s.audience === "attendees"
+                                  )
+                              );
+                            return (
+                              <div className="flex min-w-0 flex-col gap-1.5">
+                                {trackedScopes.length > 0 && (
+                                  <div className="flex flex-wrap gap-1">
+                                    {trackedScopes.map((scope) => {
+                                      const cName =
+                                        committeeById.get(scope.committeeId)
+                                          ?.name ?? "Committee";
+                                      const isAtt =
+                                        scope.audience === "attendees";
+                                      const label = `${cName} · ${isAtt ? "Attendees" : "Members"}`;
+                                      return (
+                                        <span
+                                          key={`${scope.committeeId}:${scope.audience}`}
+                                          title={label}
+                                          className={`inline-flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                                            isAtt
+                                              ? "bg-[#f5edf7] text-[#5a1b63]"
+                                              : "bg-[#e3f5f6] text-[#005559]"
+                                          }`}
+                                        >
+                                          <span className="min-w-0 truncate">
+                                            {cName}
+                                          </span>
+                                          <span
+                                            className={`shrink-0 rounded px-1 text-[9px] font-bold uppercase ${
+                                              isAtt
+                                                ? "bg-[#772583]/15 text-[#5a1b63]"
+                                                : "bg-[#007377]/15 text-[#005559]"
+                                            }`}
+                                          >
+                                            {isAtt ? "Attendees" : "Members"}
+                                          </span>
+                                          <button
+                                            type="button"
+                                            aria-label={`Remove ${label} from ${m.fullName}`}
+                                            onClick={() =>
+                                              handleHrTrackedScopesChange(
+                                                m.id,
+                                                trackedScopes.filter(
+                                                  (s) =>
+                                                    !(
+                                                      s.committeeId ===
+                                                        scope.committeeId &&
+                                                      s.audience ===
+                                                        scope.audience
+                                                    )
+                                                )
+                                              )
+                                            }
+                                            className="shrink-0 rounded-full p-0.5 transition-colors hover:bg-black/10 focus-visible:outline-2 focus-visible:outline-[#772583]"
+                                          >
+                                            <X
+                                              className="h-3 w-3"
+                                              aria-hidden="true"
+                                            />
+                                          </button>
+                                        </span>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+                                <select
+                                  aria-label={`Assign committee for ${m.fullName}`}
+                                  value=""
+                                  disabled={
+                                    unassignedMemberCommittees.length === 0 &&
+                                    unassignedAttendeeCommittees.length === 0
+                                  }
+                                  onChange={(e) => {
+                                    if (!e.target.value) return;
+                                    const [cid, aud] =
+                                      e.target.value.split("::");
+                                    if (
+                                      !cid ||
+                                      (aud !== "members" &&
+                                        aud !== "attendees")
+                                    )
+                                      return;
+                                    handleHrTrackedScopesChange(m.id, [
+                                      ...trackedScopes,
+                                      { committeeId: cid, audience: aud },
+                                    ]);
+                                  }}
+                                  className={SELECT_CLASS}
+                                >
+                                  <option value="">
+                                    {unassignedMemberCommittees.length === 0 &&
+                                    unassignedAttendeeCommittees.length === 0
+                                      ? "All scopes assigned"
+                                      : trackedScopes.length > 0
+                                        ? "+ Add scope..."
+                                        : "Unassigned"}
+                                  </option>
+                                  {unassignedMemberCommittees.length > 0 && (
+                                    <optgroup label="Committee Members">
+                                      {unassignedMemberCommittees.map((c) => (
+                                        <option
+                                          key={`${c.id}::members`}
+                                          value={`${c.id}::members`}
+                                        >
+                                          {c.name} · Members
+                                        </option>
+                                      ))}
+                                    </optgroup>
+                                  )}
+                                  {unassignedAttendeeCommittees.length > 0 && (
+                                    <optgroup label="Workshop Attendees">
+                                      {unassignedAttendeeCommittees.map((c) => (
+                                        <option
+                                          key={`${c.id}::attendees`}
+                                          value={`${c.id}::attendees`}
+                                        >
+                                          {c.name} · Attendees
+                                        </option>
+                                      ))}
+                                    </optgroup>
+                                  )}
+                                </select>
+                              </div>
+                            );
+                          })()
+                        ) : m.role === "hr_member" &&
+                          onAssignHrTrackedCommittees ? (
                           (() => {
                             const trackedIds = getHrTrackedIds(m);
                             const unassignedTrackable =
@@ -2322,7 +2725,7 @@ export function RosterManagerView({
           onClick={(e) => {
             if (e.target === e.currentTarget) setAddModalOpen(false);
           }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 m-0! flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
         >
           <div className="relative max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl border border-border bg-white p-6 shadow-xl">
             <button
@@ -2566,7 +2969,7 @@ export function RosterManagerView({
           onClick={(e) => {
             if (e.target === e.currentTarget) setImportModalOpen(false);
           }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 m-0! flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
         >
           <div className="relative max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-border bg-white p-6 shadow-xl">
             <button
@@ -2690,7 +3093,7 @@ export function RosterManagerView({
           onClick={(e) => {
             if (e.target === e.currentTarget) setResetModal(null);
           }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 m-0! flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
         >
           <div className="relative max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl border border-border bg-white p-6 shadow-xl">
             <button
@@ -2774,7 +3177,7 @@ export function RosterManagerView({
               setEditPersonModal(null);
             }
           }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          className="fixed inset-0 z-50 m-0! flex items-center justify-center bg-black/50 p-4"
         >
           <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl border border-border bg-white p-6 shadow-xl">
             <div className="flex items-center justify-between border-b pb-3">

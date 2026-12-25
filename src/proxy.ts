@@ -274,7 +274,8 @@ export function proxy(request: NextRequest) {
     }
     if (
       !sessionUser.membershipRole ||
-      !isOperationalRole(sessionUser.membershipRole)
+      (!isOperationalRole(sessionUser.membershipRole) &&
+        !sessionUser.instructedCommitteeId)
     ) {
       return attachSessionCookie(
         NextResponse.redirect(new URL("/member", request.url))

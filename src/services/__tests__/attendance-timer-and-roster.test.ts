@@ -235,7 +235,7 @@ describe("CP7 Attendance Timer & Manual Status Scoring Helpers", () => {
         punctualityBonus: 5,
         isAttendee: true,
       })
-    ).toEqual({ dbStatus: "present", isPunctual: true, pointsAwarded: 0 });
+    ).toEqual({ dbStatus: "present", isPunctual: true, pointsAwarded: 15 });
   });
 
   it("validates online vs offline session delivery fields and role-based web conferencing requirements", () => {

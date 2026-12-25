@@ -58,6 +58,7 @@ function safeRevalidateAttendance() {
     revalidatePath("/member/performance");
     revalidatePath("/attendee/attendance");
     revalidatePath("/attendee");
+    revalidatePath("/attendee/performance");
   } catch {
     // Outside Next.js request context
   }

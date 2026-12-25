@@ -71,7 +71,7 @@ describe("TaskDelegationView Component", () => {
     expect(screen.getByText(/Assigned by Director Khaled Mansour/i)).toBeInTheDocument();
   });
 
-  it("allows a Director to create assignments for Committee Heads, HR Admins, and Members without type toggle", async () => {
+  it("allows a Director to create assignments for Committee Heads, HR Admins, and Members in a modal with default 40 max points", async () => {
     const user = userEvent.setup();
     const handleCreateTask = vi.fn();
 
@@ -85,14 +85,17 @@ describe("TaskDelegationView Component", () => {
       />
     );
 
-    expect(screen.getByText(/Delegate Assignments/i)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /new assignment/i }));
+
     expect(screen.queryByRole("button", { name: /^task$/i })).not.toBeInTheDocument();
-    expect(screen.queryByText(/assignments only/i)).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/max points/i)).toHaveValue(40);
+
+    await user.click(screen.getByRole("radio", { name: /pick people/i }));
 
     const titleInput = screen.getByLabelText(/assignment title/i);
     await user.type(titleInput, "Finalize Midterm Curriculum");
 
-    // Uses searchable MemberCombobox instead of a raw <select>
+    // Uses searchable MemberMultiCombobox instead of a raw <select>
     const assigneeCombobox = screen.getByRole("combobox", {
       name: /assign to/i,
     });
@@ -118,6 +121,7 @@ describe("TaskDelegationView Component", () => {
         title: "Finalize Midterm Curriculum",
         assignedToMembershipId: "m-mem-1",
         workType: "assignment",
+        maxPoints: 40,
         dueAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T23:59$/),
       })
     );
@@ -142,7 +146,9 @@ describe("TaskDelegationView Component", () => {
     expect(screen.getByLabelText(/submission url/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^submit$/i })).toBeInTheDocument();
 
-    // HR Admin sees both Assignment and Task type buttons
+    await user.click(screen.getByRole("button", { name: /new task \/ assignment/i }));
+
+    // HR Admin sees both Assignment and Task type buttons inside modal
     const assignmentBtn = screen.getByRole("button", { name: /^assignment$/i });
     const taskBtn = screen.getByRole("button", { name: /^task$/i });
     expect(assignmentBtn).toBeInTheDocument();
@@ -150,6 +156,7 @@ describe("TaskDelegationView Component", () => {
 
     // Under Assignment mode, HR Admin can ONLY assign to HR Members
     await user.click(assignmentBtn);
+    await user.click(screen.getByRole("radio", { name: /pick people/i }));
     const assigneeCombobox = screen.getByRole("combobox", {
       name: /assign to/i,
     });
@@ -170,13 +177,15 @@ describe("TaskDelegationView Component", () => {
       })
     );
 
-    // Switch to Task mode: HR Admin can target everyone, including Heads-Only group, and choose HR-Only verification
-    await user.click(taskBtn);
+    // Reopen modal and switch to Task mode: HR Admin can target everyone, including Heads-Only group, and choose HR-Only verification
+    await user.click(screen.getByRole("button", { name: /new task \/ assignment/i }));
+    await user.click(screen.getByRole("button", { name: /^task$/i }));
+    await user.click(screen.getByRole("radio", { name: /pick people/i }));
     await user.click(screen.getByRole("combobox", { name: /assign to/i }));
     expect(screen.getByRole("option", { name: /Salma El-Sayed/i })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: /Omar Tarek/i })).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: /^group$/i }));
+    await user.click(screen.getByRole("radio", { name: /whole group/i }));
     const groupSelect = screen.getByLabelText(/target group/i);
     expect(screen.getByRole("option", { name: /all committee heads/i })).toBeInTheDocument();
     await user.selectOptions(groupSelect, "all_heads");
@@ -213,7 +222,9 @@ describe("TaskDelegationView Component", () => {
       />
     );
 
+    await user.click(screen.getByRole("button", { name: /new task/i }));
     expect(screen.queryByRole("button", { name: /^assignment$/i })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: /pick people/i }));
     await user.type(screen.getByLabelText(/task title/i), "Submit Monthly Report");
     const assigneeCombobox = screen.getByRole("combobox", { name: /assign to/i });
     await user.click(assigneeCombobox);
@@ -244,9 +255,7 @@ describe("TaskDelegationView Component", () => {
       />
     );
 
-    // Switch to Group mode
-    const groupTabBtn = screen.getByRole("button", { name: /group/i });
-    await user.click(groupTabBtn);
+    await user.click(screen.getByRole("button", { name: /new assignment/i }));
 
     const titleInput = screen.getByLabelText(/assignment title/i);
     await user.type(titleInput, "Quarterly OKR Planning");

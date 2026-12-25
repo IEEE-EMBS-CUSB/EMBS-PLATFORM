@@ -35,15 +35,21 @@ export default async function HrLayout({ children }: { children: ReactNode }) {
       userCommitteeName={
         profile.role === "hr_member"
           ? profile.trackedCommitteeName
-            ? `HR · Tracking ${profile.trackedCommitteeName}`
+            ? `HR · Tracking ${profile.trackedCommitteeName}${
+                profile.trackedAudience === "attendees" ? " (Attendees)" : ""
+              }`
             : profile.committeeName ?? "Human Resources"
-          : (profile.committeeName ??
-            (profile.managedTrackName ? `${profile.managedTrackName} Track` : undefined))
+          : profile.role === "member" && profile.instructedCommitteeName
+            ? `${profile.instructedCommitteeName} · Attendees`
+            : (profile.committeeName ??
+              (profile.managedTrackName ? `${profile.managedTrackName} Track` : undefined))
       }
       activeSeasonName={activeSeasonName}
       contexts={toContextPickerOptions(eligibleContexts)}
       activeMembershipId={session.participantId}
       activeTrackedCommitteeId={profile.trackedCommitteeId ?? null}
+      activeTrackedAudience={profile.trackedAudience ?? null}
+      activeInstructedCommitteeId={profile.instructedCommitteeId ?? null}
       navBadges={navBadges}
       showEventsWorkspace={showEventsWorkspace}
     >

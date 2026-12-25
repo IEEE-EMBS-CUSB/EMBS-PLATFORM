@@ -20,10 +20,14 @@ import {
 } from "@/lib/context-picker";
 import { cn } from "@/lib/utils";
 
+import type { OperationalAudience } from "@/db/schema";
+
 export interface ContextSwitcherProps {
   contexts: readonly ContextPickerOption[];
   activeMembershipId?: string | null;
   activeTrackedCommitteeId?: string | null;
+  activeTrackedAudience?: OperationalAudience | null;
+  activeInstructedCommitteeId?: string | null;
   activePortal: ActivePortalKind;
   variant: "header" | "desktop" | "mobile";
   fallbackLabel?: string;
@@ -35,6 +39,8 @@ export function ContextSwitcher({
   contexts,
   activeMembershipId,
   activeTrackedCommitteeId,
+  activeTrackedAudience,
+  activeInstructedCommitteeId,
   activePortal,
   variant,
   fallbackLabel,
@@ -50,6 +56,8 @@ export function ContextSwitcher({
     contexts,
     activeMembershipId,
     activeTrackedCommitteeId,
+    activeTrackedAudience,
+    activeInstructedCommitteeId,
     activePortal,
     fallbackLabel,
   });
@@ -96,13 +104,18 @@ export function ContextSwitcher({
     setError(null);
 
     try {
-      const res = view.trackedCommitteeId
-        ? await switchActiveContextAction(
-            view.membershipId,
-            view.viewMode,
-            view.trackedCommitteeId
-          )
-        : await switchActiveContextAction(view.membershipId, view.viewMode);
+      const res =
+        view.trackedCommitteeId ||
+        view.trackedAudience ||
+        view.instructedCommitteeId
+          ? await switchActiveContextAction(
+              view.membershipId,
+              view.viewMode,
+              view.trackedCommitteeId ?? null,
+              view.trackedAudience ?? null,
+              view.instructedCommitteeId ?? null
+            )
+          : await switchActiveContextAction(view.membershipId, view.viewMode);
       if (!res.ok) {
         setError(res.error ?? "Failed to switch context.");
         return;
@@ -129,7 +142,7 @@ export function ContextSwitcher({
   const optionsList = (
     <div className="space-y-3">
       {model.groups.map((group) => (
-        <div key={group.membershipId} className="space-y-1">
+        <div key={group.key} className="space-y-1">
           <p className="px-2 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
             {group.heading}
           </p>
@@ -210,7 +223,7 @@ export function ContextSwitcher({
         </SheetTrigger>
         <SheetContent
           side="bottom"
-          className="rounded-t-xl border-t border-border bg-white px-4 pt-4 pb-6"
+          className="max-h-[80vh] overflow-y-auto rounded-t-xl border-t border-border bg-white px-4 pt-4 pb-6"
         >
           <SheetHeader className="p-0 pb-3 text-left">
             <SheetTitle className="font-heading text-base font-bold text-[#002855]">
@@ -267,7 +280,7 @@ export function ContextSwitcher({
             sideOffset={8}
             className="z-50"
           >
-            <Popover.Popup className="w-72 rounded-xl border border-border bg-white p-3.5 text-foreground shadow-xl focus:outline-none">
+            <Popover.Popup className="max-h-[70vh] w-72 overflow-y-auto rounded-xl border border-border bg-white p-3.5 text-foreground shadow-xl focus:outline-none">
               <div className="mb-2.5 border-b border-border/70 pb-2">
                 <p className="font-heading text-xs font-bold text-[#002855]">
                   Switch role &amp; workspace
@@ -324,7 +337,7 @@ export function ContextSwitcher({
           sideOffset={6}
           className="z-50"
         >
-          <Popover.Popup className="w-64 rounded-lg border border-border bg-white p-3 shadow-lg focus:outline-none">
+          <Popover.Popup className="max-h-[70vh] w-64 overflow-y-auto rounded-lg border border-border bg-white p-3 shadow-lg focus:outline-none">
             {optionsList}
           </Popover.Popup>
         </Popover.Positioner>

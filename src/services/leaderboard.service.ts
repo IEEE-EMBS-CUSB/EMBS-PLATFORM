@@ -13,6 +13,7 @@ import {
 } from "@/lib/season-settings";
 import { assignCompetitionRanks } from "@/lib/ranking";
 import {
+  isAttendeeBoardEligibleRole,
   isCommitteeBoardEligibleRole,
   isHrMemberEligibleForCommittee,
 } from "@/services/scoring.service";
@@ -55,7 +56,8 @@ interface SnapshotJsonShape {
 export function extractCommitteeEntriesFromSnapshot(
   json: SnapshotJsonShape,
   committeeSlug: string,
-  topLimit?: number
+  topLimit?: number,
+  audience: schema.OperationalAudience = "members"
 ): LeaderboardEntry[] {
   const hasCommitteeEntries = Array.isArray(
     json.committeeEntries?.[committeeSlug]
@@ -66,11 +68,14 @@ export function extractCommitteeEntriesFromSnapshot(
         (e) => e.committeeSlug === committeeSlug
       );
 
-  const filtered = rawCommEntries.filter(
-    (entry) =>
-      isCommitteeBoardEligibleRole(entry.role) &&
-      isHrMemberEligibleForCommittee(entry.role, committeeSlug)
-  );
+  const filtered =
+    audience === "attendees"
+      ? rawCommEntries.filter((entry) => isAttendeeBoardEligibleRole(entry.role))
+      : rawCommEntries.filter(
+          (entry) =>
+            isCommitteeBoardEligibleRole(entry.role) &&
+            isHrMemberEligibleForCommittee(entry.role, committeeSlug)
+        );
   const wasFiltered = filtered.length !== rawCommEntries.length;
   const ranked = assignCompetitionRanks(filtered, (entry) => entry.monthlyScore);
   const limited = topLimit !== undefined ? ranked.slice(0, topLimit) : ranked;
@@ -219,7 +224,9 @@ export async function getCommittees(): Promise<Committee[]> {
   return [];
 }
 
-export async function getPublishedMonths(): Promise<PublishedMonthOption[]> {
+export async function getPublishedMonths(
+  audience: schema.OperationalAudience = "members"
+): Promise<PublishedMonthOption[]> {
   try {
     const seasonId = await resolvePublicSeasonId();
     if (!seasonId) return [];
@@ -234,7 +241,8 @@ export async function getPublishedMonths(): Promise<PublishedMonthOption[]> {
       .where(
         and(
           eq(schema.monthlySnapshots.status, "published"),
-          eq(schema.monthlySnapshots.seasonId, seasonId)
+          eq(schema.monthlySnapshots.seasonId, seasonId),
+          eq(schema.monthlySnapshots.audience, audience)
         )
       )
       .orderBy(desc(schema.monthlySnapshots.month));
@@ -259,7 +267,8 @@ export async function getPublishedMonths(): Promise<PublishedMonthOption[]> {
 
 export async function getCommitteeLeaderboard(
   committeeSlug: string,
-  month?: MonthKey
+  month?: MonthKey,
+  audience: schema.OperationalAudience = "members"
 ): Promise<MonthlyLeaderboard | null> {
   try {
     const comms = await getCommittees();
@@ -275,7 +284,8 @@ export async function getCommitteeLeaderboard(
       .where(
         and(
           eq(schema.monthlySnapshots.status, "published"),
-          eq(schema.monthlySnapshots.seasonId, season.id)
+          eq(schema.monthlySnapshots.seasonId, season.id),
+          eq(schema.monthlySnapshots.audience, audience)
         )
       )
       .orderBy(desc(schema.monthlySnapshots.month));
@@ -288,7 +298,8 @@ export async function getCommitteeLeaderboard(
       const committeeEntries = extractCommitteeEntriesFromSnapshot(
         json,
         committee.slug,
-        season.publicTopN
+        season.publicTopN,
+        audience
       );
 
       return {
@@ -309,9 +320,9 @@ export async function getCommitteeLeaderboard(
   return null;
 }
 
-export async function getLeaderboardHistory(): Promise<
-  LeaderboardHistorySummary[]
-> {
+export async function getLeaderboardHistory(
+  audience: schema.OperationalAudience = "members"
+): Promise<LeaderboardHistorySummary[]> {
   try {
     const seasonId = await resolvePublicSeasonId();
     if (!seasonId) return [];
@@ -322,7 +333,8 @@ export async function getLeaderboardHistory(): Promise<
       .where(
         and(
           eq(schema.monthlySnapshots.status, "published"),
-          eq(schema.monthlySnapshots.seasonId, seasonId)
+          eq(schema.monthlySnapshots.seasonId, seasonId),
+          eq(schema.monthlySnapshots.audience, audience)
         )
       )
       .orderBy(desc(schema.monthlySnapshots.month));
@@ -335,7 +347,12 @@ export async function getLeaderboardHistory(): Promise<
 
         if (json.committeeEntries) {
           for (const slug of Object.keys(json.committeeEntries)) {
-            const entries = extractCommitteeEntriesFromSnapshot(json, slug);
+            const entries = extractCommitteeEntriesFromSnapshot(
+              json,
+              slug,
+              undefined,
+              audience
+            );
             if (entries.length > 0) {
               committeeSlugs.add(slug);
               for (const entry of entries) {
@@ -346,8 +363,10 @@ export async function getLeaderboardHistory(): Promise<
         } else {
           const fallbackEntries = (json.entries ?? json.overallEntries ?? []).filter(
             (e) =>
-              isCommitteeBoardEligibleRole(e.role) &&
-              isHrMemberEligibleForCommittee(e.role, e.committeeSlug)
+              audience === "attendees"
+                ? isAttendeeBoardEligibleRole(e.role)
+                : isCommitteeBoardEligibleRole(e.role) &&
+                  isHrMemberEligibleForCommittee(e.role, e.committeeSlug)
           );
           for (const entry of fallbackEntries) {
             committeeSlugs.add(entry.committeeSlug);
@@ -373,7 +392,8 @@ export async function getLeaderboardHistory(): Promise<
 }
 
 export async function getCommitteeLeaders(
-  month?: MonthKey
+  month?: MonthKey,
+  audience: schema.OperationalAudience = "members"
 ): Promise<CommitteeLeaderSpotlight[]> {
   try {
     const comms = await getCommittees();
@@ -386,7 +406,8 @@ export async function getCommitteeLeaders(
       .where(
         and(
           eq(schema.monthlySnapshots.status, "published"),
-          eq(schema.monthlySnapshots.seasonId, seasonId)
+          eq(schema.monthlySnapshots.seasonId, seasonId),
+          eq(schema.monthlySnapshots.audience, audience)
         )
       )
       .orderBy(desc(schema.monthlySnapshots.month));
@@ -400,7 +421,9 @@ export async function getCommitteeLeaders(
       return comms.map((committee) => {
         const committeeEntries = extractCommitteeEntriesFromSnapshot(
           json,
-          committee.slug
+          committee.slug,
+          undefined,
+          audience
         );
         const topEntries = committeeEntries.filter((e) => e.rank === 1);
         const leaders = topEntries.map((entry) => ({

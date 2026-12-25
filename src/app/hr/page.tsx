@@ -272,6 +272,8 @@ export default async function HrOverviewPage() {
         role: profile.role,
         committeeId: profile.committeeId,
         trackedCommitteeId: profile.trackedCommitteeId,
+        trackedAudience: profile.trackedAudience,
+        instructedCommitteeId: profile.instructedCommitteeId,
       };
       const scopedSubmissions = dbAllTaskSubmissions.filter((s) => {
         if (s.workType !== "assignment") return false;
@@ -330,13 +332,23 @@ export default async function HrOverviewPage() {
 
   return (
     <RoleOperationalDashboard
-      currentUserRole={profile.role}
+      currentUserRole={
+        profile.role === "member" && profile.instructedCommitteeId
+          ? "committee_head"
+          : profile.role
+      }
       userName={profile.fullName}
       committeeName={
         profile.role === "hr_member"
-          ? profile.trackedCommitteeName ?? undefined
-          : (profile.committeeName ??
-            (profile.managedTrackName ? `${profile.managedTrackName} Track` : undefined))
+          ? profile.trackedCommitteeName
+            ? `${profile.trackedCommitteeName}${
+                profile.trackedAudience === "attendees" ? " (Attendees)" : ""
+              }`
+            : undefined
+          : profile.role === "member" && profile.instructedCommitteeName
+            ? `${profile.instructedCommitteeName} (Attendees)`
+            : (profile.committeeName ??
+              (profile.managedTrackName ? `${profile.managedTrackName} Track` : undefined))
       }
       assignedTasks={assignedTasks}
       kpis={kpis}

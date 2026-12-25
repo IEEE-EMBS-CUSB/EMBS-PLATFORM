@@ -39,6 +39,8 @@ import {
 } from "@/lib/context-picker";
 import { cn } from "@/lib/utils";
 
+import type { OperationalAudience } from "@/db/schema";
+
 export interface HrShellProps {
   activeTab?: HrTabKey;
   activeSeasonName?: string;
@@ -48,6 +50,8 @@ export interface HrShellProps {
   contexts?: readonly ContextPickerOption[];
   activeMembershipId?: string | null;
   activeTrackedCommitteeId?: string | null;
+  activeTrackedAudience?: OperationalAudience | null;
+  activeInstructedCommitteeId?: string | null;
   navBadges?: NavBadgeMap;
   showEventsWorkspace?: boolean;
   children: ReactNode;
@@ -72,6 +76,8 @@ export function HrShell({
   contexts = [],
   activeMembershipId,
   activeTrackedCommitteeId,
+  activeTrackedAudience,
+  activeInstructedCommitteeId,
   navBadges,
   showEventsWorkspace = false,
   children,
@@ -79,8 +85,12 @@ export function HrShell({
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
 
+  const isAttendeeInstructor =
+    currentUserRole === "member" && Boolean(activeInstructedCommitteeId);
   const resolvedTab = activeTab ?? resolveHrTabFromPathname(pathname);
-  const visibleItems = getVisibleHrNavItems(currentUserRole);
+  const visibleItems = getVisibleHrNavItems(currentUserRole, {
+    isAttendeeInstructor,
+  });
   const resolvedBadges = useResolvedNavBadges(navBadges, pathname);
   const hasOverflowTabs = visibleItems.length > 4;
   const primaryMobileTabs = hasOverflowTabs
@@ -94,7 +104,9 @@ export function HrShell({
     overflowTabs.map((item) => resolvedBadges[item.href])
   );
 
-  const roleLabel = ROLE_LABELS[currentUserRole] ?? "HR Operations";
+  const roleLabel = isAttendeeInstructor
+    ? "Workshop Instructor"
+    : (ROLE_LABELS[currentUserRole] ?? "HR Operations");
   const fallbackContextLabel = userCommitteeName
     ? `${roleLabel} · ${userCommitteeName}`
     : roleLabel;
@@ -103,6 +115,8 @@ export function HrShell({
     contexts,
     activeMembershipId,
     activeTrackedCommitteeId,
+    activeTrackedAudience,
+    activeInstructedCommitteeId,
     activePortal: "hr",
     fallbackLabel: fallbackContextLabel,
   });
@@ -134,6 +148,8 @@ export function HrShell({
               contexts={contexts}
               activeMembershipId={activeMembershipId}
               activeTrackedCommitteeId={activeTrackedCommitteeId}
+              activeTrackedAudience={activeTrackedAudience}
+              activeInstructedCommitteeId={activeInstructedCommitteeId}
               activePortal="hr"
               variant="header"
               fallbackLabel={fallbackContextLabel}
@@ -202,6 +218,7 @@ export function HrShell({
                   <HrNav
                     activeTab={resolvedTab}
                     currentUserRole={currentUserRole}
+                    isAttendeeInstructor={isAttendeeInstructor}
                     resolvedBadges={resolvedBadges}
                     onNavigate={() => setMobileOpen(false)}
                   />
@@ -256,6 +273,7 @@ export function HrShell({
             <HrNav
               activeTab={resolvedTab}
               currentUserRole={currentUserRole}
+              isAttendeeInstructor={isAttendeeInstructor}
               resolvedBadges={resolvedBadges}
             />
           </div>

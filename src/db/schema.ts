@@ -257,10 +257,14 @@ export const rosterMemberships = pgTable(
   ]
 );
 
+export type OperationalAudience = "members" | "attendees";
+
 // ============================================================================
 // 3b. HR Member Tracked Committees
 // Season-scoped many-to-many join table allowing a single hr_member membership
-// to track multiple operational committees while remaining one HR home member.
+// to track multiple operational (committee, audience) scopes while remaining
+// one HR home member. Tracking members of a committee never grants attendee scope
+// and vice versa.
 // ============================================================================
 
 export const hrMemberTrackedCommittees = pgTable(
@@ -276,18 +280,66 @@ export const hrMemberTrackedCommittees = pgTable(
     committeeId: uuid("committee_id")
       .notNull()
       .references(() => committees.id, { onDelete: "cascade" }),
+    audience: text("audience")
+      .$type<OperationalAudience>()
+      .notNull()
+      .default("members"),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
       .defaultNow()
       .notNull(),
   },
   (table) => [
-    uniqueIndex("hr_tracked_committees_membership_committee_uniq").on(
+    uniqueIndex("hr_tracked_committees_membership_committee_audience_uniq").on(
       table.membershipId,
-      table.committeeId
+      table.committeeId,
+      table.audience
     ),
     index("hr_tracked_committees_season_id_idx").on(table.seasonId),
     index("hr_tracked_committees_membership_id_idx").on(table.membershipId),
     index("hr_tracked_committees_committee_id_idx").on(table.committeeId),
+    check(
+      "hr_member_tracked_committees_audience_check",
+      sql`${table.audience} IN ('members', 'attendees')`
+    ),
+  ]
+);
+
+// ============================================================================
+// 3c. Committee Attendee Instructors
+// Assigns specific active committee members head-like operational control strictly
+// over a committee's attendee workshop audience (never internal committee members).
+// ============================================================================
+
+export const committeeAttendeeInstructors = pgTable(
+  "committee_attendee_instructors",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    seasonId: uuid("season_id")
+      .notNull()
+      .references(() => seasons.id, { onDelete: "cascade" }),
+    committeeId: uuid("committee_id")
+      .notNull()
+      .references(() => committees.id, { onDelete: "cascade" }),
+    membershipId: uuid("membership_id")
+      .notNull()
+      .references(() => rosterMemberships.id, { onDelete: "cascade" }),
+    assignedBy: uuid("assigned_by").references(() => rosterMemberships.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("committee_attendee_instructors_comm_member_uniq").on(
+      table.committeeId,
+      table.membershipId
+    ),
+    index("committee_attendee_instructors_season_id_idx").on(table.seasonId),
+    index("committee_attendee_instructors_committee_id_idx").on(table.committeeId),
+    index("committee_attendee_instructors_membership_id_idx").on(
+      table.membershipId
+    ),
   ]
 );
 
@@ -332,6 +384,10 @@ export const branchSessions = pgTable(
     committeeId: uuid("committee_id").references(() => committees.id, {
       onDelete: "set null",
     }), // Nullable = branch-wide session (All-Community, Opening, Closing)
+    audience: text("audience")
+      .$type<OperationalAudience>()
+      .notNull()
+      .default("members"),
     title: text("title").notNull(),
     startsAt: timestamp("starts_at", { withTimezone: true, mode: "date" }).notNull(),
     checkinStartsAt: timestamp("checkin_starts_at", {
@@ -366,6 +422,15 @@ export const branchSessions = pgTable(
     index("branch_sessions_season_id_idx").on(table.seasonId),
     index("branch_sessions_committee_id_idx").on(table.committeeId),
     index("branch_sessions_starts_at_idx").on(table.startsAt),
+    index("branch_sessions_season_committee_audience_idx").on(
+      table.seasonId,
+      table.committeeId,
+      table.audience
+    ),
+    check(
+      "branch_sessions_audience_check",
+      sql`${table.audience} IN ('members', 'attendees')`
+    ),
   ]
 );
 
@@ -462,6 +527,10 @@ export const tasks = pgTable(
     committeeId: uuid("committee_id").references(() => committees.id, {
       onDelete: "cascade",
     }), // Nullable if branch-wide
+    audience: text("audience")
+      .$type<OperationalAudience>()
+      .notNull()
+      .default("members"),
     title: text("title").notNull(),
     description: text("description"),
     dueAt: timestamp("due_at", { withTimezone: true, mode: "date" }).notNull(),
@@ -480,13 +549,22 @@ export const tasks = pgTable(
   (table) => [
     index("tasks_season_id_idx").on(table.seasonId),
     index("tasks_committee_id_idx").on(table.committeeId),
+    index("tasks_season_committee_audience_idx").on(
+      table.seasonId,
+      table.committeeId,
+      table.audience
+    ),
+    check(
+      "tasks_audience_check",
+      sql`${table.audience} IN ('members', 'attendees')`
+    ),
     check(
       "tasks_target_type_check",
       sql`${table.targetType} IS NULL OR ${table.targetType} IN ('specific_person', 'group')`
     ),
     check(
       "tasks_target_group_check",
-      sql`${table.targetGroup} IS NULL OR ${table.targetGroup} IN ('everyone', 'all_heads', 'all_members', 'all_hr_members', 'committee_all', 'committee_heads', 'committee_members')`
+      sql`${table.targetGroup} IS NULL OR ${table.targetGroup} IN ('everyone', 'all_heads', 'all_members', 'all_hr_members', 'committee_all', 'committee_heads', 'committee_members', 'all_attendees', 'committee_attendees')`
     ),
   ]
 );
@@ -590,6 +668,10 @@ export const monthlySnapshots = pgTable(
       .notNull()
       .references(() => seasons.id, { onDelete: "cascade" }),
     month: text("month").notNull(), // "YYYY-MM"
+    audience: text("audience")
+      .$type<OperationalAudience>()
+      .notNull()
+      .default("members"),
     status: snapshotStatusEnum("status").notNull().default("draft"),
     publishedAt: timestamp("published_at", {
       withTimezone: true,
@@ -605,11 +687,16 @@ export const monthlySnapshots = pgTable(
       .notNull(),
   },
   (table) => [
-    uniqueIndex("monthly_snapshots_season_month_idx").on(
+    uniqueIndex("monthly_snapshots_season_month_audience_idx").on(
       table.seasonId,
-      table.month
+      table.month,
+      table.audience
     ),
     index("monthly_snapshots_status_idx").on(table.status),
+    check(
+      "monthly_snapshots_audience_check",
+      sql`${table.audience} IN ('members', 'attendees')`
+    ),
   ]
 );
 
@@ -865,6 +952,9 @@ export const rosterMembershipsRelations = relations(
     attendance: many(attendanceRecords),
     instructedSessions: many(branchSessionInstructors),
     trackedCommittees: many(hrMemberTrackedCommittees),
+    instructedAttendeeCommittees: many(committeeAttendeeInstructors, {
+      relationName: "attendeeInstructorMembership",
+    }),
     taskSubmissions: many(taskSubmissions),
     ledgerEntries: many(scoreLedger),
     feedbackReceived: many(hrFeedback, { relationName: "feedbackRecipient" }),
@@ -886,6 +976,29 @@ export const hrMemberTrackedCommitteesRelations = relations(
     committee: one(committees, {
       fields: [hrMemberTrackedCommittees.committeeId],
       references: [committees.id],
+    }),
+  })
+);
+
+export const committeeAttendeeInstructorsRelations = relations(
+  committeeAttendeeInstructors,
+  ({ one }) => ({
+    season: one(seasons, {
+      fields: [committeeAttendeeInstructors.seasonId],
+      references: [seasons.id],
+    }),
+    committee: one(committees, {
+      fields: [committeeAttendeeInstructors.committeeId],
+      references: [committees.id],
+    }),
+    membership: one(rosterMemberships, {
+      fields: [committeeAttendeeInstructors.membershipId],
+      references: [rosterMemberships.id],
+      relationName: "attendeeInstructorMembership",
+    }),
+    assigner: one(rosterMemberships, {
+      fields: [committeeAttendeeInstructors.assignedBy],
+      references: [rosterMemberships.id],
     }),
   })
 );
