@@ -58,6 +58,9 @@ jobs:
       - name: Migrate test database
         run: pnpm db:migrate
 
+      - name: Seed test database
+        run: pnpm db:seed
+
       - name: Run tests
         run: pnpm test
 

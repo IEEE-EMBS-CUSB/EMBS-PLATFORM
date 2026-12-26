@@ -647,6 +647,7 @@ describe("AttendanceManagerView Component", () => {
     const omarExpectedTime = new Date("2026-09-12T16:02:15.000Z").toLocaleString(
       "en-US",
       {
+        timeZone: "Africa/Cairo",
         month: "short",
         day: "numeric",
         year: "numeric",
@@ -673,6 +674,7 @@ describe("AttendanceManagerView Component", () => {
     );
 
     const salmaUpdatedFormatted = new Date(updatedIso).toLocaleString("en-US", {
+      timeZone: "Africa/Cairo",
       month: "short",
       day: "numeric",
       year: "numeric",
