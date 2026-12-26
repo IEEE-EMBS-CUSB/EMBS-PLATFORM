@@ -16,7 +16,10 @@ describe("GET /api/public/events/[slug]/availability", () => {
   it("responds 204 with CORS headers on OPTIONS preflight", () => {
     const res = OPTIONS();
     expect(res.status).toBe(204);
-    expect(res.headers.get("Access-Control-Allow-Origin")).toBe("*");
+    expect(res.headers.get("Access-Control-Allow-Origin")).toBe(
+      "https://embs.ieeecusb.org"
+    );
+    expect(res.headers.get("Vary")).toBe("Origin");
     expect(res.headers.get("Access-Control-Allow-Methods")).toContain("GET");
   });
 
@@ -27,7 +30,9 @@ describe("GET /api/public/events/[slug]/availability", () => {
     );
     const res = await GET(req, { params: Promise.resolve({ slug: "unknown-event" }) });
     expect(res.status).toBe(404);
-    expect(res.headers.get("Access-Control-Allow-Origin")).toBe("*");
+    expect(res.headers.get("Access-Control-Allow-Origin")).toBe(
+      "https://embs.ieeecusb.org"
+    );
   });
 
   it("returns 200 with live seats, slots, and CORS headers for published campaigns", async () => {
@@ -82,7 +87,9 @@ describe("GET /api/public/events/[slug]/availability", () => {
     );
     const res = await GET(req, { params: Promise.resolve({ slug: "cubes-2026" }) });
     expect(res.status).toBe(200);
-    expect(res.headers.get("Access-Control-Allow-Origin")).toBe("*");
+    expect(res.headers.get("Access-Control-Allow-Origin")).toBe(
+      "https://embs.ieeecusb.org"
+    );
     const json = await res.json();
     expect(json.slug).toBe("cubes-2026");
     expect(json.remainingRegistrations).toBe(155);

@@ -1,0 +1,9 @@
+node_modules
+.next
+out
+build
+coverage
+.pglite-dev
+pnpm-lock.yaml
+drizzle
+*.csv

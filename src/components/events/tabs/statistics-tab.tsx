@@ -11,6 +11,7 @@ import {
   YAxis,
 } from "recharts";
 import { Activity, BarChart3, ShieldCheck, Users } from "lucide-react";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import { formatDisplayDateTime } from "@/lib/format";
 import type { AdminStatsData } from "./types";
 
@@ -287,19 +288,25 @@ export function StatisticsTab({ stats }: StatisticsTabProps) {
                 Action Audit Log (Latest 250)
               </h3>
             </div>
-            <select
-              aria-label="Filter audit log by action"
-              value={auditFilter}
-              onChange={(e) => setAuditFilter(e.target.value)}
-              className="h-9 w-full rounded-md border border-input bg-background pl-2.5 pr-8 text-xs sm:w-56"
-            >
-              <option value="all">All Actions ({stats.auditLogs.length})</option>
-              {auditActions.map((act) => (
-                <option key={act} value={act}>
-                  {act}
-                </option>
-              ))}
-            </select>
+            <div className="min-w-0 sm:w-64">
+              <SearchableSelect
+                ariaLabel="Filter audit log by action"
+                value={auditFilter}
+                clearValue="all"
+                onChange={(val) => setAuditFilter(val || "all")}
+                placeholder="All Actions"
+                options={[
+                  {
+                    value: "all",
+                    label: `All Actions (${stats.auditLogs.length})`,
+                  },
+                  ...auditActions.map((act) => ({
+                    value: act,
+                    label: act,
+                  })),
+                ]}
+              />
+            </div>
           </div>
 
           <table className="w-full min-w-[640px] text-left text-xs">

@@ -15,6 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import {
   Table,
   TableBody,
@@ -34,9 +35,6 @@ import {
 interface SeasonLeaderboardPanelProps {
   dataset: AdminStatisticsDataset;
 }
-
-const FILTER_SELECT_CLASS =
-  "h-10 w-full min-w-0 max-w-full rounded-lg border border-border bg-white px-3 text-xs font-semibold text-[#002855] focus:outline-2 focus:outline-[#772583] sm:w-auto";
 
 const TIER_BADGE_CLASSES: Record<string, string> = {
   Diamond: "bg-[#772583] text-white",
@@ -158,124 +156,153 @@ export function SeasonLeaderboardPanel({
 
           <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5">
             {showTrackSelect && (
-              <select
-                aria-label="Filter leaderboard by track"
-                value={lbFilters.trackId}
-                onChange={(e) => {
-                  const nextTrackId = e.target.value;
-                  setLbFilters((prev) => {
-                    const keepCommittee =
-                      nextTrackId === "all" ||
-                      prev.committeeId === "all" ||
-                      dataset.committees.some(
-                        (c) =>
-                          c.id === prev.committeeId && c.trackId === nextTrackId
-                      );
-                    return {
-                      ...prev,
-                      trackId: nextTrackId,
-                      committeeId: keepCommittee ? prev.committeeId : "all",
-                    };
-                  });
-                }}
-                className={FILTER_SELECT_CLASS}
-              >
-                <option value="all">All Categories</option>
-                {dataset.tracks.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-              </select>
+              <div className="min-w-0 sm:w-36">
+                <SearchableSelect
+                  ariaLabel="Filter leaderboard by track"
+                  value={lbFilters.trackId}
+                  clearValue="all"
+                  showSearchIcon={false}
+                  onChange={(val) => {
+                    const nextTrackId = val || "all";
+                    setLbFilters((prev) => {
+                      const keepCommittee =
+                        nextTrackId === "all" ||
+                        prev.committeeId === "all" ||
+                        dataset.committees.some(
+                          (c) =>
+                            c.id === prev.committeeId && c.trackId === nextTrackId
+                        );
+                      return {
+                        ...prev,
+                        trackId: nextTrackId,
+                        committeeId: keepCommittee ? prev.committeeId : "all",
+                      };
+                    });
+                  }}
+                  placeholder="All Categories"
+                  options={[
+                    { value: "all", label: "All Categories" },
+                    ...dataset.tracks.map((t) => ({
+                      value: t.id,
+                      label: t.name,
+                    })),
+                  ]}
+                />
+              </div>
             )}
 
             {showCommitteeSelect && (
-              <select
-                aria-label="Filter leaderboard by committee"
-                value={lbFilters.committeeId}
-                onChange={(e) =>
-                  setLbFilters((prev) => ({
-                    ...prev,
-                    committeeId: e.target.value,
-                  }))
-                }
-                className={FILTER_SELECT_CLASS}
-              >
-                <option value="all">All Committees</option>
-                {selectableCommittees.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+              <div className="min-w-0 sm:w-40">
+                <SearchableSelect
+                  ariaLabel="Filter leaderboard by committee"
+                  value={lbFilters.committeeId}
+                  clearValue="all"
+                  showSearchIcon={false}
+                  onChange={(val) =>
+                    setLbFilters((prev) => ({
+                      ...prev,
+                      committeeId: val || "all",
+                    }))
+                  }
+                  placeholder="All Committees"
+                  options={[
+                    { value: "all", label: "All Committees" },
+                    ...selectableCommittees.map((c) => ({
+                      value: c.id,
+                      label: c.name,
+                    })),
+                  ]}
+                />
+              </div>
             )}
 
-            <select
-              aria-label="Filter leaderboard by role"
-              value={lbFilters.role}
-              onChange={(e) =>
-                setLbFilters((prev) => ({
-                  ...prev,
-                  role: e.target.value as SeasonLeaderboardFilters["role"],
-                }))
-              }
-              className={FILTER_SELECT_CLASS}
-            >
-              <option value="all">All Ranked Roles</option>
-              <option value="member">Members Only</option>
-              <option value="hr_member">HR Members Only</option>
-            </select>
+            <div className="min-w-0 sm:w-36">
+              <SearchableSelect
+                ariaLabel="Filter leaderboard by role"
+                value={lbFilters.role}
+                clearValue="all"
+                showSearchIcon={false}
+                onChange={(val) =>
+                  setLbFilters((prev) => ({
+                    ...prev,
+                    role: (val || "all") as SeasonLeaderboardFilters["role"],
+                  }))
+                }
+                placeholder="All Ranked Roles"
+                options={[
+                  { value: "all", label: "All Ranked Roles" },
+                  { value: "member", label: "Members Only" },
+                  { value: "hr_member", label: "HR Members Only" },
+                ]}
+              />
+            </div>
 
-            <select
-              aria-label="Filter leaderboard by tier"
-              value={lbFilters.tier}
-              onChange={(e) =>
-                setLbFilters((prev) => ({
-                  ...prev,
-                  tier: e.target.value as SeasonLeaderboardFilters["tier"],
-                }))
-              }
-              className={FILTER_SELECT_CLASS}
-            >
-              <option value="all">All Tiers</option>
-              <option value="Diamond">Diamond</option>
-              <option value="Gold">Gold</option>
-              <option value="Silver">Silver</option>
-              <option value="Bronze">Bronze</option>
-              <option value="Member">Member</option>
-            </select>
+            <div className="min-w-0 sm:w-32">
+              <SearchableSelect
+                ariaLabel="Filter leaderboard by tier"
+                value={lbFilters.tier}
+                clearValue="all"
+                showSearchIcon={false}
+                onChange={(val) =>
+                  setLbFilters((prev) => ({
+                    ...prev,
+                    tier: (val || "all") as SeasonLeaderboardFilters["tier"],
+                  }))
+                }
+                placeholder="All Tiers"
+                options={[
+                  { value: "all", label: "All Tiers" },
+                  { value: "Diamond", label: "Diamond" },
+                  { value: "Gold", label: "Gold" },
+                  { value: "Silver", label: "Silver" },
+                  { value: "Bronze", label: "Bronze" },
+                  { value: "Member", label: "Member" },
+                ]}
+              />
+            </div>
 
-            <select
-              aria-label="Filter leaderboard by warnings"
-              value={lbFilters.warnings}
-              onChange={(e) =>
-                setLbFilters((prev) => ({
-                  ...prev,
-                  warnings: e.target
-                    .value as SeasonLeaderboardFilters["warnings"],
-                }))
-              }
-              className={FILTER_SELECT_CLASS}
-            >
-              <option value="all">Any Warnings</option>
-              <option value="with_warnings">With Warnings</option>
-              <option value="no_warnings">Zero Warnings</option>
-            </select>
+            <div className="min-w-0 sm:w-36">
+              <SearchableSelect
+                ariaLabel="Filter leaderboard by warnings"
+                value={lbFilters.warnings}
+                clearValue="all"
+                showSearchIcon={false}
+                onChange={(val) =>
+                  setLbFilters((prev) => ({
+                    ...prev,
+                    warnings: (val ||
+                      "all") as SeasonLeaderboardFilters["warnings"],
+                  }))
+                }
+                placeholder="Any Warnings"
+                options={[
+                  { value: "all", label: "Any Warnings" },
+                  { value: "with_warnings", label: "With Warnings" },
+                  { value: "no_warnings", label: "Zero Warnings" },
+                ]}
+              />
+            </div>
 
-            <select
-              aria-label="Filter leaderboard by status"
-              value={lbFilters.status}
-              onChange={(e) =>
-                setLbFilters((prev) => ({
-                  ...prev,
-                  status: e.target.value as SeasonLeaderboardFilters["status"],
-                }))
-              }
-              className={FILTER_SELECT_CLASS}
-            >
-              <option value="active">Active Only</option>
-              <option value="all">Active &amp; Deactivated</option>
-            </select>
+            <div className="min-w-0 sm:w-36">
+              <SearchableSelect
+                ariaLabel="Filter leaderboard by status"
+                value={lbFilters.status}
+                allowClear={false}
+                showSearchIcon={false}
+                onChange={(val) =>
+                  setLbFilters((prev) => ({
+                    ...prev,
+                    status: (val ||
+                      "active") as SeasonLeaderboardFilters["status"],
+                  }))
+                }
+                placeholder="Active Only"
+                options={[
+                  { value: "active", label: "Active Only" },
+                  { value: "all", label: "Active & Deactivated" },
+                ]}
+              />
+            </div>
 
             <div className="col-span-2 flex items-center justify-between gap-2 pt-1 sm:ml-auto sm:pt-0">
               {hasActiveFilters ? (

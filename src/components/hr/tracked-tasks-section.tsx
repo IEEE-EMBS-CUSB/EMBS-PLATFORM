@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import type { OperationalAudience } from "@/db/schema";
 import type { SeasonGradingSettings } from "@/lib/season-settings";
 import {
@@ -133,20 +134,23 @@ export function TrackedTasksSection({
             )}
 
             {showCommitteeFilter && (
-              <select
-                aria-label="Filter tasks by committee"
-                value={committeeFilter}
-                onChange={(e) => setCommitteeFilter(e.target.value)}
-                className="h-9 min-w-0 max-w-full rounded-lg border border-border bg-white px-2.5 text-xs font-semibold text-[#002855] shadow-xs focus:outline-2 focus:outline-[#772583]"
-              >
-                <option value="all">All Committees</option>
-                <option value="branch_wide">Branch-wide</option>
-                {committees.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+              <div className="min-w-0 w-full sm:w-56">
+                <SearchableSelect
+                  ariaLabel="Filter tasks by committee"
+                  value={committeeFilter}
+                  clearValue="all"
+                  onChange={(val) => setCommitteeFilter(val || "all")}
+                  placeholder="All Committees"
+                  options={[
+                    { value: "all", label: "All Committees" },
+                    { value: "branch_wide", label: "Branch-wide" },
+                    ...committees.map((c) => ({
+                      value: c.id,
+                      label: c.name,
+                    })),
+                  ]}
+                />
+              </div>
             )}
           </div>
         )}

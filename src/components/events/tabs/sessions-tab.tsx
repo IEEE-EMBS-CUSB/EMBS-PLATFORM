@@ -20,6 +20,7 @@ import {
 } from "@/app/events-admin/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import {
   formatCairoEventDateTime,
   formatCairoSlotTime,
@@ -151,44 +152,50 @@ export function SessionsTab({
       {/* Category & Session Selectors */}
       <div className="flex flex-col gap-3 rounded-xl border border-border bg-white p-4 sm:flex-row sm:items-center">
         {categories.length > 1 && (
-          <select
-            aria-label="Filter by session category"
-            value={categoryFilter}
-            onChange={(e) => {
-              setCategoryFilter(e.target.value);
-              setSelectedSlotFilter("all");
-              const first =
-                e.target.value === "all"
-                  ? sessions[0]
-                  : sessions.find((s) => s.category === e.target.value);
-              if (first) setSelectedSessionId(first.id);
-            }}
-            className="h-10 w-full rounded-md border border-input bg-background pl-3 pr-8 text-sm sm:w-44"
-          >
-            <option value="all">All Categories</option>
-            {categories.map((cat) => (
-              <option key={cat} value={cat}>
-                {cat}
-              </option>
-            ))}
-          </select>
+          <div className="min-w-0 sm:w-48">
+            <SearchableSelect
+              ariaLabel="Filter by session category"
+              value={categoryFilter}
+              clearValue="all"
+              onChange={(nextCategory) => {
+                const resolved = nextCategory || "all";
+                setCategoryFilter(resolved);
+                setSelectedSlotFilter("all");
+                const first =
+                  resolved === "all"
+                    ? sessions[0]
+                    : sessions.find((s) => s.category === resolved);
+                if (first) setSelectedSessionId(first.id);
+              }}
+              placeholder="All Categories"
+              options={[
+                { value: "all", label: "All Categories" },
+                ...categories.map((cat) => ({ value: cat, label: cat })),
+              ]}
+            />
+          </div>
         )}
 
-        <select
-          aria-label="Select session"
-          value={activeSession?.id ?? ""}
-          onChange={(e) => {
-            setSelectedSessionId(e.target.value);
-            setSelectedSlotFilter("all");
-          }}
-          className="h-10 w-full rounded-md border border-input bg-background pl-3 pr-8 text-sm font-medium sm:flex-1"
-        >
-          {visibleSessions.map((s) => (
-            <option key={s.id} value={s.id}>
-              [{s.category}] {s.name} ({s.bookedCount}/{s.bookingLimit})
-            </option>
-          ))}
-        </select>
+        <div className="min-w-0 sm:flex-1">
+          <SearchableSelect
+            ariaLabel="Select session"
+            value={activeSession?.id ?? ""}
+            allowClear={false}
+            onChange={(nextId) => {
+              if (!nextId) return;
+              setSelectedSessionId(nextId);
+              setSelectedSlotFilter("all");
+            }}
+            placeholder="Search session..."
+            options={visibleSessions.map((s) => ({
+              value: s.id,
+              label: s.name,
+              badge: s.category,
+              subtitle: `${s.bookedCount}/${s.bookingLimit} booked`,
+              keywords: `${s.category} ${s.name}`,
+            }))}
+          />
+        </div>
 
         <div className="relative min-w-0 sm:w-64">
           <Search

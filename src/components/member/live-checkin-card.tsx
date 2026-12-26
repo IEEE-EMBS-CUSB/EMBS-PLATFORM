@@ -48,7 +48,7 @@ export function LiveCheckinCard({
       if (onCheckin) {
         res = await onCheckin(cleanCode, membershipId);
       } else {
-        res = await memberCheckinAction(cleanCode, membershipId);
+        res = await memberCheckinAction(cleanCode);
       }
 
       if (res.ok) {

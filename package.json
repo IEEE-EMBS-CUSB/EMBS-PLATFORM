@@ -22,7 +22,6 @@
   "dependencies": {
     "@base-ui/react": "^1.9.0",
     "@neon/config": "^1.14.5",
-    "@neon/env": "^2.1.8",
     "@neondatabase/serverless": "^1.2.1",
     "class-variance-authority": "^0.7.1",
     "cloudinary": "^2.11.0",
@@ -58,7 +57,8 @@
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "jsdom": "^31.0.1",
-    "shadcn": "^4.23.0",
+    "prettier": "^3.10.3",
+    "shadcn": "4.23.0",
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.15",
     "typescript": "^5",

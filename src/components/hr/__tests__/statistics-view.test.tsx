@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StatisticsView } from "@/components/hr/statistics-view";
 import type { AdminStatisticsDataset } from "@/lib/statistics-engine";
@@ -244,7 +244,12 @@ describe("StatisticsView Component", () => {
     expect(screen.getByText(/internal notes/i)).toBeInTheDocument();
 
     // Switching Status filter to Deactivated shows Former Member
-    await user.selectOptions(screen.getByLabelText(/filter by status/i), "inactive");
+    await user.click(screen.getByLabelText(/filter by status/i));
+    await user.click(
+      within(
+        screen.getByRole("listbox", { name: /filter by status/i })
+      ).getByRole("option", { name: /^deactivated$/i })
+    );
     expect(screen.getAllByText("Former Member").length).toBeGreaterThan(0);
     expect(screen.queryByText("Alice Mansour")).not.toBeInTheDocument();
 
@@ -253,8 +258,11 @@ describe("StatisticsView Component", () => {
     expect(screen.getAllByText("Alice Mansour").length).toBeGreaterThan(0);
 
     // Season switcher navigates to ?seasonId=...
-    const seasonSelect = screen.getByLabelText(/select season/i);
-    await user.selectOptions(seasonSelect, "s-archived");
+    const seasonSelect = screen.getByRole("combobox", {
+      name: /select season/i,
+    });
+    await user.click(seasonSelect);
+    await user.click(screen.getByRole("option", { name: /2025-2026|archived/i }));
     expect(pushMock).toHaveBeenCalledWith("/hr/statistics?seasonId=s-archived");
   });
 
@@ -319,9 +327,11 @@ describe("StatisticsView Component", () => {
     expect(screen.getAllByText("Karim Nabil").length).toBeGreaterThan(0);
 
     // Filter leaderboard to only members with warnings -> Bob Adel only
-    await user.selectOptions(
-      screen.getByLabelText(/filter leaderboard by warnings/i),
-      "with_warnings"
+    await user.click(screen.getByLabelText(/filter leaderboard by warnings/i));
+    await user.click(
+      within(
+        screen.getByRole("listbox", { name: /filter leaderboard by warnings/i })
+      ).getByRole("option", { name: /^with warnings$/i })
     );
     expect(screen.getAllByText("Bob Adel").length).toBeGreaterThan(0);
     expect(screen.queryByText("Karim Nabil")).not.toBeInTheDocument();

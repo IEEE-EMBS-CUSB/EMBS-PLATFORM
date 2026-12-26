@@ -162,7 +162,8 @@ describe("CommitteesRubricsView Component", () => {
 
     // Move Graphic Design from Creative to Operations
     const trackSelect = screen.getByLabelText(/assign track for graphic design/i);
-    await user.selectOptions(trackSelect, "trk-ops");
+    await user.click(trackSelect);
+    await user.click(screen.getByRole("option", { name: /^operations$/i }));
     expect(handleAssignTrack).toHaveBeenCalledWith("com-2", "trk-ops");
 
     // Rename Operations track

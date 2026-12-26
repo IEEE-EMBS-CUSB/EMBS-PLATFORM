@@ -132,7 +132,12 @@ describe("SeasonManagerView Component", () => {
     await user.type(maxBonusInput, "35");
 
     const modeSelect = screen.getByLabelText(/default completion mode/i);
-    await user.selectOptions(modeSelect, "hr_only");
+    await user.click(modeSelect);
+    await user.click(
+      within(
+        screen.getByRole("listbox", { name: /default completion mode/i })
+      ).getByRole("option", { name: /hr-only/i })
+    );
 
     await user.click(screen.getByRole("button", { name: /save season settings/i }));
 

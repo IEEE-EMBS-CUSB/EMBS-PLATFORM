@@ -172,7 +172,10 @@ describe("HR UI Salvage Regression Suite", () => {
     expect(screen.queryByText(/published & locked/i)).not.toBeInTheDocument();
 
     // Switching month must fetch that month's snapshot
-    await user.selectOptions(screen.getByRole("combobox"), "2026-09");
+    await user.click(
+      screen.getByRole("combobox", { name: /select publishing month/i })
+    );
+    await user.click(screen.getByRole("option", { name: /september 2026/i }));
     await waitFor(() => {
       expect(onLoadMonth).toHaveBeenCalledWith("2026-09");
     });

@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
+  getPublicApiHeaders,
+  getPublicCorsHeaders,
   isValidMonthKey,
-  PUBLIC_API_CORS_HEADERS,
-  PUBLIC_API_HEADERS,
   toPublicCommittee,
   toPublicLeaderboardEntry,
   toPublicPublishedMonth,
@@ -18,10 +18,10 @@ interface CommitteeStandingsRouteContext {
   params: Promise<{ slug: string }>;
 }
 
-export function OPTIONS() {
+export function OPTIONS(request?: NextRequest) {
   return new NextResponse(null, {
     status: 204,
-    headers: PUBLIC_API_CORS_HEADERS,
+    headers: getPublicCorsHeaders(request?.headers.get("origin")),
   });
 }
 
@@ -29,11 +29,12 @@ export async function GET(
   request: NextRequest,
   { params }: CommitteeStandingsRouteContext
 ) {
+  const corsHeaders = getPublicCorsHeaders(request.headers.get("origin"));
   const { slug } = await params;
   if (!slug || slug.length > 100) {
     return NextResponse.json(
       { error: "Published committee leaderboard not found." },
-      { status: 404, headers: PUBLIC_API_CORS_HEADERS }
+      { status: 404, headers: corsHeaders }
     );
   }
 
@@ -44,7 +45,7 @@ export async function GET(
     if (!isValidMonthKey(monthParam)) {
       return NextResponse.json(
         { error: "Invalid month format. Expected YYYY-MM." },
-        { status: 400, headers: PUBLIC_API_CORS_HEADERS }
+        { status: 400, headers: corsHeaders }
       );
     }
     requestedMonth = monthParam;
@@ -59,7 +60,7 @@ export async function GET(
   ) {
     return NextResponse.json(
       { error: "Invalid audience. Expected 'members' or 'attendees'." },
-      { status: 400, headers: PUBLIC_API_CORS_HEADERS }
+      { status: 400, headers: corsHeaders }
     );
   }
   const audience = audienceParam === "attendees" ? "attendees" : "members";
@@ -73,7 +74,7 @@ export async function GET(
   if (!leaderboard) {
     return NextResponse.json(
       { error: "Published committee leaderboard not found." },
-      { status: 404, headers: PUBLIC_API_CORS_HEADERS }
+      { status: 404, headers: corsHeaders }
     );
   }
 
@@ -87,6 +88,6 @@ export async function GET(
       committee: toPublicCommittee(leaderboard.committee),
       entries: leaderboard.entries.map(toPublicLeaderboardEntry),
     },
-    { status: 200, headers: PUBLIC_API_HEADERS }
+    { status: 200, headers: getPublicApiHeaders(request.headers.get("origin")) }
   );
 }

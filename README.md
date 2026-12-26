@@ -1,10 +1,10 @@
 # IEEE EMBS CUSB Platform
 
-Operations, member recognition, and portal system for the IEEE Engineering in Medicine and Biology Society (EMBS) Cairo University Student Branch (CUSB).
+Operations, member recognition, event management, and portal system for the IEEE Engineering in Medicine and Biology Society (EMBS) Cairo University Student Branch (CUSB).
 
-The platform is a database-backed Next.js 16 application running on PostgreSQL via Drizzle ORM. All chapter management (seasons, committee tracks, committees, scoring rubrics, roster memberships, live attendance check-ins, task and assignment delegation, grading, ledger overrides, member feedback, statistics, and monthly leaderboard publishing) runs through the `/hr` web UI without manual database edits.
+The platform is a database-backed Next.js 16 application running on PostgreSQL via Drizzle ORM. All chapter management (seasons, committee tracks, committees, roster memberships, live attendance check-ins, task and assignment delegation, grading, ledger overrides, member feedback, inquiries, statistics, monthly leaderboard publishing, and event campaigns) runs through the web UI without manual database edits.
 
-> **Live production database notice**: The Neon PostgreSQL instance now holds **real live chapter data** (`2026/2027` season onward). Never wipe, truncate, reset, or run `pnpm db:seed` against Neon. Point local development to Docker Postgres (`embs_portal`), keep tests on `embs_portal_test`, and treat all Neon schema changes as strictly forward-only migrations.
+> **Live production database notice**: The Neon PostgreSQL instance holds **real live chapter data** (`2026/2027` season onward). Never wipe, truncate, reset, or run `pnpm db:seed` against Neon. Point local development to Docker Postgres (`embs_portal`), keep tests on `embs_portal_test`, and treat all Neon schema changes as strictly forward-only migrations.
 
 ---
 
@@ -13,7 +13,7 @@ The platform is a database-backed Next.js 16 application running on PostgreSQL v
 - **Framework**: Next.js 16 (App Router, Turbopack, Server Actions, `src/proxy.ts`)
 - **Database**: PostgreSQL (Neon serverless WebSocket Pool in production, Postgres.js for local Docker) with Drizzle ORM
 - **UI**: Base UI (`@base-ui/react`), Lucide React, Tailwind CSS v4, Recharts (mobile-first down to 360px viewports)
-- **Auth & security**: Whitelist-only email or phone number + scrypt password login, HMAC-SHA256 signed `HttpOnly` cookies, live DB session revocation, Postgres-backed brute-force rate limiting, HTTP security headers, and SQL-layer privacy filtering for hidden HR notes
+- **Auth & security**: Whitelist-only email or phone number + scrypt password login, HMAC-SHA256 signed `HttpOnly` cookies, live DB session revocation, Postgres-backed brute-force rate limiting, HTTP security headers, origin-allowlisted public API CORS, and SQL-layer privacy filtering for hidden HR notes
 - **Testing**: Vitest, React Testing Library, jsdom against an isolated local Postgres test database (`embs_portal_test`)
 
 ---
@@ -43,9 +43,11 @@ pnpm dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
-### 3. Production launch & database transfer
+### 3. Production launch & database migrations
 
-See [docs/PRODUCTION_LAUNCH_RUNBOOK.md](./docs/PRODUCTION_LAUNCH_RUNBOOK.md) for preserving your current Neon showcase DB locally (`scripts/copy-remote-to-local.sh`), migrating a fresh production DB (`pnpm db:migrate`), and initializing the real chapter season + 12 committees + Master Admin (`pnpm db:bootstrap`).
+See [docs/PRODUCTION_LAUNCH_RUNBOOK.md](./docs/PRODUCTION_LAUNCH_RUNBOOK.md) for preserving a showcase DB locally (`scripts/copy-remote-to-local.sh`), migrating a fresh production DB (`pnpm db:migrate`), and initializing the real chapter season + committees + Master Admin (`pnpm db:bootstrap`).
+
+> **Database migration authoring note**: Migrations `0013`–`0022` and `0025`–`0028` were authored manually, so `drizzle/meta/` contains partial snapshots. Author all new schema changes **manually** as forward-only additive SQL files in `drizzle/00XX_*.sql` and register them in `drizzle/meta/_journal.json`. **Do not** run `drizzle-kit generate` against the partial snapshot history.
 
 ---
 
@@ -75,40 +77,71 @@ pnpm db:test:reset
 # Run all automated unit, component, and Postgres integration tests
 pnpm test
 
-# Lint, build, and typecheck
+# Lint, typecheck, format check, and build
 pnpm lint
-pnpm build
 pnpm typecheck
+pnpm format:check
+pnpm build
 ```
 
 ---
 
 ## Route map
 
-- **Public**:
-  - `/`: Chapter home page with live committee #1 leaders showcase
-  - `/leaderboards`: Monthly committee leaders across all active committees
-  - `/leaderboards/committees/[slug]`: Per-committee monthly standings
-  - `/leaderboards/history`: Published monthly leaderboard archive
+- **Public & read-only API**:
+  - Public home page and leaderboards are hosted on `https://embs.ieeecusb.org/` (`https://embs.ieeecusb.org/leaderboards`). Legacy `/leaderboards*` routes on this portal redirect there.
+  - `/api/public/leaderboards`, `/api/public/leaderboards/committees/[slug]`, `/api/public/leaderboards/history`: Read-only published leaderboard endpoints with origin-allowlisted CORS.
+  - `/api/public/contact`: Public contact inquiry submission endpoint.
+  - `/api/public/events/[slug]/*`: Public event availability, registration, ticket management, and booking endpoints.
+- **Public Events (`/e/*`)**:
+  - `/e/[slug]`: Event landing page.
+  - `/e/[slug]/register`: Public event registration form.
+  - `/e/[slug]/sessions`, `/e/[slug]/sessions/[sessionId]`, `/e/[slug]/workshops`: Session and workshop browsing and slot booking.
+  - `/e/[slug]/ticket/[id]`: Attendee QR ticket and booking management.
 - **Authentication & check-in**:
-  - `/login`: Whitelist-guarded credentials sign-in with mandatory first-login password setup
-  - `/checkin`: QR deep-link check-in handler
+  - `/`: Login-gated entry point redirecting unauthenticated users to `/login` and authenticated users to their role dashboard (`/hr`, `/member`, or `/attendee`).
+  - `/login`: Whitelist-guarded credentials sign-in with mandatory first-login password setup.
+  - `/access`: Context switcher for multi-hat accounts.
+  - `/checkin`: QR deep-link check-in handler.
 - **Operational portal (`/hr`)**:
-  - `/hr`: Role-scoped operational overview
-  - `/hr/seasons`: Season lifecycle and scoring/operational settings
-  - `/hr/committees`: Committee tracks, committees, and scoring rubrics
-  - `/hr/roster`: Whitelist management, CSV bulk import, role/committee assignment, and password resets
-  - `/hr/attendance`: Session creation, timed check-in windows, projector QR modal, and attendance sheets
-  - `/hr/tasks`: Assignment & task delegation (individual and group) and keyboard-first bulk grading
-  - `/hr/ledger`: Deterministic points ledger and manual adjustments
-  - `/hr/feedback`: Member recognitions, excused absences, official warnings, and hidden internal HR notes
-  - `/hr/publishing`: Monthly snapshot preview and immutable publish action
+  - `/hr`: Role-scoped operational overview.
+  - `/hr/seasons`: Season lifecycle and scoring/operational settings.
+  - `/hr/committees`: Committee tracks and committees.
+  - `/hr/roster`: Whitelist management, CSV bulk import, role/committee assignment, and password resets.
+  - `/hr/attendance`: Session creation, timed check-in windows, projector QR modal, and attendance sheets.
+  - `/hr/tasks`: Assignment & task delegation (individual and group) and keyboard-first bulk grading.
+  - `/hr/ledger`: Deterministic points ledger and manual adjustments.
+  - `/hr/feedback`: Member recognitions, excused absences, official warnings, and hidden internal HR notes.
+  - `/hr/publishing`: Monthly snapshot preview and immutable publish action.
+  - `/hr/statistics`: Chapter, track, and committee analytics with season-wide hidden leaderboard view.
+  - `/hr/inquiries`: Contact inquiry inbox and triage.
+- **Events administration (`/events-admin`)**:
+  - `/events-admin`: Event campaigns directory and creation.
+  - `/events-admin/[slug]`: Campaign management (attendees, sessions, organizers, staff, statistics/audit, settings).
+  - `/events-admin/[slug]/checkin`: Camera QR scanner for fast event & session check-in.
+  - `/events-admin/[slug]/attendees/[id]`: Attendee detail and approval view.
 - **Member portal (`/member`)**:
-  - `/member`: Live monthly standing, engagement tier, and recent deliverables/feedback
-  - `/member/performance`: Score breakdown and monthly trend history
-  - `/member/attendance`: Attendance history and live 6-digit check-in card
-  - `/member/assignments`: Deliverable link submission and rubric grades
-  - `/member/tasks`: HR task checklist
-  - `/member/feedback`: Published recognitions, notes, and official warnings
+  - `/member`: Live monthly standing, engagement tier, and recent deliverables/feedback.
+  - `/member/performance`: Score breakdown and monthly trend history.
+  - `/member/attendance`: Attendance history and live 6-digit check-in card.
+  - `/member/assignments`: Deliverable link submission and rubric grades.
+  - `/member/tasks`: HR task checklist.
+  - `/member/feedback`: Published recognitions, notes, and official warnings.
 - **Attendee portal (`/attendee`)**:
-  - `/attendee`, `/attendee/attendance`, `/attendee/assignments`: Isolated workshop/track view without member rankings or HR notes
+  - `/attendee`: Workshop cohort dashboard.
+  - `/attendee/performance`: Personal workshop score breakdown and history.
+  - `/attendee/attendance`: Workshop attendance history and live 6-digit check-in card.
+  - `/attendee/assignments`: Workshop deliverable submissions and grades.
+  - `/attendee/tasks`: Workshop cohort HR tasks.
+  - `/attendee/feedback`: Published workshop notices and feedback.
+
+---
+
+## Documentation
+
+- [docs/PROJECT_INTENT.md](./docs/PROJECT_INTENT.md) — authoritative product invariants, schema, role hierarchy, and brand policy.
+- [docs/EMBS-DESIGN-SPEC.md](./docs/EMBS-DESIGN-SPEC.md) — visual design specification.
+- [docs/EVENTS_MODULE_SPEC.md](./docs/EVENTS_MODULE_SPEC.md) — Events Management module spec.
+- [docs/EVENT_BRANDING_GUIDE.md](./docs/EVENT_BRANDING_GUIDE.md) — campaign image dimensions and safe zones.
+- [docs/PRODUCTION_LAUNCH_RUNBOOK.md](./docs/PRODUCTION_LAUNCH_RUNBOOK.md) — production launch runbook.
+- [docs/archive/](./docs/archive/) — completed one-off migration runbooks and historical RFCs.

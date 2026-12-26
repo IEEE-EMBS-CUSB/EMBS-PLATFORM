@@ -8,6 +8,7 @@ import {
   MemberCombobox,
   type MemberComboboxOption,
 } from "@/components/ui/member-combobox";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 
 export interface WorkshopInstructorRecord {
   id: string;
@@ -177,22 +178,23 @@ export function WorkshopInstructorsCard({
                 >
                   Committee
                 </label>
-                <select
+                <SearchableSelect
                   id="ws-inst-committee"
+                  ariaLabel="Committee"
+                  allowClear={false}
                   value={selectedCommitteeId}
-                  onChange={(e) => {
-                    setSelectedCommitteeId(e.target.value);
+                  onChange={(val) => {
+                    if (!val) return;
+                    setSelectedCommitteeId(val);
                     setSelectedMembershipId("");
                     setError(null);
                   }}
-                  className="h-10 w-full min-w-0 rounded-lg border border-border bg-white pl-3 pr-7 text-xs font-semibold text-[#002855] focus:outline-2 focus:outline-[#772583]"
-                >
-                  {committees.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
+                  placeholder="Search committee..."
+                  options={committees.map((c) => ({
+                    value: c.id,
+                    label: c.name,
+                  }))}
+                />
               </div>
             )}
             <div className="min-w-0 space-y-1">

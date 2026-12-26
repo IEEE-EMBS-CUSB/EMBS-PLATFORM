@@ -53,7 +53,7 @@ const EXTRA_DEV_ORIGINS = (process.env.ALLOWED_DEV_ORIGINS ?? "")
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
-  allowedDevOrigins: ["192.168.1.12", ...EXTRA_DEV_ORIGINS],
+  allowedDevOrigins: EXTRA_DEV_ORIGINS,
   serverExternalPackages: ["@electric-sql/pglite"],
   async headers() {
     return [

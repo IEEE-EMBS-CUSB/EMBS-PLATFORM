@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
-  PUBLIC_API_CORS_HEADERS,
-  PUBLIC_API_HEADERS,
+  getPublicApiHeaders,
+  getPublicCorsHeaders,
   toPublicHistoryItem,
 } from "@/lib/public-leaderboard-api";
 import {
@@ -9,14 +9,15 @@ import {
   getPublicSeasonLabel,
 } from "@/services/leaderboard.service";
 
-export function OPTIONS() {
+export function OPTIONS(request?: NextRequest) {
   return new NextResponse(null, {
     status: 204,
-    headers: PUBLIC_API_CORS_HEADERS,
+    headers: getPublicCorsHeaders(request?.headers.get("origin")),
   });
 }
 
 export async function GET(request?: NextRequest) {
+  const origin = request?.headers.get("origin");
   const audienceParam = request?.nextUrl.searchParams.get("audience") ?? null;
   if (
     audienceParam !== null &&
@@ -26,7 +27,7 @@ export async function GET(request?: NextRequest) {
   ) {
     return NextResponse.json(
       { error: "Invalid audience. Expected 'members' or 'attendees'." },
-      { status: 400, headers: PUBLIC_API_CORS_HEADERS }
+      { status: 400, headers: getPublicCorsHeaders(origin) }
     );
   }
   const audience = audienceParam === "attendees" ? "attendees" : "members";
@@ -41,6 +42,6 @@ export async function GET(request?: NextRequest) {
       seasonLabel,
       months: history.map(toPublicHistoryItem),
     },
-    { status: 200, headers: PUBLIC_API_HEADERS }
+    { status: 200, headers: getPublicApiHeaders(origin) }
   );
 }

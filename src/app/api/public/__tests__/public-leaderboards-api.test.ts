@@ -395,12 +395,16 @@ describe("GET /api/public/leaderboards/history", () => {
 });
 
 describe("CORS headers and OPTIONS preflight on /api/public/*", () => {
-  it("includes wildcard CORS headers on 200, 400, and 404 responses without credentials", async () => {
+  it("restricts CORS headers to allowed public origins on 200, 400, and 404 responses without credentials", async () => {
     const okRes = await getLeaderboards(
-      new NextRequest("http://localhost:3000/api/public/leaderboards")
+      new NextRequest("http://localhost:3000/api/public/leaderboards", {
+        headers: { origin: "https://events.embs.ieeecusb.org" },
+      })
     );
     const badReqRes = await getLeaderboards(
-      new NextRequest("http://localhost:3000/api/public/leaderboards?month=bad")
+      new NextRequest("http://localhost:3000/api/public/leaderboards?month=bad", {
+        headers: { origin: "https://evil.example.com" },
+      })
     );
     const notFoundRes = await getCommitteeStandings(
       new NextRequest(
@@ -410,8 +414,21 @@ describe("CORS headers and OPTIONS preflight on /api/public/*", () => {
     );
     const historyRes = await getHistory();
 
+    expect(okRes.headers.get("access-control-allow-origin")).toBe(
+      "https://events.embs.ieeecusb.org"
+    );
+    expect(badReqRes.headers.get("access-control-allow-origin")).toBe(
+      "https://embs.ieeecusb.org"
+    );
+    expect(notFoundRes.headers.get("access-control-allow-origin")).toBe(
+      "https://embs.ieeecusb.org"
+    );
+    expect(historyRes.headers.get("access-control-allow-origin")).toBe(
+      "https://embs.ieeecusb.org"
+    );
+
     for (const res of [okRes, badReqRes, notFoundRes, historyRes]) {
-      expect(res.headers.get("access-control-allow-origin")).toBe("*");
+      expect(res.headers.get("vary")).toBe("Origin");
       expect(res.headers.get("access-control-allow-methods")).toBe(
         "GET, OPTIONS"
       );
@@ -421,12 +438,19 @@ describe("CORS headers and OPTIONS preflight on /api/public/*", () => {
 
   it("responds 204 with CORS headers to OPTIONS preflight on all public routes", () => {
     for (const res of [
-      optionsLeaderboards(),
+      optionsLeaderboards(
+        new NextRequest("http://localhost:3000/api/public/leaderboards", {
+          headers: { origin: "https://embs.ieeecusb.org" },
+        })
+      ),
       optionsCommitteeStandings(),
       optionsHistory(),
     ]) {
       expect(res.status).toBe(204);
-      expect(res.headers.get("access-control-allow-origin")).toBe("*");
+      expect(res.headers.get("access-control-allow-origin")).toBe(
+        "https://embs.ieeecusb.org"
+      );
+      expect(res.headers.get("vary")).toBe("Origin");
       expect(res.headers.get("access-control-allow-methods")).toBe(
         "GET, OPTIONS"
       );

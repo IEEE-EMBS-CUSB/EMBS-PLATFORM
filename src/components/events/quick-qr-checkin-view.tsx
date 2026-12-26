@@ -25,6 +25,7 @@ import {
 } from "@/app/events-admin/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import { formatCairoSlotTime } from "@/lib/events-slots";
 import { formatDisplayDateTime } from "@/lib/format";
 import { formatPhoneDisplay } from "@/lib/phone";
@@ -399,26 +400,30 @@ export function QuickQrCheckInView({
         </div>
 
         {mode === "session" && sessions.length > 0 && (
-          <div className="space-y-1">
+          <div className="min-w-0 space-y-1">
             <label
               htmlFor="scan-session-select"
               className="block text-xs font-semibold text-[#002855]"
             >
               Active Session to Check Into
             </label>
-            <select
+            <SearchableSelect
               id="scan-session-select"
+              ariaLabel="Active Session to Check Into"
               value={selectedSessionId}
-              onChange={(e) => setSelectedSessionId(e.target.value)}
-              className="h-10 w-full rounded-md border border-input bg-background pl-3 pr-8 text-sm font-medium"
-            >
-              {sessions.map((s) => (
-                <option key={s.id} value={s.id}>
-                  [{s.category}] {s.name}
-                  {s.location ? ` · ${s.location}` : ""}
-                </option>
-              ))}
-            </select>
+              onChange={(val) => {
+                if (val) setSelectedSessionId(val);
+              }}
+              allowClear={false}
+              placeholder="Search session..."
+              options={sessions.map((s) => ({
+                value: s.id,
+                label: s.name,
+                badge: s.category,
+                subtitle: s.location ?? undefined,
+                keywords: `${s.category} ${s.name} ${s.location ?? ""}`,
+              }))}
+            />
           </div>
         )}
       </div>

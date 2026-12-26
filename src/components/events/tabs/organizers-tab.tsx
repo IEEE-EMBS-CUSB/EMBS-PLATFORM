@@ -9,7 +9,6 @@ import {
   Trash2,
   Upload,
   Utensils,
-  X,
 } from "lucide-react";
 import {
   addCampaignOrganizerAction,
@@ -20,6 +19,7 @@ import { PersonPicker } from "@/components/events/person-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Modal } from "@/components/ui/modal";
 import { cn } from "@/lib/utils";
 import type {
   AdminCampaignViewData,
@@ -352,59 +352,44 @@ export function OrganizersTab({
       </div>
 
       {/* Add Organizer Modal */}
-      {addOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Add organizer"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-        >
-          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border border-border bg-white p-5 shadow-xl sm:p-6">
-            <div className="flex items-center justify-between border-b border-border pb-3">
-              <h3 className="font-heading text-base font-bold text-[#002855]">
-                Add Organizer / Volunteer
-              </h3>
-              <button
-                type="button"
-                onClick={() => setAddOpen(false)}
-                className="rounded-md p-1 text-muted-foreground hover:bg-muted"
-                aria-label="Close"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
+      <Modal
+        open={addOpen}
+        onClose={() => setAddOpen(false)}
+        title="Add Organizer / Volunteer"
+        maxWidthClassName="max-w-lg"
+        ariaLabel="Add organizer"
+      >
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <button
+            type="button"
+            onClick={() => {
+              setMode("external");
+              setSelectedPersonId(null);
+            }}
+            className={cn(
+              "flex-1 rounded-md border px-3 py-2 text-xs font-semibold",
+              mode === "external"
+                ? "border-[#772583] bg-[#f5edf7] text-[#5a1b63]"
+                : "border-border text-muted-foreground"
+            )}
+          >
+            External Volunteer (No Account)
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode("member")}
+            className={cn(
+              "flex-1 rounded-md border px-3 py-2 text-xs font-semibold",
+              mode === "member"
+                ? "border-[#772583] bg-[#f5edf7] text-[#5a1b63]"
+                : "border-border text-muted-foreground"
+            )}
+          >
+            Existing Chapter Member
+          </button>
+        </div>
 
-            <div className="mt-4 flex gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setMode("external");
-                  setSelectedPersonId(null);
-                }}
-                className={cn(
-                  "flex-1 rounded-md border px-3 py-2 text-xs font-semibold",
-                  mode === "external"
-                    ? "border-[#772583] bg-[#f5edf7] text-[#5a1b63]"
-                    : "border-border text-muted-foreground"
-                )}
-              >
-                External Volunteer (No Account)
-              </button>
-              <button
-                type="button"
-                onClick={() => setMode("member")}
-                className={cn(
-                  "flex-1 rounded-md border px-3 py-2 text-xs font-semibold",
-                  mode === "member"
-                    ? "border-[#772583] bg-[#f5edf7] text-[#5a1b63]"
-                    : "border-border text-muted-foreground"
-                )}
-              >
-                Existing Chapter Member
-              </button>
-            </div>
-
-            <form onSubmit={handleAddSubmit} className="mt-4 space-y-3">
+        <form onSubmit={handleAddSubmit} className="mt-4 space-y-3">
               {mode === "member" && (
                 <div className="space-y-1.5">
                   <Label>Select Chapter Member</Label>
@@ -466,7 +451,7 @@ export function OrganizersTab({
                 </div>
               </div>
 
-              <div className="flex justify-end gap-2 pt-2">
+              <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
                 <Button
                   type="button"
                   variant="outline"
@@ -489,9 +474,7 @@ export function OrganizersTab({
                 </Button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </Modal>
     </div>
   );
 }

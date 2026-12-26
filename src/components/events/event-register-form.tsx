@@ -13,6 +13,7 @@ import { SearchableComboSelect } from "@/components/events/searchable-combo-sele
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import type {
   CampaignBrandingConfig,
   CustomFieldDefinition,
@@ -395,17 +396,20 @@ export function EventRegisterForm({
 
         <div className="min-w-0 space-y-1.5">
           <Label htmlFor="reg-gender">Gender *</Label>
-          <select
+          <SearchableSelect
             id="reg-gender"
+            ariaLabel="Gender"
             required
+            allowClear={false}
+            showSearchIcon={false}
             value={isMale}
-            onChange={(e) => setIsMale(e.target.value)}
-            className="h-10 w-full rounded-md border border-input bg-background pl-3 pr-8 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00629b]"
-          >
-            <option value="">Select gender...</option>
-            <option value="male">Male</option>
-            <option value="female">Female</option>
-          </select>
+            onChange={setIsMale}
+            placeholder="Select gender..."
+            options={[
+              { value: "male", label: "Male" },
+              { value: "female", label: "Female" },
+            ]}
+          />
         </div>
 
         {requiresNationalId && (
@@ -654,28 +658,32 @@ export function EventRegisterForm({
               }
 
               if (field.type === "select") {
+                const options = field.options ?? [];
                 return (
                   <div key={field.key} className="min-w-0 space-y-1.5">
                     <Label htmlFor={id}>{labelText}</Label>
-                    <select
+                    <SearchableSelect
                       id={id}
+                      ariaLabel={labelText}
                       required={Boolean(field.required)}
+                      showSearchIcon={options.length > 5}
                       value={String(customValues[field.key] ?? "")}
-                      onChange={(e) =>
+                      onChange={(val) =>
                         setCustomValues((prev) => ({
                           ...prev,
-                          [field.key]: e.target.value,
+                          [field.key]: val,
                         }))
                       }
-                      className="h-10 w-full rounded-md border border-input bg-background pl-3 pr-8 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00629b]"
-                    >
-                      <option value="">Select an option...</option>
-                      {(field.options ?? []).map((opt) => (
-                        <option key={opt} value={opt}>
-                          {opt}
-                        </option>
-                      ))}
-                    </select>
+                      options={options.map((opt) => ({
+                        value: opt,
+                        label: opt,
+                      }))}
+                      placeholder={
+                        options.length > 5
+                          ? "Search and select an option..."
+                          : "Select an option..."
+                      }
+                    />
                     {field.helpText && (
                       <p className="text-xs text-muted-foreground">
                         {field.helpText}

@@ -172,4 +172,52 @@ describe("HrShell Component", () => {
       rosterLinks.some((link) => link.getAttribute("aria-current") === "page")
     ).toBe(true);
   });
+
+  it("pins daily operational tabs in the mobile bottom bar and keeps rare governance tabs in More", () => {
+    for (const role of ["master_admin", "hr_admin"] as const) {
+      mockPathname = "/hr";
+      const { unmount } = render(
+        <HrShell currentUserRole={role} userName="Admin User">
+          <div>Content</div>
+        </HrShell>
+      );
+
+      const mobileNav = screen.getByRole("navigation", {
+        name: /mobile hr navigation/i,
+      });
+
+      const primaryLinks = within(mobileNav).getAllByRole("link");
+      expect(primaryLinks.map((link) => link.textContent)).toEqual([
+        "Home",
+        "Attend",
+        "Tasks",
+        "Roster",
+      ]);
+      expect(
+        within(mobileNav).queryByRole("link", { name: /seasons/i })
+      ).not.toBeInTheDocument();
+      expect(
+        within(mobileNav).queryByRole("link", { name: /teams|committees/i })
+      ).not.toBeInTheDocument();
+      expect(
+        within(mobileNav).getByRole("button", { name: /more modules/i })
+      ).toBeInTheDocument();
+
+      unmount();
+    }
+
+    mockPathname = "/hr/seasons";
+    render(
+      <HrShell currentUserRole="master_admin" userName="Admin User">
+        <div>Seasons Content</div>
+      </HrShell>
+    );
+
+    const mobileNav = screen.getByRole("navigation", {
+      name: /mobile hr navigation/i,
+    });
+    expect(
+      within(mobileNav).getByRole("button", { name: /more modules/i })
+    ).toHaveClass("font-semibold", "text-[#772583]");
+  });
 });

@@ -16,6 +16,7 @@ import { EmptyState } from "@/components/states/empty-state";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import { formatDisplayDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { ContactInquiryStatus } from "@/services/hr-ops/inquiries.service";
@@ -243,23 +244,25 @@ export function ContactInquiriesView({
                 className="pl-9"
               />
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0 sm:w-52">
               <label htmlFor="inquiry-topic-filter" className="sr-only">
                 Filter by topic
               </label>
-              <select
+              <SearchableSelect
                 id="inquiry-topic-filter"
+                ariaLabel="Filter by topic"
                 value={topicFilter}
-                onChange={(e) => setTopicFilter(e.target.value)}
-                className="h-9 w-full rounded-md border border-input bg-white px-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00629b]"
-              >
-                <option value="all">All Topics</option>
-                {availableTopics.map((topic) => (
-                  <option key={topic} value={topic}>
-                    {topic}
-                  </option>
-                ))}
-              </select>
+                clearValue="all"
+                onChange={(val) => setTopicFilter(val || "all")}
+                placeholder="All Topics"
+                options={[
+                  { value: "all", label: "All Topics" },
+                  ...availableTopics.map((topic) => ({
+                    value: topic,
+                    label: topic,
+                  })),
+                ]}
+              />
             </div>
           </div>
         </CardContent>

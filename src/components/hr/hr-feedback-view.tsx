@@ -16,12 +16,13 @@ import {
   Search,
   Sparkles,
   Trash2,
-  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { MemberCombobox } from "@/components/ui/member-combobox";
+import { Modal } from "@/components/ui/modal";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import {
   FEEDBACK_CATEGORY_META,
   FEEDBACK_CATEGORY_ORDER,
@@ -532,19 +533,23 @@ export function HrFeedbackView({
                   )}
 
                   {committees.length > 1 && (
-                    <select
-                      aria-label="Filter feedback by committee"
-                      value={committeeFilter}
-                      onChange={(e) => setCommitteeFilter(e.target.value)}
-                      className="h-9 min-w-0 max-w-full rounded-md border border-input bg-background px-2.5 text-xs font-semibold text-[#002855] shadow-xs focus-visible:outline-2 focus-visible:outline-[#00629b]"
-                    >
-                      <option value="all">All Committees</option>
-                      {committees.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="min-w-0 w-full sm:w-52">
+                      <SearchableSelect
+                        ariaLabel="Filter feedback by committee"
+                        value={committeeFilter}
+                        clearValue="all"
+                        onChange={(val) => setCommitteeFilter(val || "all")}
+                        placeholder="All Committees"
+                        options={[
+                          { value: "all", label: "All Committees" },
+                          ...committees.map((c) => ({
+                            value: c.id,
+                            label: c.name,
+                          })),
+                        ]}
+                        inputClassName="h-9 text-xs font-semibold"
+                      />
+                    </div>
                   )}
                 </div>
               )}
@@ -793,53 +798,33 @@ export function HrFeedbackView({
             : ctaMeta[selectedCategory];
 
           return (
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-label="Log Feedback or Official Warning"
-              onClick={(e) => {
-                if (e.target === e.currentTarget) setIsModalOpen(false);
-              }}
-              className="fixed inset-0 z-50 m-0! flex items-center justify-center bg-black/60 p-3 backdrop-blur-xs sm:p-4"
+            <Modal
+              open
+              onClose={() => setIsModalOpen(false)}
+              title={
+                editingItem
+                  ? `Edit Feedback · ${formatDisplayName(editingItem.memberName)}`
+                  : "Log Feedback"
+              }
+              description="Choose a category — visibility and action update automatically."
+              maxWidthClassName="max-w-lg"
+              headerClassName="bg-[#f8f9fb]"
+              bodyClassName="p-0"
+              ariaLabel="Log Feedback or Official Warning"
             >
-              <div className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-border bg-white shadow-2xl">
-                <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border/70 bg-[#f8f9fb] px-5 py-4 sm:px-6">
-                  <div className="min-w-0">
-                    <h2 className="font-heading text-lg font-extrabold text-[#002855]">
-                      {editingItem
-                        ? `Edit Feedback · ${formatDisplayName(editingItem.memberName)}`
-                        : "Log Feedback"}
-                    </h2>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      Choose a category — visibility and action update
-                      automatically.
-                    </p>
-                  </div>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    aria-label="Close modal"
-                    onClick={() => setIsModalOpen(false)}
-                    className="h-8 w-8 shrink-0 p-0"
-                  >
-                    <X className="h-4 w-4" aria-hidden="true" />
-                  </Button>
-                </div>
-
-                <form
-                  onSubmit={handleSaveEntry}
-                  className="flex min-h-0 flex-1 flex-col"
-                >
-                  <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-5 sm:px-6">
-                    {formError && (
-                      <div
-                        role="alert"
-                        className="rounded-lg border border-[#ba0c2f]/30 bg-[#ba0c2f]/10 p-2.5 text-xs font-semibold text-[#ba0c2f]"
-                      >
-                        {formError}
-                      </div>
-                    )}
+              <form
+                onSubmit={handleSaveEntry}
+                className="flex min-h-0 flex-1 flex-col"
+              >
+                <div className="space-y-4 px-4 py-4 sm:px-5 sm:py-5">
+                  {formError && (
+                    <div
+                      role="alert"
+                      className="rounded-lg border border-[#ba0c2f]/30 bg-[#ba0c2f]/10 p-2.5 text-xs font-semibold text-[#ba0c2f]"
+                    >
+                      {formError}
+                    </div>
+                  )}
 
                     {!editingItem && (
                       <div>
@@ -997,26 +982,25 @@ export function HrFeedbackView({
                     ) : null}
                   </div>
 
-                  <div className="flex shrink-0 items-center justify-end gap-2 border-t border-border/70 bg-[#f8f9fb] px-5 py-3.5 sm:px-6">
+                  <div className="flex shrink-0 flex-col-reverse gap-2 border-t border-border/70 bg-[#f8f9fb] px-4 py-3 sm:flex-row sm:items-center sm:justify-end sm:px-5">
                     <Button
                       type="button"
                       variant="outline"
                       onClick={() => setIsModalOpen(false)}
-                      className="h-9 px-4 text-xs font-semibold"
+                      className="h-9 w-full px-4 text-xs font-semibold sm:w-auto"
                     >
                       Cancel
                     </Button>
                     <Button
                       type="submit"
                       disabled={isSubmitting}
-                      className={`h-9 px-4 text-xs font-bold text-white ${cta.className}`}
+                      className={`h-9 w-full px-4 text-xs font-bold text-white sm:w-auto ${cta.className}`}
                     >
                       {isSubmitting ? "Saving..." : cta.label}
                     </Button>
                   </div>
                 </form>
-              </div>
-            </div>
+            </Modal>
           );
         })()}
     </div>

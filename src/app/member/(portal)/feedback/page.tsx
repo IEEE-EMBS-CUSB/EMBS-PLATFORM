@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { FeedbackList } from "@/components/data-display/feedback-list";
+import { PortalFeedbackView } from "@/components/portal/portal-feedback-view";
 import { MemberListLoadingState } from "@/components/states/loading-state";
 import { requireMemberSession } from "@/lib/portal-guards";
 import { getMemberFeedback } from "@/services/member.service";
@@ -15,17 +15,7 @@ async function MemberFeedbackContent() {
   const session = await requireMemberSession();
   const feedback = await getMemberFeedback(session.participantId);
 
-  return (
-    <div className="space-y-6">
-      <div className="border-b border-border pb-4">
-        <h1 className="font-heading text-2xl font-bold text-[#002855]">
-          Feedback
-        </h1>
-      </div>
-
-      <FeedbackList items={feedback} />
-    </div>
-  );
+  return <PortalFeedbackView items={feedback} />;
 }
 
 export default function MemberFeedbackPage() {

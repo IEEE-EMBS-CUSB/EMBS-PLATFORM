@@ -1,6 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import {
+  useEffect,
+  useState,
+} from "react";
 import {
   Check,
   CheckCircle,
@@ -15,15 +18,23 @@ import {
   RotateCcw,
   Settings2,
   Sliders,
-  Sparkles,
   Trash2,
   Trophy,
   X,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { SearchableSelect } from "@/components/ui/searchable-select";
+
+import { SeasonCloneModal } from "./seasons/season-clone-modal";
+import { SeasonCreateModal } from "./seasons/season-create-modal";
 import type { MembershipRole } from "@/lib/auth-helpers";
 import {
   canManageCommittees,
@@ -1183,29 +1194,39 @@ export function SeasonManagerView({
                       >
                         Default Completion Mode
                       </label>
-                      <select
-                        id="setting-task-completion-mode"
-                        disabled={settingsReadOnly}
-                        value={draftSettings.tasks.defaultCompletionMode}
-                        onChange={(e) =>
-                          setDraftSettings((prev) => ({
-                            ...prev,
-                            tasks: {
-                              ...prev.tasks,
-                              defaultCompletionMode: e.target
-                                .value as TaskCompletionMode,
+                      <div className="mt-1">
+                        <SearchableSelect
+                          id="setting-task-completion-mode"
+                          ariaLabel="Default Completion Mode"
+                          disabled={settingsReadOnly}
+                          allowClear={false}
+                          showSearchIcon={false}
+                          value={draftSettings.tasks.defaultCompletionMode}
+                          onChange={(val) => {
+                            if (!val) return;
+                            setDraftSettings((prev) => ({
+                              ...prev,
+                              tasks: {
+                                ...prev.tasks,
+                                defaultCompletionMode: val as TaskCompletionMode,
+                              },
+                            }));
+                          }}
+                          placeholder="Select completion mode..."
+                          options={[
+                            {
+                              value: "self_report",
+                              label: "Self-Report (Member or HR can check off)",
                             },
-                          }))
-                        }
-                        className="mt-1 flex h-9 w-full rounded-md border border-input bg-white px-3 text-xs font-semibold text-[#002855] focus-visible:outline-2 focus-visible:outline-[#772583] disabled:opacity-60"
-                      >
-                        <option value="self_report">
-                          Self-Report (Member or HR can check off)
-                        </option>
-                        <option value="hr_only">
-                          HR-Only (Only HR assigner can mark complete)
-                        </option>
-                      </select>
+                            {
+                              value: "hr_only",
+                              label:
+                                "HR-Only (Only HR assigner can mark complete)",
+                            },
+                          ]}
+                          inputClassName="h-9 text-xs font-semibold"
+                        />
+                      </div>
                     </div>
                   </div>
                 </section>
@@ -1847,226 +1868,34 @@ export function SeasonManagerView({
       )}
 
       {/* Create New Season Modal */}
-      {createModalOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="create-season-title"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setCreateModalOpen(false);
-          }}
-          className="fixed inset-0 z-50 m-0! flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
-        >
-          <div className="relative max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl border border-border bg-white p-6 shadow-xl">
-            <button
-              type="button"
-              aria-label="Close create season modal"
-              onClick={() => setCreateModalOpen(false)}
-              className="absolute right-4 top-4 rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
-
-            <h2
-              id="create-season-title"
-              className="font-heading text-lg font-bold text-[#002855]"
-            >
-              Create New Draft Season
-            </h2>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Starts in draft mode with default grading rules and Technical,
-              Creative, and Operations tracks ready to customize.
-            </p>
-
-            <form onSubmit={handleExecuteCreate} className="mt-4 space-y-4">
-              {createError && (
-                <div
-                  role="alert"
-                  className="rounded-lg bg-[#ba0c2f]/10 p-3 text-xs font-semibold text-[#ba0c2f]"
-                >
-                  {createError}
-                </div>
-              )}
-
-              <div>
-                <label
-                  htmlFor="create-season-name"
-                  className="block text-xs font-semibold text-[#002855]"
-                >
-                  Season Name
-                </label>
-                <Input
-                  id="create-season-name"
-                  type="text"
-                  required
-                  value={createName}
-                  onChange={(e) => setCreateName(e.target.value)}
-                  placeholder="e.g. Spring 2027"
-                  className="mt-1 h-10 text-sm"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label
-                    htmlFor="create-season-start"
-                    className="block text-xs font-semibold text-[#002855]"
-                  >
-                    Start Date
-                  </label>
-                  <Input
-                    id="create-season-start"
-                    type="date"
-                    required
-                    value={createStartDate}
-                    onChange={(e) => setCreateStartDate(e.target.value)}
-                    className="mt-1 h-10 text-sm"
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="create-season-end"
-                    className="block text-xs font-semibold text-[#002855]"
-                  >
-                    End Date (Optional)
-                  </label>
-                  <Input
-                    id="create-season-end"
-                    type="date"
-                    value={createEndDate}
-                    onChange={(e) => setCreateEndDate(e.target.value)}
-                    className="mt-1 h-10 text-sm"
-                  />
-                </div>
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setCreateModalOpen(false)}
-                  className="h-9 text-xs font-semibold"
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  disabled={isCreating}
-                  className="h-9 bg-[#772583] text-xs font-semibold text-white hover:bg-[#5a1b63]"
-                >
-                  {isCreating ? "Creating..." : "Create Draft Season"}
-                </Button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <SeasonCreateModal
+        open={createModalOpen}
+        onClose={() => setCreateModalOpen(false)}
+        onSubmit={handleExecuteCreate}
+        createName={createName}
+        onCreateNameChange={setCreateName}
+        createStartDate={createStartDate}
+        onCreateStartDateChange={setCreateStartDate}
+        createEndDate={createEndDate}
+        onCreateEndDateChange={setCreateEndDate}
+        createError={createError}
+        isCreating={isCreating}
+      />
 
       {/* Clone Season Modal Dialog */}
-      {cloneModalOpen && cloneTargetSeason && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="clone-dialog-title"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setCloneModalOpen(false);
-          }}
-          className="fixed inset-0 z-50 m-0! flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
-        >
-          <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl border border-border bg-white p-6 shadow-xl">
-            <div className="flex items-center gap-3 text-[#772583]">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#f5edf7]">
-                <Sparkles className="h-5 w-5" aria-hidden="true" />
-              </div>
-              <div>
-                <h2
-                  id="clone-dialog-title"
-                  className="font-heading text-lg font-bold text-[#002855]"
-                >
-                  Clone Season: {cloneTargetSeason.name}
-                </h2>
-                <p className="text-xs text-muted-foreground">
-                  Zero-code rollover for the upcoming academic year.
-                </p>
-              </div>
-            </div>
-
-            <p className="mt-4 text-xs leading-relaxed text-foreground/80">
-              This creates a new draft season and copies{" "}
-              <strong>
-                grading settings, committee tracks, and committees
-              </strong>{" "}
-              from <strong>{cloneTargetSeason.name}</strong>. Attendance and
-              score records are never copied so historical records remain
-              untouched.
-            </p>
-
-            <form onSubmit={handleExecuteClone} className="mt-5 space-y-4">
-              <div>
-                <label
-                  htmlFor="new-season-name"
-                  className="block text-xs font-semibold text-[#002855]"
-                >
-                  New Season Name
-                </label>
-                <Input
-                  id="new-season-name"
-                  type="text"
-                  required
-                  value={newSeasonName}
-                  onChange={(e) => setNewSeasonName(e.target.value)}
-                  placeholder="e.g. 2027-2028 or Fall 2027"
-                  className="mt-1.5 h-11 text-sm"
-                />
-              </div>
-
-              <label className="flex items-center gap-2 text-xs text-foreground">
-                <input
-                  type="checkbox"
-                  checked={includeRoster}
-                  onChange={(e) => setIncludeRoster(e.target.checked)}
-                  className="h-4 w-4 rounded border-border"
-                />
-                <span>
-                  Also carry over active roster memberships & director tracks
-                </span>
-              </label>
-
-              {cloneError && (
-                <div
-                  role="alert"
-                  className="rounded-lg bg-[#ba0c2f]/10 p-3 text-xs font-semibold text-[#ba0c2f]"
-                >
-                  {cloneError}
-                </div>
-              )}
-              {cloneSuccess && (
-                <div className="rounded-lg bg-[#ebf3f8] p-3 text-xs font-semibold text-[#00629b]">
-                  Season cloned successfully into draft!
-                </div>
-              )}
-
-              <div className="flex items-center justify-end gap-3 pt-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setCloneModalOpen(false)}
-                  className="h-10 text-xs font-semibold"
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  disabled={cloneSuccess || isCloning}
-                  className="h-10 bg-[#772583] text-xs font-semibold text-white hover:bg-[#5a1b63]"
-                >
-                  Create Cloned Season
-                </Button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <SeasonCloneModal
+        open={cloneModalOpen}
+        targetSeasonName={cloneTargetSeason?.name ?? null}
+        onClose={() => setCloneModalOpen(false)}
+        onSubmit={handleExecuteClone}
+        newSeasonName={newSeasonName}
+        onNewSeasonNameChange={setNewSeasonName}
+        includeRoster={includeRoster}
+        onIncludeRosterChange={setIncludeRoster}
+        cloneError={cloneError}
+        cloneSuccess={cloneSuccess}
+        isCloning={isCloning}
+      />
     </div>
   );
 }

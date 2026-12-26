@@ -10,10 +10,11 @@ import {
   Clock,
   Lock,
   Minus,
-  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ConfirmModal } from "@/components/ui/modal";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import {
   classifyPublishingMonthState,
   formatPublishingMonthLabel,
@@ -63,23 +64,6 @@ export function LeaderboardPublisherView({
     ...(initialMonthStatuses ?? {}),
     [initialSnapshot.month]: initialSnapshot.status,
   }));
-  const [prevInitialSnapshot, setPrevInitialSnapshot] =
-    useState(initialSnapshot);
-  const [prevInitialStatuses, setPrevInitialStatuses] =
-    useState(initialMonthStatuses);
-  if (
-    initialSnapshot !== prevInitialSnapshot ||
-    initialMonthStatuses !== prevInitialStatuses
-  ) {
-    setPrevInitialSnapshot(initialSnapshot);
-    setPrevInitialStatuses(initialMonthStatuses);
-    setSnapshot(initialSnapshot);
-    setSelectedMonth(initialSnapshot.month);
-    setMonthStatusMap({
-      ...(initialMonthStatuses ?? {}),
-      [initialSnapshot.month]: initialSnapshot.status,
-    });
-  }
   const [activeTab, setActiveTab] = useState<"leaders" | "committees">(
     "leaders"
   );
@@ -116,6 +100,7 @@ export function LeaderboardPublisherView({
   }, [availableMonths, selectedMonth, monthStatusMap, effectiveCurrentMonth]);
 
   const handleMonthChange = async (nextMonth: string) => {
+    if (nextMonth === selectedMonth && !errorMessage) return;
     setErrorMessage(null);
     setConfirmEarlyOpen(false);
     if (!onLoadMonth) {
@@ -261,19 +246,24 @@ export function LeaderboardPublisherView({
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <select
-            aria-label="Select publishing month"
-            value={selectedMonth}
-            disabled={isLoadingMonth}
-            onChange={(e) => handleMonthChange(e.target.value)}
-            className="h-10 w-full min-w-0 max-w-full rounded-md border border-input bg-white px-3 py-1 text-sm font-medium text-[#002855] shadow-xs focus-visible:outline-2 focus-visible:outline-[#00629b] sm:w-auto"
-          >
-            {availableMonths.map((m) => (
-              <option key={m} value={m}>
-                {formatOptionLabel(m)}
-              </option>
-            ))}
-          </select>
+          <div className="min-w-0 w-full sm:w-52">
+            <SearchableSelect
+              ariaLabel="Select publishing month"
+              value={selectedMonth}
+              allowClear={false}
+              showSearchIcon={false}
+              disabled={isLoadingMonth}
+              onChange={(val) => {
+                if (val) handleMonthChange(val);
+              }}
+              placeholder="Select month..."
+              options={availableMonths.map((m) => ({
+                value: m,
+                label: formatOptionLabel(m),
+                keywords: `${m} ${formatOptionLabel(m)}`,
+              }))}
+            />
+          </div>
 
           {phase === "due_review" ? (
             <Button
@@ -572,59 +562,23 @@ export function LeaderboardPublisherView({
       )}
 
       {/* Early Publish Confirmation Modal */}
-      {confirmEarlyOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Publish ${monthLabel} Early`}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setConfirmEarlyOpen(false);
-          }}
-          className="fixed inset-0 z-50 m-0! flex items-center justify-center bg-black/50 p-4"
-        >
-          <div className="w-full max-w-md rounded-xl border border-border bg-white p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b pb-3">
-              <h2 className="font-heading text-base font-bold text-[#002855]">
-                Publish {monthLabel} Early?
-              </h2>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                aria-label="Close early publish modal"
-                onClick={() => setConfirmEarlyOpen(false)}
-                className="h-8 w-8 p-0"
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </Button>
-            </div>
-            <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-              <strong>{monthLabel}</strong> has not ended yet. Publishing now
-              permanently freezes the public leaderboard snapshot for{" "}
-              {monthLabel}. Only proceed if all sessions, tasks, and
-              assignments for {monthLabel} are ready to publish.
-            </p>
-            <div className="mt-5 flex justify-end gap-2 border-t pt-4">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setConfirmEarlyOpen(false)}
-                className="h-9 text-xs font-semibold"
-              >
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                disabled={isPublishing}
-                onClick={executePublish}
-                className="h-9 bg-[#ba0c2f] px-4 text-xs font-semibold text-white hover:bg-[#9b0b27]"
-              >
-                {isPublishing ? "Publishing..." : "Confirm Publish Early"}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmModal
+        open={confirmEarlyOpen}
+        title={`Publish ${monthLabel} Early?`}
+        confirmLabel="Confirm Publish Early"
+        cancelLabel="Cancel"
+        variant="destructive"
+        isPending={isPublishing}
+        onConfirm={executePublish}
+        onCancel={() => setConfirmEarlyOpen(false)}
+      >
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          <strong>{monthLabel}</strong> has not ended yet. Publishing now
+          permanently freezes the public leaderboard snapshot for {monthLabel}.
+          Only proceed if all sessions, tasks, and assignments for {monthLabel}{" "}
+          are ready to publish.
+        </p>
+      </ConfirmModal>
     </div>
   );
 }

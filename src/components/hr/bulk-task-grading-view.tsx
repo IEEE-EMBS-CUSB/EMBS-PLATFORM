@@ -8,12 +8,18 @@ import {
   ExternalLink,
   Pencil,
   Trash2,
-  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { formatDisplayName, getFullNameTitle } from "@/lib/display-name";
+import { Modal } from "@/components/ui/modal";
+import {
+  formatDisplayName,
+  getFullNameTitle,
+} from "@/lib/display-name";
 import {
   formatCairoDateTimeLocal,
   formatDisplayDateTime,
@@ -691,35 +697,18 @@ export function BulkTaskGradingView({
           </div>
         )}
 
-        {editModalOpen && (
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label={`Edit ${isCheckableTask ? "Task" : "Assignment"}`}
-            onClick={(e) => {
-              if (e.target === e.currentTarget && !editSaving) {
-                setEditModalOpen(false);
-              }
-            }}
-            className="fixed inset-0 z-50 m-0! flex items-center justify-center bg-black/50 p-4"
-          >
-            <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border border-border bg-white p-6 shadow-xl">
-              <div className="flex items-center justify-between border-b pb-3">
-                <h3 className="font-heading text-base font-bold text-[#002855]">
-                  Edit {isCheckableTask ? "Task" : "Assignment"}
-                </h3>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  aria-label="Close modal"
-                  onClick={() => setEditModalOpen(false)}
-                  className="h-8 w-8 p-0"
-                >
-                  <X className="h-4 w-4" aria-hidden="true" />
-                </Button>
-              </div>
-              <form onSubmit={handleSaveTaskEdit} className="mt-4 space-y-3.5">
+        <Modal
+          open={editModalOpen}
+          onClose={() => {
+            if (!editSaving) setEditModalOpen(false);
+          }}
+          closeOnBackdrop={!editSaving}
+          closeOnEscape={!editSaving}
+          title={`Edit ${isCheckableTask ? "Task" : "Assignment"}`}
+          maxWidthClassName="max-w-lg"
+          ariaLabel={`Edit ${isCheckableTask ? "Task" : "Assignment"}`}
+        >
+          <form onSubmit={handleSaveTaskEdit} className="space-y-3.5">
                 {editError && (
                   <div
                     role="alert"
@@ -795,7 +784,7 @@ export function BulkTaskGradingView({
                     className="mt-1 w-full rounded-lg border border-input bg-white px-3 py-2 text-xs leading-relaxed text-foreground focus:outline-2 focus:outline-[#772583]"
                   />
                 </div>
-                <div className="flex justify-end gap-2 pt-2">
+                <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
                   <Button
                     type="button"
                     variant="outline"
@@ -814,9 +803,7 @@ export function BulkTaskGradingView({
                   </Button>
                 </div>
               </form>
-            </div>
-          </div>
-        )}
+        </Modal>
       </div>
     );
   };

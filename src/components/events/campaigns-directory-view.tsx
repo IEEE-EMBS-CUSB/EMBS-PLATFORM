@@ -12,12 +12,13 @@ import {
   QrCode,
   Settings2,
   Users,
-  X,
 } from "lucide-react";
 import { createCampaignAction } from "@/app/events-admin/actions";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Modal } from "@/components/ui/modal";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import type { CampaignStatus } from "@/db/schema/events";
 import { formatDisplayDateTime } from "@/lib/format";
 import {
@@ -184,28 +185,34 @@ export function CampaignsDirectoryView({
         </div>
 
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <div className="relative min-w-0">
+          <div className="relative min-w-0 sm:w-56">
             <label htmlFor="season-filter" className="sr-only">
               Filter by season
             </label>
-            <select
+            <SearchableSelect
               id="season-filter"
+              ariaLabel="Filter by season"
+              allowClear={false}
+              showSearchIcon={false}
               disabled={isPendingSeason}
               value={selectedSeasonFilter}
-              onChange={(e) => handleSeasonChange(e.target.value)}
-              className="h-10 w-full rounded-md border border-input bg-white pl-3 pr-8 text-sm font-medium text-[#002855] disabled:opacity-60 sm:w-52"
-            >
-              <option value="active">Active Season</option>
-              <option value="all">All Seasons</option>
-              {seasons.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name} ({s.status})
-                </option>
-              ))}
-            </select>
+              onChange={(val) => {
+                if (val) handleSeasonChange(val);
+              }}
+              placeholder="Active Season"
+              options={[
+                { value: "active", label: "Active Season" },
+                { value: "all", label: "All Seasons" },
+                ...seasons.map((s) => ({
+                  value: s.id,
+                  label: s.name,
+                  badge: s.status,
+                })),
+              ]}
+            />
             {isPendingSeason && (
               <Loader2
-                className="pointer-events-none absolute top-1/2 right-7 h-3.5 w-3.5 -translate-y-1/2 animate-spin text-[#772583]"
+                className="pointer-events-none absolute top-1/2 right-8 h-3.5 w-3.5 -translate-y-1/2 animate-spin text-[#772583]"
                 aria-hidden="true"
               />
             )}
@@ -417,29 +424,14 @@ export function CampaignsDirectoryView({
       )}
 
       {/* Create Campaign Modal */}
-      {modalOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Create event campaign"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-        >
-          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border border-border bg-white p-5 shadow-xl sm:p-6">
-            <div className="flex items-center justify-between border-b border-border pb-3">
-              <h2 className="font-heading text-lg font-bold text-[#002855]">
-                Create Event Campaign
-              </h2>
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                className="rounded-md p-1 text-muted-foreground hover:bg-muted"
-                aria-label="Close modal"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleCreate} className="mt-4 space-y-4">
+      <Modal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title="Create Event Campaign"
+        maxWidthClassName="max-w-lg"
+        ariaLabel="Create event campaign"
+      >
+        <form onSubmit={handleCreate} className="space-y-4">
               {error && (
                 <p
                   role="alert"
@@ -484,19 +476,22 @@ export function CampaignsDirectoryView({
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="min-w-0 space-y-1.5">
                   <Label htmlFor="new-camp-season">Season</Label>
-                  <select
+                  <SearchableSelect
                     id="new-camp-season"
+                    ariaLabel="Season"
+                    showSearchIcon={false}
                     value={seasonId}
-                    onChange={(e) => setSeasonId(e.target.value)}
-                    className="h-10 w-full rounded-md border border-input bg-background pl-3 pr-8 text-sm"
-                  >
-                    <option value="">No Season</option>
-                    {seasons.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name} ({s.status})
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setSeasonId}
+                    placeholder="No Season"
+                    options={[
+                      { value: "", label: "No Season" },
+                      ...seasons.map((s) => ({
+                        value: s.id,
+                        label: s.name,
+                        badge: s.status,
+                      })),
+                    ]}
+                  />
                 </div>
 
                 <div className="min-w-0 space-y-1.5">
@@ -626,7 +621,7 @@ export function CampaignsDirectoryView({
                 ))}
               </div>
 
-              <div className="flex justify-end gap-2 pt-2">
+              <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
                 <Button
                   type="button"
                   variant="outline"
@@ -647,9 +642,7 @@ export function CampaignsDirectoryView({
                 </Button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </Modal>
     </div>
   );
 }

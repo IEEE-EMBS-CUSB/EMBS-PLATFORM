@@ -171,6 +171,53 @@ export function getVisibleHrNavItems(
   });
 }
 
+export const HR_MOBILE_TAB_PRIORITY: readonly HrTabKey[] = [
+  "overview",
+  "attendance",
+  "tasks",
+  "roster",
+  "ledger",
+  "feedback",
+  "publishing",
+  "statistics",
+  "inquiries",
+  "committees",
+  "seasons",
+];
+
+export function partitionHrMobileNavItems(
+  visibleItems: readonly HrNavItem[],
+  maxPrimary = 4
+): { primaryMobileTabs: HrNavItem[]; overflowTabs: HrNavItem[] } {
+  if (visibleItems.length <= maxPrimary) {
+    return { primaryMobileTabs: [...visibleItems], overflowTabs: [] };
+  }
+
+  const byKey = new Map(visibleItems.map((item) => [item.key, item]));
+  const primaryMobileTabs: HrNavItem[] = [];
+  const primaryKeys = new Set<HrTabKey>();
+
+  for (const key of HR_MOBILE_TAB_PRIORITY) {
+    if (primaryMobileTabs.length >= maxPrimary) break;
+    const item = byKey.get(key);
+    if (item && !primaryKeys.has(item.key)) {
+      primaryMobileTabs.push(item);
+      primaryKeys.add(item.key);
+    }
+  }
+
+  for (const item of visibleItems) {
+    if (primaryMobileTabs.length >= maxPrimary) break;
+    if (!primaryKeys.has(item.key)) {
+      primaryMobileTabs.push(item);
+      primaryKeys.add(item.key);
+    }
+  }
+
+  const overflowTabs = visibleItems.filter((item) => !primaryKeys.has(item.key));
+  return { primaryMobileTabs, overflowTabs };
+}
+
 export function resolveHrTabFromPathname(pathname: string | null): HrTabKey {
   if (!pathname || pathname === "/hr") return "overview";
   const match = HR_NAV_ITEMS.find(

@@ -19,8 +19,9 @@ import {
   Ticket,
   Trash2,
   Utensils,
-  X,
 } from "lucide-react";
+import { Modal } from "@/components/ui/modal";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import {
   approveRegistrationAction,
   confirmRegistrationArrivalAction,
@@ -210,24 +211,41 @@ export function AttendeesTab({
               className="pl-9"
             />
           </div>
-          <select
-            aria-label="Filter attendees by status"
-            value={statusFilter}
-            onChange={(e) =>
-              setStatusFilter(e.target.value as typeof statusFilter)
-            }
-            className="h-10 w-full rounded-md border border-input bg-background pl-3 pr-8 text-sm sm:w-44"
-          >
-            <option value="all">All ({attendees.length})</option>
-            <option value="pending">
-              Pending ({attendees.length - approvedCount})
-            </option>
-            <option value="approved">Approved ({approvedCount})</option>
-            <option value="checked_in">Checked In ({confirmedCount})</option>
-            {campaign.hasCatering && (
-              <option value="catering">Catering ({cateringCount})</option>
-            )}
-          </select>
+          <div className="min-w-0 w-full sm:w-48">
+            <SearchableSelect
+              ariaLabel="Filter attendees by status"
+              value={statusFilter}
+              clearValue="all"
+              showSearchIcon={false}
+              onChange={(val) =>
+                setStatusFilter((val || "all") as typeof statusFilter)
+              }
+              placeholder="All"
+              options={[
+                { value: "all", label: `All (${attendees.length})` },
+                {
+                  value: "pending",
+                  label: `Pending (${attendees.length - approvedCount})`,
+                },
+                {
+                  value: "approved",
+                  label: `Approved (${approvedCount})`,
+                },
+                {
+                  value: "checked_in",
+                  label: `Checked In (${confirmedCount})`,
+                },
+                ...(campaign.hasCatering
+                  ? [
+                      {
+                        value: "catering",
+                        label: `Catering (${cateringCount})`,
+                      },
+                    ]
+                  : []),
+              ]}
+            />
+          </div>
         </div>
 
         {permissions.canExport && (
@@ -567,34 +585,21 @@ export function AttendeesTab({
       </div>
 
       {/* Inspect & Review Modal */}
-      {inspecting && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Inspect ${inspecting.name}`}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-        >
-          <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-xl border border-border bg-white p-5 shadow-xl sm:p-6">
-            <div className="flex items-start justify-between gap-2 border-b border-border pb-3">
-              <div>
-                <h3 className="font-heading text-lg font-bold text-[#002855]">
-                  {inspecting.name}
-                </h3>
-                <p className="text-xs text-muted-foreground">
-                  Registered {formatDisplayDateTime(inspecting.createdAt)}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setInspecting(null)}
-                className="rounded-md p-1 text-muted-foreground hover:bg-muted"
-                aria-label="Close modal"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="mt-4 space-y-4 text-sm">
+      <Modal
+        open={Boolean(inspecting)}
+        onClose={() => setInspecting(null)}
+        title={inspecting?.name ?? ""}
+        description={
+          inspecting
+            ? `Registered ${formatDisplayDateTime(inspecting.createdAt)}`
+            : undefined
+        }
+        maxWidthClassName="max-w-xl"
+        mobileSheet
+        ariaLabel={inspecting ? `Inspect ${inspecting.name}` : "Inspect attendee"}
+      >
+        {inspecting && (
+            <div className="space-y-4 text-sm">
               <div className="grid gap-2 rounded-lg bg-[#f8f9fb] p-3 text-xs sm:grid-cols-2">
                 <p><strong>Email:</strong> {inspecting.email}</p>
                 <p><strong>Phone:</strong> {formatPhoneDisplay(inspecting.phone)}</p>
@@ -863,26 +868,25 @@ export function AttendeesTab({
                 </div>
               </div>
             </div>
-          </div>
-        </div>
-      )}
+        )}
+      </Modal>
 
       {/* Reject & Delete Modal */}
-      {rejectTarget && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Reject registration"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-        >
-          <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl border border-border bg-white p-5 shadow-xl">
-            <div className="flex items-center gap-2 text-[#ba0c2f]">
-              <AlertTriangle className="h-5 w-5 shrink-0" />
-              <h3 className="font-heading text-base font-bold">
-                Reject &amp; Delete Registration
-              </h3>
-            </div>
-            <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+      <Modal
+        open={Boolean(rejectTarget)}
+        onClose={() => setRejectTarget(null)}
+        title={
+          <span className="flex items-center gap-2 text-[#ba0c2f]">
+            <AlertTriangle className="h-5 w-5 shrink-0" />
+            <span>Reject &amp; Delete Registration</span>
+          </span>
+        }
+        maxWidthClassName="max-w-md"
+        ariaLabel="Reject registration"
+      >
+        {rejectTarget && (
+          <div>
+            <p className="text-xs leading-relaxed text-muted-foreground">
               This removes <strong>{rejectTarget.name}</strong> ({rejectTarget.email})
               and cleans up uploaded images so they can re-register cleanly. The
               rejection is recorded permanently in the Audit Log.
@@ -909,7 +913,7 @@ export function AttendeesTab({
                 <span>Email rejection notice with re-registration link</span>
               </label>
             </div>
-            <div className="mt-5 flex justify-end gap-2">
+            <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <Button
                 variant="outline"
                 size="sm"
@@ -931,8 +935,8 @@ export function AttendeesTab({
               </Button>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </Modal>
     </div>
   );
 }

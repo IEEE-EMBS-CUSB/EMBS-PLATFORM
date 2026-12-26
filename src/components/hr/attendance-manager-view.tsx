@@ -1,9 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import Image from "next/image";
 import {
-  AlertTriangle,
   CalendarClock,
   CheckCircle2,
   ClipboardList,
@@ -26,19 +31,26 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import {
   MemberMultiCombobox,
   type MemberComboboxOption,
 } from "@/components/ui/member-combobox";
 import QRCode from "qrcode";
-import type { MembershipRole } from "@/lib/auth-helpers";
+
 import { buildCheckinQrUrl } from "@/lib/checkin-url";
-import { formatDisplayName, getFullNameTitle } from "@/lib/display-name";
-import { formatCairoDateTimeLocal, parseTaskDueAt } from "@/lib/format";
 import {
-  isEligibleSessionInstructor,
+  formatDisplayName,
+  getFullNameTitle,
+} from "@/lib/display-name";
+import { parseTaskDueAt } from "@/lib/format";
+import {
   isSlideDeckRequiredForRole,
   isWebConferencingRequiredForRole,
 } from "@/lib/permissions";
@@ -47,7 +59,6 @@ import { SessionResourceLinks } from "@/components/data-display/session-resource
 import {
   DEFAULT_SEASON_SETTINGS,
   getAttendanceScoringForMode,
-  type SeasonAttendanceSettings,
   type SessionMode,
 } from "@/lib/season-settings";
 import {
@@ -61,355 +72,38 @@ import {
   type CheckinOpenOptions,
   type CreateSessionInput,
   type CreateSessionResult,
-  type InstructorCandidate,
   type SessionAttendanceStatus,
-  type SessionInstructorSummary,
   type SessionRosterRow,
   type UpdateSessionInput,
 } from "@/app/hr/attendance/actions";
 
-export interface SessionItem {
-  id: string;
-  title: string;
-  committeeId?: string | null;
-  committeeName: string;
-  audience?: OperationalAudience;
-  startsAt: Date;
-  checkinOpen: boolean;
-  checkinCode: string | null;
-  checkinStartsAt?: Date | null;
-  checkinEndsAt?: Date | null;
-  punctualityStartsAt?: Date | null;
-  punctualityCutoffMinutes?: number;
-  basePoints: number;
-  punctualityBonus: number;
-  sessionMode?: SessionMode;
-  slideDeckUrl?: string | null;
-  webConferencingUrl?: string | null;
-  locationUrl?: string | null;
-  locationAddress?: string | null;
-  instructors?: SessionInstructorSummary[];
-  attendanceCount: number;
-}
-
-export interface CommitteeRef {
-  id: string;
-  name: string;
-}
-
 import type { OperationalAudience } from "@/db/schema";
+import { SearchableSelect } from "@/components/ui/searchable-select";
+import { PunctualityModal } from "./attendance/punctuality-modal";
+import {
+  ALL_STATUSES,
+  STATUS_META,
+  formatExactTimestamp,
+  formatFullSessionDateTime,
+  formatRemainingCountdown,
+  formatRoleTag,
+  formatSessionDateTime,
+  getLocalDatetimeInputValue,
+  getSessionQuickTimePresets,
+  getSessionStateAt,
+  isPastPunctualityCutoff,
+  selectEligibleInstructorOptions,
+  type AttendanceManagerViewProps,
+  type SessionItem,
+  type SessionLifecycleState,
+} from "./attendance/types";
 
-interface AttendanceManagerViewProps {
-  sessions: SessionItem[];
-  currentUserId?: string | null;
-  currentUserRole?: MembershipRole;
-  currentUserCommitteeId?: string | null;
-  currentUserCommitteeName?: string | null;
-  audience?: OperationalAudience;
-  allowedAudiences?: readonly OperationalAudience[];
-  isAttendeeInstructor?: boolean;
-  attendeeInstructorMembershipIds?: string[];
-  committees?: CommitteeRef[];
-  instructorCandidates?: InstructorCandidate[];
-  attendanceDefaults?: SeasonAttendanceSettings;
-  onCreateSession?: (
-    input: CreateSessionInput
-  ) => Promise<CreateSessionResult | unknown>;
-  onUpdateSession?: (
-    input: UpdateSessionInput
-  ) => Promise<CreateSessionResult | unknown>;
-  onDeleteSession?: (
-    sessionId: string
-  ) => Promise<{ ok: boolean; error?: string } | unknown>;
-  onToggleCheckin?: (
-    sessionId: string,
-    open: boolean,
-    windowMinutes?: number,
-    options?: CheckinOpenOptions
-  ) => Promise<CreateSessionResult | unknown>;
-  onExtendCheckin?: (
-    sessionId: string,
-    extraMinutes?: number,
-    options?: CheckinOpenOptions
-  ) => Promise<{
-    ok: boolean;
-    error?: string;
-    checkinCode?: string | null;
-    checkinStartsAt?: Date | null;
-    checkinEndsAt?: Date | null;
-    punctualityStartsAt?: Date | null;
-  }>;
-  onLoadSessionRoster?: (sessionId: string) => Promise<{
-    ok: boolean;
-    error?: string;
-    roster?: SessionRosterRow[];
-  }>;
-  onSetMemberAttendance?: (input: {
-    sessionId: string;
-    membershipId: string;
-    status: SessionAttendanceStatus;
-    overrideReason?: string;
-  }) => Promise<{
-    ok: boolean;
-    error?: string;
-    pointsAwarded?: number;
-    status?: SessionAttendanceStatus;
-    statusUpdatedAt?: string;
-  }>;
-}
-
-type SessionLifecycleState = "scheduled" | "live" | "closed";
-
-function getSessionStateAt(
-  sess: SessionItem,
-  nowMs: number
-): SessionLifecycleState {
-  if (!sess.checkinOpen) return "closed";
-  if (
-    sess.checkinEndsAt &&
-    new Date(sess.checkinEndsAt).getTime() <= nowMs
-  ) {
-    return "closed";
-  }
-  if (
-    sess.checkinStartsAt &&
-    new Date(sess.checkinStartsAt).getTime() > nowMs
-  ) {
-    return "scheduled";
-  }
-  return "live";
-}
-
-function formatRemainingCountdown(
-  targetAt: Date | null | undefined,
-  nowMs: number
-): string | null {
-  if (!targetAt) return null;
-  const remainingSec = Math.max(
-    0,
-    Math.floor((new Date(targetAt).getTime() - nowMs) / 1000)
-  );
-  if (remainingSec <= 0) return "00:00";
-  const days = Math.floor(remainingSec / 86400);
-  const hours = Math.floor((remainingSec % 86400) / 3600);
-  const mins = Math.floor((remainingSec % 3600) / 60);
-  const secs = remainingSec % 60;
-  if (days > 0) {
-    return `${days}d ${hours}h`;
-  }
-  if (hours > 0) {
-    return `${hours}:${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
-  }
-  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
-}
-
-function formatSessionDateTime(date: Date | null | undefined): string {
-  if (!date) return "";
-  return new Date(date).toLocaleString("en-US", {
-    timeZone: "Africa/Cairo",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
-
-function formatFullSessionDateTime(date: Date | null | undefined): string {
-  if (!date) return "Not scheduled";
-  const d = new Date(date);
-  if (Number.isNaN(d.getTime())) return "Not scheduled";
-  return d.toLocaleString("en-US", {
-    timeZone: "Africa/Cairo",
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
-
-function formatExactTimestamp(iso: string | null | undefined): string {
-  if (!iso) return "Not recorded";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "Not recorded";
-  return d.toLocaleString("en-US", {
-    timeZone: "Africa/Cairo",
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    second: "2-digit",
-  });
-}
-
-function isPastPunctualityCutoff(
-  sess: SessionItem,
-  nowMs: number,
-  defaultCutoffMinutes: number
-): boolean {
-  const cutoffMins = sess.punctualityCutoffMinutes ?? defaultCutoffMinutes;
-  const anchor = new Date(sess.punctualityStartsAt ?? sess.startsAt);
-  if (Number.isNaN(anchor.getTime())) return false;
-  return nowMs > anchor.getTime() + cutoffMins * 60_000;
-}
-
-function getLocalDatetimeInputValue(date: Date = new Date()): string {
-  return formatCairoDateTimeLocal(date);
-}
-
-export interface SessionQuickTimePreset {
-  key: "now" | "slot1" | "slot2";
-  label: string;
-  value: string;
-}
-
-/**
- * Builds "Starts now" plus the next two upcoming 30-minute boundary slots in Cairo time.
- * Example: at 6:43 PM (floored to 6:30 PM), returns Starts now, 7:00 PM, and 7:30 PM.
- */
-export function getSessionQuickTimePresets(
-  nowMs: number
-): SessionQuickTimePreset[] {
-  const halfHourMs = 30 * 60_000;
-  const floorMs = Math.floor(nowMs / halfHourMs) * halfHourMs;
-  const slot1Date = new Date(floorMs + halfHourMs);
-  const slot2Date = new Date(floorMs + halfHourMs * 2);
-  const formatSlotLabel = (d: Date) =>
-    d.toLocaleTimeString("en-US", {
-      timeZone: "Africa/Cairo",
-      hour: "numeric",
-      minute: "2-digit",
-    });
-
-  return [
-    {
-      key: "now",
-      label: "Starts now",
-      value: formatCairoDateTimeLocal(new Date(nowMs)),
-    },
-    {
-      key: "slot1",
-      label: formatSlotLabel(slot1Date),
-      value: formatCairoDateTimeLocal(slot1Date),
-    },
-    {
-      key: "slot2",
-      label: formatSlotLabel(slot2Date),
-      value: formatCairoDateTimeLocal(slot2Date),
-    },
-  ];
-}
-
-const STATUS_META: Record<
-  SessionAttendanceStatus,
-  { label: string; shortKey: string; activeClass: string; badgeClass: string }
-> = {
-  on_time: {
-    label: "On Time",
-    shortKey: "O",
-    activeClass: "bg-[#1e6b0a] text-white border-[#1e6b0a]",
-    badgeClass: "bg-[#78be20]/15 text-[#1e6b0a]",
-  },
-  late: {
-    label: "Late",
-    shortKey: "L",
-    activeClass: "bg-[#b45309] text-white border-[#b45309]",
-    badgeClass: "bg-[#ffc627]/25 text-[#92400e]",
-  },
-  excused: {
-    label: "Excused",
-    shortKey: "E",
-    activeClass: "bg-[#00629b] text-white border-[#00629b]",
-    badgeClass: "bg-[#00629b]/15 text-[#00629b]",
-  },
-  absent: {
-    label: "Absent",
-    shortKey: "A",
-    activeClass: "bg-[#ba0c2f] text-white border-[#ba0c2f]",
-    badgeClass: "bg-[#ba0c2f]/10 text-[#ba0c2f]",
-  },
-};
-
-const ALL_STATUSES: SessionAttendanceStatus[] = [
-  "on_time",
-  "late",
-  "excused",
-  "absent",
-];
-
-function formatRoleTag(role: string): string {
-  switch (role) {
-    case "master_admin":
-      return "Admin";
-    case "director":
-      return "Director";
-    case "hr_admin":
-      return "HR Head";
-    case "hr_member":
-      return "HR";
-    case "committee_head":
-      return "Head";
-    case "attendee":
-      return "Attendee";
-    default:
-      return "Member";
-  }
-}
-
-const ROLE_PRIORITY: Record<MembershipRole, number> = {
-  master_admin: 1,
-  director: 2,
-  hr_admin: 3,
-  committee_head: 4,
-  hr_member: 5,
-  member: 6,
-  attendee: 7,
-};
-
-function selectEligibleInstructorOptions(
-  candidates: readonly InstructorCandidate[],
-  committeeId: string | null,
-  hrCommitteeId?: string | null,
-  audience: OperationalAudience = "members",
-  attendeeInstructorMembershipIds?: ReadonlySet<string> | null
-): MemberComboboxOption[] {
-  const bestByPerson = new Map<string, InstructorCandidate>();
-  for (const cand of candidates) {
-    if (
-      !isEligibleSessionInstructor(
-        {
-          id: cand.membershipId,
-          role: cand.role,
-          committeeId: cand.committeeId,
-          isActive: cand.isActive,
-        },
-        committeeId,
-        hrCommitteeId,
-        { audience, attendeeInstructorMembershipIds }
-      )
-    ) {
-      continue;
-    }
-    const existing = bestByPerson.get(cand.personId);
-    if (
-      !existing ||
-      ROLE_PRIORITY[cand.role] < ROLE_PRIORITY[existing.role]
-    ) {
-      bestByPerson.set(cand.personId, cand);
-    }
-  }
-
-  return Array.from(bestByPerson.values()).map((c) => ({
-    id: c.membershipId,
-    fullName: c.fullName,
-    email: c.email,
-    phoneNumber: c.phoneNumber,
-    committeeName: c.committeeName ?? undefined,
-    roleLabel: formatRoleTag(c.role),
-  }));
-}
+export {
+  getSessionQuickTimePresets,
+  type CommitteeRef,
+  type SessionItem,
+  type SessionQuickTimePreset,
+} from "./attendance/types";
 
 export function AttendanceManagerView({
   sessions,
@@ -1644,23 +1338,32 @@ export function AttendanceManagerView({
                     >
                       Committee
                     </label>
-                    <select
-                      id="session-committee-select"
-                      value={newCommitteeId}
-                      onChange={(e) => handleCommitteeChange(e.target.value)}
-                      className="mt-1.5 flex h-10 w-full min-w-0 rounded-xl border border-border bg-white pl-3 pr-7 text-xs font-semibold text-[#002855] focus:outline-2 focus:outline-[#772583]"
-                    >
-                      <option value="">
-                        {activeModalAudience === "attendees"
-                          ? "All Workshops (Branch-wide Attendees)"
-                          : "Branch-wide (All Members)"}
-                      </option>
-                      {committees.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="mt-1.5">
+                      <SearchableSelect
+                        id="session-committee-select"
+                        ariaLabel="Committee"
+                        value={newCommitteeId}
+                        onChange={handleCommitteeChange}
+                        placeholder={
+                          activeModalAudience === "attendees"
+                            ? "All Workshops (Branch-wide Attendees)"
+                            : "Branch-wide (All Members)"
+                        }
+                        options={[
+                          {
+                            value: "",
+                            label:
+                              activeModalAudience === "attendees"
+                                ? "All Workshops (Branch-wide Attendees)"
+                                : "Branch-wide (All Members)",
+                          },
+                          ...committees.map((c) => ({
+                            value: c.id,
+                            label: c.name,
+                          })),
+                        ]}
+                      />
+                    </div>
                   </div>
                 )}
 
@@ -2038,20 +1741,25 @@ export function AttendanceManagerView({
                         >
                           Check-in Window
                         </label>
-                        <select
-                          id="session-window-select"
-                          value={newWindowMinutes}
-                          onChange={(e) =>
-                            setNewWindowMinutes(parseInt(e.target.value, 10))
-                          }
-                          className="mt-1 flex h-9 w-full min-w-0 rounded-lg border border-border bg-white pl-2.5 pr-7 text-xs font-semibold text-[#002855] focus:outline-2 focus:outline-[#772583]"
-                        >
-                          {windowSelectOptions.map((mins) => (
-                            <option key={mins} value={mins}>
-                              {mins === 120 ? "2 Hours" : `${mins} Minutes`}
-                            </option>
-                          ))}
-                        </select>
+                        <div className="mt-1">
+                          <SearchableSelect
+                            id="session-window-select"
+                            ariaLabel="Check-in Window"
+                            allowClear={false}
+                            showSearchIcon={false}
+                            value={String(newWindowMinutes)}
+                            onChange={(val) => {
+                              if (val) setNewWindowMinutes(parseInt(val, 10));
+                            }}
+                            placeholder="Select window..."
+                            options={windowSelectOptions.map((mins) => ({
+                              value: String(mins),
+                              label:
+                                mins === 120 ? "2 Hours" : `${mins} Minutes`,
+                            }))}
+                            inputClassName="h-9 text-xs font-semibold"
+                          />
+                        </div>
                       </div>
 
                       <div className="min-w-0">
@@ -2190,20 +1898,23 @@ export function AttendanceManagerView({
             )}
 
             {committees.length > 1 && (
-              <select
-                aria-label="Filter sessions by committee"
-                value={committeeFilter}
-                onChange={(e) => setCommitteeFilter(e.target.value)}
-                className="h-9 min-w-0 max-w-full rounded-lg border border-border bg-white px-2.5 text-xs font-semibold text-[#002855] shadow-xs focus:outline-2 focus:outline-[#772583]"
-              >
-                <option value="all">All Committees</option>
-                <option value="branch_wide">Branch-wide</option>
-                {committees.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+              <div className="min-w-0 w-full sm:w-56">
+                <SearchableSelect
+                  ariaLabel="Filter sessions by committee"
+                  value={committeeFilter}
+                  clearValue="all"
+                  onChange={(val) => setCommitteeFilter(val || "all")}
+                  placeholder="All Committees"
+                  options={[
+                    { value: "all", label: "All Committees" },
+                    { value: "branch_wide", label: "Branch-wide" },
+                    ...committees.map((c) => ({
+                      value: c.id,
+                      label: c.name,
+                    })),
+                  ]}
+                />
+              </div>
             )}
           </div>
           <span className="text-xs text-muted-foreground tabular-nums">
@@ -3282,77 +2993,12 @@ export function AttendanceManagerView({
       )}
 
       {/* Punctuality Cutoff Choice Modal when re-opening a delayed or past session */}
-      {pendingReopenPrompt && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Punctuality Cutoff Has Passed"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setPendingReopenPrompt(null);
-          }}
-          className="fixed inset-0 z-50 m-0! flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
-        >
-          <div className="relative max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-border bg-white p-6 shadow-2xl">
-            <button
-              type="button"
-              aria-label="Cancel re-open"
-              onClick={() => setPendingReopenPrompt(null)}
-              className="absolute right-4 top-4 rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
-
-            <div className="flex items-start gap-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#ffc627]/25 text-[#92400e]">
-                <AlertTriangle className="h-5 w-5" aria-hidden="true" />
-              </div>
-              <div>
-                <h2 className="font-heading text-lg font-extrabold text-[#002855]">
-                  Punctuality Cutoff Has Passed
-                </h2>
-                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                  The punctuality window for{" "}
-                  <span className="font-semibold text-foreground">
-                    {pendingReopenPrompt.session.title}
-                  </span>{" "}
-                  has already ended. Choose how attendees checking in during
-                  this {pendingReopenPrompt.minutes}-minute window should be
-                  scored:
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-5 flex flex-col gap-2">
-              <Button
-                type="button"
-                onClick={() => confirmPendingReopen(true)}
-                className="h-10 w-full justify-center bg-[#772583] text-xs font-bold text-white hover:bg-[#5a1b63]"
-              >
-                Reset Grace Period from Now (
-                {pendingReopenPrompt.session.punctualityCutoffMinutes ??
-                  attendanceDefaults.punctualityCutoffMinutes}
-                m)
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => confirmPendingReopen(false)}
-                className="h-10 w-full justify-center text-xs font-semibold text-[#002855]"
-              >
-                Keep Original Start Time (Mark Late)
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => setPendingReopenPrompt(null)}
-                className="h-9 w-full justify-center text-xs font-medium text-muted-foreground"
-              >
-                Cancel
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+      <PunctualityModal
+        prompt={pendingReopenPrompt}
+        defaultCutoffMinutes={attendanceDefaults.punctualityCutoffMinutes}
+        onConfirm={confirmPendingReopen}
+        onClose={() => setPendingReopenPrompt(null)}
+      />
     </div>
   );
 }

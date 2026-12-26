@@ -49,7 +49,6 @@ export interface BootstrapResult {
   masterCreated: boolean;
   masterTempPassword?: string;
   committeesEnsured: number;
-  rubricsEnsured: number;
   importedRoster: BootstrapImportedMember[];
   rosterErrors: string[];
 }
@@ -57,7 +56,7 @@ export interface BootstrapResult {
 /**
  * Clean, idempotent production database bootstrap.
  * Creates the initial season, 3 default committee tracks, all 12 official committees,
- * default scoring rubrics, the real initial `master_admin` account, and optionally
+ * the real initial `master_admin` account, and optionally
  * imports a chapter roster CSV — with zero fake demo accounts or mock snapshots.
  */
 export async function bootstrapProductionDatabase(
@@ -339,7 +338,6 @@ export async function bootstrapProductionDatabase(
       masterCreated,
       ...(masterTempPassword ? { masterTempPassword } : {}),
       committeesEnsured: seasonCommittees.length,
-      rubricsEnsured: 0,
       importedRoster,
       rosterErrors,
     };
@@ -366,7 +364,6 @@ if (process.argv[1]?.endsWith("bootstrap.ts")) {
     .then((result) => {
       console.log(`Bootstrap complete for season "${result.seasonName}" (${result.seasonId}).`);
       console.log(`- Committees ensured: ${result.committeesEnsured}`);
-      console.log(`- Scoring rubrics ensured: ${result.rubricsEnsured}`);
       if (result.masterCreated && result.masterTempPassword) {
         console.log(
           `- Initial Master Admin created (${process.env.BOOTSTRAP_MASTER_EMAIL}).`

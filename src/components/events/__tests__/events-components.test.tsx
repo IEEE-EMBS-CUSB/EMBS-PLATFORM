@@ -146,7 +146,8 @@ describe("Events UI Components", () => {
     await user.type(screen.getByLabelText(/Full Name \*/i), "Nour Hassan");
     await user.type(screen.getByLabelText(/Email Address \*/i), "nour@example.com");
     await user.type(screen.getByLabelText(/Phone Number/i), "01012345678");
-    await user.selectOptions(screen.getByLabelText(/Gender \*/i), "female");
+    await user.click(screen.getByLabelText(/Gender \*/i));
+    await user.click(screen.getByRole("option", { name: "Female" }));
     await user.type(screen.getByLabelText(/Company \/ Role/i), "Biomedical Engineer");
     await user.click(screen.getByRole("button", { name: /Submit Registration/i }));
 

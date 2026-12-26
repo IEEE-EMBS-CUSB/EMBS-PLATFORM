@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
+  getPublicApiHeaders,
+  getPublicCorsHeaders,
   isValidMonthKey,
-  PUBLIC_API_CORS_HEADERS,
-  PUBLIC_API_HEADERS,
   toPublicCommittee,
   toPublicLeaderSpotlight,
   toPublicPublishedMonth,
@@ -15,14 +15,15 @@ import {
 } from "@/services/leaderboard.service";
 import type { MonthKey } from "@/types";
 
-export function OPTIONS() {
+export function OPTIONS(request?: NextRequest) {
   return new NextResponse(null, {
     status: 204,
-    headers: PUBLIC_API_CORS_HEADERS,
+    headers: getPublicCorsHeaders(request?.headers.get("origin")),
   });
 }
 
 export async function GET(request: NextRequest) {
+  const corsHeaders = getPublicCorsHeaders(request.headers.get("origin"));
   const monthParam = request.nextUrl.searchParams.get("month");
   let requestedMonth: MonthKey | undefined;
 
@@ -30,7 +31,7 @@ export async function GET(request: NextRequest) {
     if (!isValidMonthKey(monthParam)) {
       return NextResponse.json(
         { error: "Invalid month format. Expected YYYY-MM." },
-        { status: 400, headers: PUBLIC_API_CORS_HEADERS }
+        { status: 400, headers: corsHeaders }
       );
     }
     requestedMonth = monthParam;
@@ -45,7 +46,7 @@ export async function GET(request: NextRequest) {
   ) {
     return NextResponse.json(
       { error: "Invalid audience. Expected 'members' or 'attendees'." },
-      { status: 400, headers: PUBLIC_API_CORS_HEADERS }
+      { status: 400, headers: corsHeaders }
     );
   }
   const audience = audienceParam === "attendees" ? "attendees" : "members";
@@ -74,6 +75,6 @@ export async function GET(request: NextRequest) {
         : [],
       committees: committees.map(toPublicCommittee),
     },
-    { status: 200, headers: PUBLIC_API_HEADERS }
+    { status: 200, headers: getPublicApiHeaders(request.headers.get("origin")) }
   );
 }

@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
@@ -44,7 +51,7 @@ import type {
   CustomFieldValidator,
 } from "@/db/schema/events";
 import { compressImageLosslessly } from "@/lib/client-image-compression";
-import { buildSessionSlots } from "@/lib/events-slots";
+
 import {
   MAX_SINGLE_FILE_BYTES,
   normalizeCampaignSlug,
@@ -70,46 +77,13 @@ import type {
   AdminSessionRow,
 } from "./types";
 
-const IEEE_BRAND_SWATCHES = [
-  { name: "CUBES Gold", hex: "#ffc627" },
-  { name: "EMBS Purple", hex: "#772583" },
-  { name: "IEEE Blue", hex: "#00629b" },
-  { name: "IEEE Navy", hex: "#002855" },
-  { name: "EMBS Teal", hex: "#009ca6" },
-  { name: "EMBS Cyan", hex: "#00a3e0" },
-  { name: "EMBS Green", hex: "#78be20" },
-] as const;
-
-const SLOT_PRESET_MINUTES = [10, 15, 20, 30, 45, 60] as const;
-
-function previewSlotSchedule(input: {
-  dateLocal: string;
-  durationMinutes: string;
-  slotDurationMinutes: string;
-  parallelCapacity: string;
-}) {
-  const dur = Math.max(0, Math.floor(Number(input.durationMinutes) || 0));
-  const slotDur = Math.max(0, Math.floor(Number(input.slotDurationMinutes) || 0));
-  const parallel = Math.max(1, Math.floor(Number(input.parallelCapacity) || 1));
-  if (dur <= 0 || slotDur <= 0 || slotDur > dur) {
-    return { slotCount: 0, totalCapacity: 0, labels: [] as string[] };
-  }
-  const baseDate =
-    (input.dateLocal.trim() ? parseTaskDueAt(input.dateLocal.trim()) : null) ??
-    new Date("2026-01-01T08:00:00Z"); // 10:00 AM Cairo fallback when date not picked yet
-  const slots = buildSessionSlots({
-    date: baseDate,
-    durationMinutes: dur,
-    slotDurationMinutes: slotDur,
-    parallelCapacity: parallel,
-    bookedSlotStarts: [],
-  });
-  return {
-    slotCount: slots.length,
-    totalCapacity: slots.length * parallel,
-    labels: slots.map((s) => s.label),
-  };
-}
+import { Modal } from "@/components/ui/modal";
+import { SearchableSelect } from "@/components/ui/searchable-select";
+import {
+  IEEE_BRAND_SWATCHES,
+  SLOT_PRESET_MINUTES,
+  previewSlotSchedule,
+} from "./settings/types";
 
 interface SettingsTabProps {
   campaign: AdminCampaignViewData;
@@ -2237,66 +2211,79 @@ export function SettingsTab({
                   </p>
                 )}
               </div>
-              <select
-                aria-label={`Field type for ${cf.label || cf.key}`}
-                disabled={readOnly}
-                value={cf.type}
-                onChange={(e) => {
-                  const nextType = e.target.value as CustomFieldType;
-                  const allowsValidator =
-                    nextType === "text" || nextType === "textarea";
-                  setCustomFields((prev) =>
-                    prev.map((item, i) =>
-                      i === idx
-                        ? {
-                            ...item,
-                            type: nextType,
-                            ...(allowsValidator
-                              ? {}
-                              : { validator: undefined, pattern: undefined }),
-                          }
-                        : item
-                    )
-                  );
-                }}
-                className="h-9 rounded-md border border-input bg-white pl-2.5 pr-8 text-xs"
-              >
-                <option value="text">Text</option>
-                <option value="textarea">Textarea</option>
-                <option value="select">Select</option>
-                <option value="checkbox">Checkbox</option>
-                <option value="image">Image Upload</option>
-                <option value="pdf">PDF Upload</option>
-              </select>
-              {cf.type === "text" || cf.type === "textarea" ? (
-                <select
-                  aria-label={`Validator for ${cf.label || cf.key}`}
+              <div className="min-w-0">
+                <SearchableSelect
+                  ariaLabel={`Field type for ${cf.label || cf.key}`}
                   disabled={readOnly}
-                  value={cf.validator ?? ""}
-                  onChange={(e) =>
+                  allowClear={false}
+                  showSearchIcon={false}
+                  value={cf.type}
+                  onChange={(val) => {
+                    if (!val) return;
+                    const nextType = val as CustomFieldType;
+                    const allowsValidator =
+                      nextType === "text" || nextType === "textarea";
                     setCustomFields((prev) =>
                       prev.map((item, i) =>
                         i === idx
                           ? {
                               ...item,
-                              validator: (e.target.value || undefined) as
-                                | CustomFieldValidator
-                                | undefined,
+                              type: nextType,
+                              ...(allowsValidator
+                                ? {}
+                                : { validator: undefined, pattern: undefined }),
                             }
                           : item
                       )
-                    )
-                  }
-                  className="h-9 rounded-md border border-input bg-white pl-2.5 pr-8 text-xs"
-                >
-                  <option value="">No validator</option>
-                  <option value="url">URL</option>
-                  <option value="email">Email</option>
-                  <option value="eg_phone">EG Phone</option>
-                  <option value="eg_national_id">EG National ID</option>
-                  <option value="numeric">Numeric</option>
-                  <option value="regex">Regex</option>
-                </select>
+                    );
+                  }}
+                  placeholder="Field type"
+                  options={[
+                    { value: "text", label: "Text" },
+                    { value: "textarea", label: "Textarea" },
+                    { value: "select", label: "Select" },
+                    { value: "checkbox", label: "Checkbox" },
+                    { value: "image", label: "Image Upload" },
+                    { value: "pdf", label: "PDF Upload" },
+                  ]}
+                  inputClassName="h-9 text-xs"
+                />
+              </div>
+              {cf.type === "text" || cf.type === "textarea" ? (
+                <div className="min-w-0">
+                  <SearchableSelect
+                    ariaLabel={`Validator for ${cf.label || cf.key}`}
+                    disabled={readOnly}
+                    allowClear={false}
+                    showSearchIcon={false}
+                    value={cf.validator ?? ""}
+                    onChange={(val) =>
+                      setCustomFields((prev) =>
+                        prev.map((item, i) =>
+                          i === idx
+                            ? {
+                                ...item,
+                                validator: (val || undefined) as
+                                  | CustomFieldValidator
+                                  | undefined,
+                              }
+                            : item
+                        )
+                      )
+                    }
+                    placeholder="No validator"
+                    options={[
+                      { value: "", label: "No validator" },
+                      { value: "url", label: "URL" },
+                      { value: "email", label: "Email" },
+                      { value: "eg_phone", label: "EG Phone" },
+                      { value: "eg_national_id", label: "EG National ID" },
+                      { value: "numeric", label: "Numeric" },
+                      { value: "regex", label: "Regex" },
+                    ]}
+                    inputClassName="h-9 text-xs"
+                  />
+                </div>
               ) : (
                 <span className="flex h-9 items-center rounded-md border border-dashed border-border bg-white/60 px-2.5 text-[11px] text-muted-foreground">
                   {cf.type === "image"
@@ -2985,28 +2972,15 @@ export function SettingsTab({
             : null;
 
         return (
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Edit session"
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          <Modal
+            open
+            onClose={() => setEditingSession(null)}
+            title="Edit Session"
+            maxWidthClassName="max-w-lg"
+            mobileSheet
+            ariaLabel="Edit session"
           >
-            <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border border-border bg-white p-5 shadow-xl sm:p-6">
-              <div className="flex items-center justify-between border-b border-border pb-3">
-                <h3 className="font-heading text-base font-bold text-[#002855]">
-                  Edit Session
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setEditingSession(null)}
-                  className="rounded-md p-1 text-muted-foreground hover:bg-muted"
-                  aria-label="Close modal"
-                >
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
-
-              <form
+            <form
                 onSubmit={async (e) => {
                   e.preventDefault();
                   setSavingEditSession(true);
@@ -3302,7 +3276,7 @@ export function SettingsTab({
                     }
                   />
                 </div>
-                <div className="flex justify-end gap-2 pt-2 sm:col-span-2">
+                <div className="flex flex-col-reverse gap-2 pt-2 sm:col-span-2 sm:flex-row sm:justify-end">
                   <Button
                     type="button"
                     variant="outline"
@@ -3329,8 +3303,7 @@ export function SettingsTab({
                   </Button>
                 </div>
               </form>
-            </div>
-          </div>
+          </Modal>
         );
       })()}
     </div>

@@ -11,11 +11,66 @@ import type {
 
 const MONTH_KEY_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 
-// TODO: Restrict Access-Control-Allow-Origin from "*" to the dedicated public site origin(s) once deployed.
+const DEFAULT_ALLOWED_PUBLIC_ORIGINS = [
+  "https://embs.ieeecusb.org",
+  "https://events.embs.ieeecusb.org",
+] as const;
+
+const DEV_ALLOWED_PUBLIC_ORIGINS = [
+  "http://localhost:3000",
+  "http://127.0.0.1:3000",
+] as const;
+
+function getAllowedPublicOrigins(): Set<string> {
+  const configured = (process.env.PUBLIC_API_ALLOWED_ORIGINS ?? "")
+    .split(",")
+    .map((origin) => origin.trim().replace(/\/+$/, ""))
+    .filter(Boolean);
+
+  const origins = new Set<string>([
+    ...DEFAULT_ALLOWED_PUBLIC_ORIGINS,
+    ...configured,
+  ]);
+  if (process.env.NODE_ENV !== "production") {
+    for (const devOrigin of DEV_ALLOWED_PUBLIC_ORIGINS) {
+      origins.add(devOrigin);
+    }
+  }
+  return origins;
+}
+
+export function getPublicCorsHeaders(
+  origin?: string | null
+): Record<string, string> {
+  const allowed = getAllowedPublicOrigins();
+  const normalized = origin ? origin.trim().replace(/\/+$/, "") : null;
+  const allowOrigin =
+    normalized && allowed.has(normalized)
+      ? normalized
+      : DEFAULT_ALLOWED_PUBLIC_ORIGINS[0];
+
+  return {
+    "Access-Control-Allow-Origin": allowOrigin,
+    "Access-Control-Allow-Methods": "GET, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type",
+    Vary: "Origin",
+  };
+}
+
+export function getPublicApiHeaders(
+  origin?: string | null
+): Record<string, string> {
+  return {
+    ...getPublicCorsHeaders(origin),
+    "Cache-Control": "public, max-age=60, s-maxage=60, stale-while-revalidate=300",
+  };
+}
+
 export const PUBLIC_API_CORS_HEADERS = {
-  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Origin": DEFAULT_ALLOWED_PUBLIC_ORIGINS[0],
   "Access-Control-Allow-Methods": "GET, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type",
+  Vary: "Origin",
 } as const;
 
 export const PUBLIC_API_HEADERS = {

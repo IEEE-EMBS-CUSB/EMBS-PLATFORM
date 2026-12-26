@@ -12,12 +12,13 @@ import {
   Plus,
   Search,
   Trash2,
-  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Modal } from "@/components/ui/modal";
 import { MemberMultiCombobox } from "@/components/ui/member-combobox";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import type { OperationalAudience } from "@/db/schema";
 
 const MONTH_NAMES = [
@@ -514,34 +515,42 @@ export function PointsLedgerView({
               )}
 
               {committees.length > 1 && (
-                <select
-                  aria-label="Filter ledger by committee"
-                  value={committeeFilter}
-                  onChange={(e) => setCommitteeFilter(e.target.value)}
-                  className="h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs focus-visible:outline-2 focus-visible:outline-[#00629b] sm:w-auto"
-                >
-                  <option value="all">All Committees</option>
-                  {committees.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
+                <div className="min-w-0 w-full sm:w-56">
+                  <SearchableSelect
+                    ariaLabel="Filter ledger by committee"
+                    value={committeeFilter}
+                    clearValue="all"
+                    onChange={(val) => setCommitteeFilter(val || "all")}
+                    placeholder="All Committees"
+                    options={[
+                      { value: "all", label: "All Committees" },
+                      ...committees.map((c) => ({
+                        value: c.id,
+                        label: c.name,
+                      })),
+                    ]}
+                  />
+                </div>
               )}
 
-              <select
-                aria-label="Filter by type"
-                value={typeFilter}
-                onChange={(e) => setTypeFilter(e.target.value)}
-                className="h-10 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs focus-visible:outline-2 focus-visible:outline-[#00629b] sm:w-auto"
-              >
-                <option value="all">All Types</option>
-                <option value="manual_override">Manual Overrides</option>
-                <option value="attendance">Attendance</option>
-                <option value="task">Tasks</option>
-                <option value="assignment">Assignments</option>
-                <option value="event">Events</option>
-              </select>
+              <div className="min-w-0 w-full sm:w-44">
+                <SearchableSelect
+                  ariaLabel="Filter by type"
+                  value={typeFilter}
+                  clearValue="all"
+                  showSearchIcon={false}
+                  onChange={(val) => setTypeFilter(val || "all")}
+                  placeholder="All Types"
+                  options={[
+                    { value: "all", label: "All Types" },
+                    { value: "manual_override", label: "Manual Overrides" },
+                    { value: "attendance", label: "Attendance" },
+                    { value: "task", label: "Tasks" },
+                    { value: "assignment", label: "Assignments" },
+                    { value: "event", label: "Events" },
+                  ]}
+                />
+              </div>
             </div>
           </div>
         </CardContent>
@@ -725,64 +734,49 @@ export function PointsLedgerView({
               : `Deduct −${parsedAmt} pts${recipientLabel ? ` from ${recipientLabel}` : ""}`;
 
           return (
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-label="Log Point Adjustment"
-              onClick={(e) => {
-                if (e.target === e.currentTarget) setIsModalOpen(false);
-              }}
-              className="fixed inset-0 z-50 m-0! flex items-center justify-center bg-black/60 p-3 backdrop-blur-xs sm:p-4"
+            <Modal
+              open
+              onClose={() => setIsModalOpen(false)}
+              title={
+                <span className="flex flex-wrap items-center gap-2">
+                  <span>
+                    {editingEntry
+                      ? `Edit Point Adjustment · ${formatDisplayName(editingEntry.memberName)}`
+                      : "Log Point Adjustment"}
+                  </span>
+                  <span className="inline-flex shrink-0 items-center rounded-full bg-[#ebf3f8] px-2.5 py-0.5 text-[11px] font-bold text-[#00629b]">
+                    {formatMonthLabel(month, resolvedDefaultMonth, true)}
+                  </span>
+                </span>
+              }
+              description={
+                editingEntry
+                  ? "Update points, month, or reason for this manual ledger entry."
+                  : "Award a bonus or log a deduction for one or more recipients."
+              }
+              maxWidthClassName="max-w-lg"
+              headerClassName="bg-[#f8f9fb]"
+              bodyClassName="p-0"
+              ariaLabel="Log Point Adjustment"
             >
-              <div className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-border bg-white shadow-2xl">
-                <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border/70 bg-[#f8f9fb] px-5 py-4 sm:px-6">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="font-heading text-lg font-extrabold text-[#002855]">
-                        {editingEntry
-                          ? `Edit Point Adjustment · ${formatDisplayName(editingEntry.memberName)}`
-                          : "Log Point Adjustment"}
-                      </h2>
-                      <span className="inline-flex shrink-0 items-center rounded-full bg-[#ebf3f8] px-2.5 py-0.5 text-[11px] font-bold text-[#00629b]">
-                        {formatMonthLabel(month, resolvedDefaultMonth, true)}
-                      </span>
-                    </div>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      {editingEntry
-                        ? "Update points, month, or reason for this manual ledger entry."
-                        : "Award a bonus or log a deduction for one or more recipients."}
-                    </p>
-                  </div>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    aria-label="Close modal"
-                    onClick={() => setIsModalOpen(false)}
-                    className="h-8 w-8 shrink-0 p-0"
-                  >
-                    <X className="h-4 w-4" aria-hidden="true" />
-                  </Button>
-                </div>
-
-                <form
-                  onSubmit={handleSaveAdjustment}
-                  className="flex min-h-0 flex-1 flex-col"
-                >
-                  <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-5 sm:px-6">
-                    {formError && (
-                      <div
-                        role="alert"
-                        className="rounded-lg border border-[#ba0c2f]/30 bg-[#ba0c2f]/10 p-2.5 text-xs font-semibold text-[#ba0c2f]"
-                      >
-                        {formError}
-                      </div>
-                    )}
-
-                    {/* Bonus vs Deduction Segmented Switch */}
+              <form
+                onSubmit={handleSaveAdjustment}
+                className="flex min-h-0 flex-1 flex-col"
+              >
+                <div className="space-y-4 px-4 py-4 sm:px-5 sm:py-5">
+                  {formError && (
                     <div
-                      role="radiogroup"
-                      aria-label="Adjustment direction"
+                      role="alert"
+                      className="rounded-lg border border-[#ba0c2f]/30 bg-[#ba0c2f]/10 p-2.5 text-xs font-semibold text-[#ba0c2f]"
+                    >
+                      {formError}
+                    </div>
+                  )}
+
+                  {/* Bonus vs Deduction Segmented Switch */}
+                  <div
+                    role="radiogroup"
+                    aria-label="Adjustment direction"
                       className="grid grid-cols-2 gap-1.5 rounded-xl border border-border bg-muted/70 p-1"
                     >
                       <button
@@ -900,19 +894,24 @@ export function PointsLedgerView({
                       >
                         Month
                       </label>
-                      <select
-                        id="monthInput"
-                        value={month}
-                        onChange={(e) => setMonth(e.target.value)}
-                        className="mt-1.5 flex h-10 w-full min-w-0 rounded-xl border border-border bg-white pl-3 pr-7 text-xs font-semibold text-[#002855] focus:outline-2 focus:outline-[#772583]"
-                        required
-                      >
-                        {monthOptions.map((opt) => (
-                          <option key={opt.value} value={opt.value}>
-                            {opt.label}
-                          </option>
-                        ))}
-                      </select>
+                      <div className="mt-1.5">
+                        <SearchableSelect
+                          id="monthInput"
+                          ariaLabel="Month"
+                          allowClear={false}
+                          required
+                          value={month}
+                          onChange={(val) => {
+                            if (val) setMonth(val);
+                          }}
+                          placeholder="Select month..."
+                          options={monthOptions.map((opt) => ({
+                            value: opt.value,
+                            label: opt.label,
+                            keywords: `${opt.value} ${opt.label}`,
+                          }))}
+                        />
+                      </div>
                     </div>
 
                     {/* Clean Reason Textarea */}
@@ -935,19 +934,19 @@ export function PointsLedgerView({
                     </div>
                   </div>
 
-                  <div className="flex shrink-0 items-center justify-end gap-2 border-t border-border/70 bg-[#f8f9fb] px-5 py-3.5 sm:px-6">
+                  <div className="flex shrink-0 flex-col-reverse gap-2 border-t border-border/70 bg-[#f8f9fb] px-4 py-3 sm:flex-row sm:items-center sm:justify-end sm:px-5">
                     <Button
                       type="button"
                       variant="outline"
                       onClick={() => setIsModalOpen(false)}
-                      className="h-9 px-4 text-xs font-semibold"
+                      className="h-9 w-full px-4 text-xs font-semibold sm:w-auto"
                     >
                       Cancel
                     </Button>
                     <Button
                       type="submit"
                       disabled={isSubmitting}
-                      className={`h-9 px-4 text-xs font-bold text-white ${
+                      className={`h-9 w-full px-4 text-xs font-bold text-white sm:w-auto ${
                         editingEntry
                           ? "bg-[#772583] hover:bg-[#5a1b63]"
                           : isPlus
@@ -959,8 +958,7 @@ export function PointsLedgerView({
                     </Button>
                   </div>
                 </form>
-              </div>
-            </div>
+            </Modal>
           );
         })()}
     </div>

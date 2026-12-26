@@ -88,7 +88,12 @@ describe("Server Action Attack Surface & Core Security Invariants", () => {
 
     expect(omar).toBeDefined();
 
-    const res = await attendanceActions.memberCheckinAction("123456", omar.id);
+    const res = await (
+      attendanceActions.memberCheckinAction as (
+        code: string,
+        unusedId?: string
+      ) => Promise<{ ok: boolean; error?: string }>
+    )("123456", omar.id);
     expect(res.ok).toBe(false);
     expect(res.error).toMatch(/unauthorized|sign in/i);
   });

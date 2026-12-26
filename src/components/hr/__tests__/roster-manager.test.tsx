@@ -65,7 +65,12 @@ describe("RosterManagerView Component", () => {
 
     expect(screen.queryByText(/Master Authority/i)).not.toBeInTheDocument();
     const roleSelect = screen.getByLabelText("Assign role for Salma El-Sayed");
-    await user.selectOptions(roleSelect, "hr_admin");
+    await user.click(roleSelect);
+    await user.click(
+      within(
+        screen.getByRole("listbox", { name: "Assign role for Salma El-Sayed" })
+      ).getByRole("option", { name: /^hr admin$/i })
+    );
 
     expect(handleRole).toHaveBeenCalledWith("m-1", "hr_admin");
   });
@@ -96,7 +101,12 @@ describe("RosterManagerView Component", () => {
 
     expect(screen.queryByText(/HR Admin Access/i)).not.toBeInTheDocument();
     const commSelect = screen.getByLabelText("Assign committee for Laila Amr");
-    await user.selectOptions(commSelect, "comm-ai-ml");
+    await user.click(commSelect);
+    await user.click(
+      within(
+        screen.getByRole("listbox", { name: "Assign committee for Laila Amr" })
+      ).getByRole("option", { name: /ai and machine learning/i })
+    );
 
     expect(handleCommittee).toHaveBeenCalledWith("m-3", "comm-ai-ml");
   });
@@ -222,7 +232,14 @@ describe("RosterManagerView Component", () => {
     const trackSelect = screen.getByLabelText(
       /assign director track for karim nabil/i
     );
-    await user.selectOptions(trackSelect, "trk-tech");
+    await user.click(trackSelect);
+    await user.click(
+      within(
+        screen.getByRole("listbox", {
+          name: /assign director track for karim nabil/i,
+        })
+      ).getByRole("option", { name: /technical track/i })
+    );
     expect(handleAssignTrack).toHaveBeenCalledWith("m-dir", "trk-tech");
 
     // Open Add Member modal and select Director role -> Managed Track picker appears
@@ -233,10 +250,20 @@ describe("RosterManagerView Component", () => {
       "nour.dir@cu.edu.eg"
     );
     const modalRoleSelect = screen.getByLabelText(/member role/i);
-    await user.selectOptions(modalRoleSelect, "director");
+    await user.click(modalRoleSelect);
+    await user.click(
+      within(
+        screen.getByRole("listbox", { name: /member role/i })
+      ).getByRole("option", { name: /^director$/i })
+    );
 
     const modalTrackSelect = screen.getByLabelText(/managed committee track/i);
-    await user.selectOptions(modalTrackSelect, "trk-ops");
+    await user.click(modalTrackSelect);
+    await user.click(
+      within(
+        screen.getByRole("listbox", { name: /managed committee track/i })
+      ).getByRole("option", { name: /operations track/i })
+    );
     await user.click(screen.getByRole("button", { name: /^add to roster$/i }));
 
     expect(handleAdd).toHaveBeenCalledWith(
@@ -333,7 +360,12 @@ describe("RosterManagerView Component", () => {
     expect(screen.getByText(/HR Member Committee Assignments/i)).toBeInTheDocument();
 
     // Filter by role = director
-    await user.selectOptions(screen.getByLabelText("Filter by role"), "director");
+    await user.click(screen.getByLabelText("Filter by role"));
+    await user.click(
+      within(
+        screen.getByRole("listbox", { name: "Filter by role" })
+      ).getByRole("option", { name: /^director$/i })
+    );
     expect(screen.getByText("Karim Director")).toBeInTheDocument();
     expect(screen.queryByText("Master User")).not.toBeInTheDocument();
 
@@ -349,7 +381,7 @@ describe("RosterManagerView Component", () => {
 
     expect(screen.getByLabelText(/full name/i)).toHaveValue("Youssef Alumni");
     expect(screen.getByLabelText(/email address/i)).toHaveValue("youssef@cu.edu.eg");
-    await user.click(screen.getByRole("button", { name: /close add member modal/i }));
+    await user.click(screen.getByRole("button", { name: /close dialog/i }));
 
     // Search for non-existent member -> inline Add option prefills modal
     await user.clear(searchInput);
@@ -406,7 +438,7 @@ describe("RosterManagerView Component", () => {
     expect(screen.getByLabelText(/full name/i)).toHaveValue("Nour");
 
     // Close modal, refocus search, ArrowDown twice to select the directory match ("Nour Eldin"), press Enter
-    await user.click(screen.getByRole("button", { name: /close add member modal/i }));
+    await user.click(screen.getByRole("button", { name: /close dialog/i }));
     await user.click(searchInput);
     await user.keyboard("{ArrowDown}{ArrowDown}{Enter}");
     expect(screen.getByLabelText(/full name/i)).toHaveValue("Nour Eldin");
@@ -493,7 +525,8 @@ describe("RosterManagerView Component", () => {
     );
     expect(hrSelect.className).toContain("w-full");
     expect(hrSelect.className).toContain("min-w-0");
-    const hrCard = hrSelect.parentElement!;
+    const hrCard = hrSelect.closest("div.flex.min-w-0.flex-col")!;
+    expect(hrCard).not.toBeNull();
     expect(hrCard.className).toContain("flex-col");
     expect(hrCard.className).toContain("min-w-0");
 
@@ -505,9 +538,9 @@ describe("RosterManagerView Component", () => {
     // Add Member modal panel must support vertical scroll on mobile viewports
     await user.click(screen.getByRole("button", { name: /add member/i }));
     const dialog = screen.getByRole("dialog", { name: /add member to roster/i });
-    const modalPanel = dialog.firstElementChild as HTMLElement;
-    expect(modalPanel.className).toContain("max-h-[90vh]");
-    expect(modalPanel.className).toContain("overflow-y-auto");
+    expect(dialog.className).toContain("max-h-[90vh]");
+    const scrollableBody = dialog.querySelector(".overflow-y-auto");
+    expect(scrollableBody).not.toBeNull();
   });
 
   it("lets HR Admin assign and remove multiple tracked committees on a single hr_member and updates coverage", async () => {
@@ -546,7 +579,14 @@ describe("RosterManagerView Component", () => {
     const hrCardSelect = screen.getByLabelText(
       /assign tracked committee for hr member nourhan hr/i
     );
-    await user.selectOptions(hrCardSelect, "comm-robotics");
+    await user.click(hrCardSelect);
+    await user.click(
+      within(
+        screen.getByRole("listbox", {
+          name: /assign tracked committee for hr member nourhan hr/i,
+        })
+      ).getByRole("option", { name: /robotics/i })
+    );
 
     expect(handleAssignTracked).toHaveBeenCalledWith("m-hr-1", [
       "comm-ai",
@@ -685,8 +725,19 @@ describe("RosterManagerView Component", () => {
     const addDialog = screen.getByRole("dialog", { name: /add member to roster/i });
     await user.type(within(addDialog).getByLabelText(/full name/i), "Tariq Master");
     await user.type(within(addDialog).getByLabelText(/email address/i), "tariq@cu.edu.eg");
-    await user.selectOptions(within(addDialog).getByLabelText(/^committee$/i), "comm-ai-ml");
-    await user.selectOptions(within(addDialog).getByLabelText(/member role/i), "master_admin");
+    await user.click(within(addDialog).getByLabelText(/^committee$/i));
+    await user.click(
+      within(screen.getByRole("listbox", { name: /^committee$/i })).getByRole(
+        "option",
+        { name: /ai and machine learning/i }
+      )
+    );
+    await user.click(within(addDialog).getByLabelText(/member role/i));
+    await user.click(
+      within(
+        screen.getByRole("listbox", { name: /member role/i })
+      ).getByRole("option", { name: /^master admin$/i })
+    );
     await user.click(within(addDialog).getByRole("button", { name: /^add to roster$/i }));
 
     expect(onAddMember).toHaveBeenCalledWith(
@@ -699,8 +750,8 @@ describe("RosterManagerView Component", () => {
     // 2. Switching back to member starts with empty committee instead of leftover selection
     await user.click(screen.getByRole("button", { name: /add member/i }));
     const addDialog2 = screen.getByRole("dialog", { name: /add member to roster/i });
-    const commSel2 = within(addDialog2).getByLabelText(/^committee$/i) as HTMLSelectElement;
-    expect(commSel2.value).toBe("");
+    const commSel2 = within(addDialog2).getByLabelText(/^committee$/i) as HTMLInputElement;
+    expect(commSel2.value).toBe("Unassigned");
     await user.click(within(addDialog2).getByRole("button", { name: /cancel/i }));
 
     // 3. Editing CSV textarea clears preview & disables Confirm Import; partial errors display; imported hr_member shows "Tracks ..."
@@ -721,16 +772,21 @@ describe("RosterManagerView Component", () => {
     const table = screen.getByRole("table");
     const nourCommSelect = within(table).getByLabelText(
       "Assign committee for Nour HR"
-    ) as HTMLSelectElement;
-    expect(nourCommSelect.value).toBe("comm-ai-ml");
+    ) as HTMLInputElement;
+    expect(nourCommSelect.value).toBe("AI and Machine Learning");
 
     // 4. Inline role change to master_admin clears stale committee column to Unassigned
     const salmaRoleSelect = screen.getByLabelText("Assign role for Salma AI");
-    await user.selectOptions(salmaRoleSelect, "master_admin");
-    const salmaCommitteeAndRole = salmaRoleSelect.parentElement?.parentElement;
+    await user.click(salmaRoleSelect);
+    await user.click(
+      within(
+        screen.getByRole("listbox", { name: "Assign role for Salma AI" })
+      ).getByRole("option", { name: /^master$/i })
+    );
+    const salmaCommitteeAndRole = salmaRoleSelect.closest("div.grid") ?? salmaRoleSelect.parentElement?.parentElement?.parentElement?.parentElement;
     expect(salmaCommitteeAndRole).not.toBeNull();
     expect(
-      within(salmaCommitteeAndRole as HTMLElement).getByText("Unassigned")
+      within(salmaCommitteeAndRole as HTMLElement).getByDisplayValue("Unassigned")
     ).toBeInTheDocument();
   });
 });

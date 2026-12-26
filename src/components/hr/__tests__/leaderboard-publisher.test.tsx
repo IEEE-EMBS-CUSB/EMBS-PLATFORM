@@ -228,12 +228,75 @@ describe("LeaderboardPublisherView", () => {
       />
     );
 
-    const monthSelect = screen.getByRole("combobox") as HTMLSelectElement;
-    await user.selectOptions(monthSelect, "2026-10");
+    const monthSelect = screen.getByRole("combobox", {
+      name: /select publishing month/i,
+    }) as HTMLInputElement;
+    await user.click(monthSelect);
+    await user.click(screen.getByRole("option", { name: /october 2026/i }));
     expect(await screen.findByText(/network error loading month/i)).toBeInTheDocument();
-    expect(monthSelect.value).toBe("2026-11");
+    expect(monthSelect.value).toBe("November 2026 — In Progress");
 
     await user.click(screen.getByRole("button", { name: /publish early/i }));
     expect(screen.queryByText(/blocks any further point updates/i)).not.toBeInTheDocument();
+  });
+
+  it("keeps the switched month selected when parent rerenders with new initialSnapshot and monthStatuses object references", async () => {
+    const user = userEvent.setup();
+    const septSnapshot: SnapshotDisplayData = {
+      month: "2026-09",
+      status: "published",
+      publishedAt: "2026-10-01",
+      committeeEntries: {
+        ai: [
+          {
+            rank: 1,
+            previousRank: null,
+            memberId: "mem-1",
+            memberName: "Salma El-Sayed",
+            committeeSlug: "ai",
+            committeeName: "AI & Machine Learning",
+            role: "member",
+            monthlyScore: 140,
+          },
+        ],
+      },
+    };
+    const onLoadMonth = vi
+      .fn()
+      .mockResolvedValue({ ok: true as const, snapshot: septSnapshot });
+
+    const { rerender } = render(
+      <LeaderboardPublisherView
+        snapshot={{ ...mockSnapshot, month: "2026-10", status: "draft" }}
+        availableMonths={["2026-10", "2026-09"]}
+        monthStatuses={{ "2026-10": "draft", "2026-09": "published" }}
+        currentMonth="2026-11"
+        onLoadMonth={onLoadMonth}
+      />
+    );
+
+    const monthInput = screen.getByRole("combobox", {
+      name: /select publishing month/i,
+    }) as HTMLInputElement;
+    await user.click(monthInput);
+    await user.click(screen.getByRole("option", { name: /september 2026/i }));
+
+    expect(onLoadMonth).toHaveBeenCalledWith("2026-09");
+    expect(await screen.findByText("140 pts")).toBeInTheDocument();
+    expect(monthInput.value).toBe("September 2026 — Published");
+
+    // Simulate Next.js RSC refresh passing fresh object references for defaultMonth
+    rerender(
+      <LeaderboardPublisherView
+        snapshot={{ ...mockSnapshot, month: "2026-10", status: "draft" }}
+        availableMonths={["2026-10", "2026-09"]}
+        monthStatuses={{ "2026-10": "draft", "2026-09": "published" }}
+        currentMonth="2026-11"
+        onLoadMonth={onLoadMonth}
+      />
+    );
+
+    expect(monthInput.value).toBe("September 2026 — Published");
+    expect(screen.getByText("140 pts")).toBeInTheDocument();
   });
 });

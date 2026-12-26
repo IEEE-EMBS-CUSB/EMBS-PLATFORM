@@ -9,6 +9,7 @@ import { EmbsMark } from "@/components/brand/embs-mark";
 import {
   HrNav,
   getVisibleHrNavItems,
+  partitionHrMobileNavItems,
   resolveHrTabFromPathname,
   type HrTabKey,
 } from "@/components/hr/hr-nav";
@@ -92,11 +93,9 @@ export function HrShell({
     isAttendeeInstructor,
   });
   const resolvedBadges = useResolvedNavBadges(navBadges, pathname);
-  const hasOverflowTabs = visibleItems.length > 4;
-  const primaryMobileTabs = hasOverflowTabs
-    ? visibleItems.slice(0, 4)
-    : visibleItems;
-  const overflowTabs = hasOverflowTabs ? visibleItems.slice(4) : [];
+  const { primaryMobileTabs, overflowTabs } =
+    partitionHrMobileNavItems(visibleItems);
+  const hasOverflowTabs = overflowTabs.length > 0;
   const isOverflowTabActive = overflowTabs.some(
     (item) => item.key === resolvedTab
   );

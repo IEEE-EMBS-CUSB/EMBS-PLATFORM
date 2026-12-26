@@ -1,12 +1,17 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { OperationalAudience } from "@/db/schema";
-import { formatDisplayName, getFullNameTitle } from "@/lib/display-name";
 import {
-  Check,
-  Copy,
-  FileSpreadsheet,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import type { OperationalAudience } from "@/db/schema";
+import {
+  formatDisplayName,
+  getFullNameTitle,
+} from "@/lib/display-name";
+import {
   KeyRound,
   Pencil,
   Plus,
@@ -21,188 +26,51 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import { WhatsAppPhoneLink } from "@/components/ui/whatsapp-phone-link";
 import { normalizePhoneNumber } from "@/lib/phone";
 import type { MembershipRole } from "@/lib/auth-helpers";
-import { canAssignRoles, canAssignHrCommittees } from "@/lib/permissions";
+import {
+  canAssignRoles,
+  canAssignHrCommittees,
+} from "@/lib/permissions";
 import {
   parseRosterCsv,
   type CsvRosterParseResult,
 } from "@/services/hr.service";
+import { AddMemberModal } from "./roster/add-member-modal";
+import { CsvImportModal } from "./roster/csv-import-modal";
+import {
+  EditPersonModal,
+  type EditPersonModalState,
+} from "./roster/edit-person-modal";
+import {
+  PasswordResetModal,
+  type ResetPasswordModalState,
+} from "./roster/password-reset-modal";
+import {
+  PROTECTED_RESET_ROLES,
+  ROLE_BADGE_COLORS,
+  ROLE_LABELS,
+  type HrTrackedScopeItem,
+  type RosterManagerViewProps,
+  type RosterMemberItem,
+} from "./roster/types";
 
-export interface HrTrackedScopeItem {
-  committeeId: string;
-  audience: OperationalAudience;
-}
-
-export interface RosterMemberItem {
-  id: string;
-  personId?: string;
-  fullName: string;
-  email: string;
-  phoneNumber?: string | null;
-  committeeId?: string | null;
-  trackedCommitteeIds?: string[];
-  trackedScopes?: HrTrackedScopeItem[];
-  instructedCommitteeNames?: string[];
-  committeeName: string;
-  trackId?: string | null;
-  managedTrackId?: string | null;
-  managedTrackName?: string | null;
-  role: MembershipRole;
-  isActive: boolean;
-}
-
-export interface CommitteeOption {
-  id: string;
-  name: string;
-  slug?: string;
-  trackId?: string | null;
-}
-
-export interface TrackOption {
-  id: string;
-  name: string;
-}
-
-export interface PersonDirectoryEntry {
-  id: string;
-  fullName: string;
-  email: string;
-  phoneNumber?: string | null;
-}
-
-interface BulkImportResult {
-  ok: boolean;
-  importedCount?: number;
-  skippedCount?: number;
-  imported?: Array<{
-    id: string;
-    personId?: string;
-    fullName: string;
-    email: string;
-    phoneNumber?: string | null;
-    role: MembershipRole;
-    committeeId: string | null;
-    trackedCommitteeId?: string | null;
-    trackedCommitteeIds?: string[];
-    tempPassword?: string;
-  }>;
-  errors?: string[];
-  error?: string;
-}
-
-interface RosterManagerViewProps {
-  members: RosterMemberItem[];
-  peopleDirectory?: PersonDirectoryEntry[];
-  currentUserRole?: MembershipRole;
-  currentUserId?: string;
-  currentUserPersonId?: string;
-  scopedTrackName?: string | null;
-  scopedCommitteeName?: string | null;
-  availableCommittees?: CommitteeOption[];
-  availableTracks?: TrackOption[];
-  onAssignRole?: (
-    memberId: string,
-    newRole: MembershipRole
-  ) => Promise<{ ok: boolean; error?: string } | void> | void;
-  onAssignCommittee?: (
-    memberId: string,
-    committeeId: string | null
-  ) => Promise<{ ok: boolean; error?: string } | void> | void;
-  onAssignHrTrackedCommittees?: (
-    memberId: string,
-    committeeIds: string[]
-  ) => Promise<{ ok: boolean; error?: string } | void> | void;
-  onAssignHrTrackedScopes?: (
-    memberId: string,
-    scopes: HrTrackedScopeItem[]
-  ) => Promise<{ ok: boolean; error?: string } | void> | void;
-  topSupplementarySection?: ReactNode;
-  onAssignDirectorTrack?: (
-    memberId: string,
-    trackId: string | null
-  ) => Promise<{ ok: boolean; error?: string } | void> | void;
-  onResetPassword?: (
-    memberId: string
-  ) => Promise<{ ok: boolean; tempPassword: string; error?: string } | null>;
-  onAddMember?: (data: {
-    fullName: string;
-    email: string;
-    phoneNumber?: string | null;
-    role: MembershipRole;
-    committeeId?: string | null;
-    trackedCommitteeIds?: string[];
-    managedTrackId?: string | null;
-  }) => Promise<
-    {
-      ok: boolean;
-      memberId?: string;
-      personId?: string;
-      phoneNumber?: string | null;
-      existingPerson?: boolean;
-      tempPassword?: string;
-      error?: string;
-    } | void
-  >;
-  onBulkImport?: (csvContent: string) => Promise<BulkImportResult>;
-  onRemoveMember?: (
-    memberId: string
-  ) => Promise<{ ok: boolean; error?: string } | void>;
-  onReactivateMember?: (
-    memberId: string
-  ) => Promise<{ ok: boolean; error?: string } | void>;
-  onUpdatePhone?: (
-    memberId: string,
-    phoneNumber: string | null
-  ) => Promise<{ ok: boolean; phoneNumber?: string | null; error?: string } | void>;
-  onUpdatePersonInfo?: (input: {
-    memberId: string;
-    fullName: string;
-    email: string;
-    phoneNumber?: string | null;
-  }) => Promise<{
-    ok: boolean;
-    fullName?: string;
-    email?: string;
-    phoneNumber?: string | null;
-    error?: string;
-  } | void>;
-}
-
-const PROTECTED_RESET_ROLES = new Set<MembershipRole>([
-  "master_admin",
-  "director",
-  "hr_admin",
-]);
-
-const ROLE_LABELS: Record<MembershipRole, string> = {
-  master_admin: "Master",
-  director: "Director",
-  hr_admin: "HR Admin",
-  hr_member: "HR Member",
-  committee_head: "Head",
-  member: "Member",
-  attendee: "Attendee",
-};
-
-const ROLE_BADGE_COLORS: Record<MembershipRole, string> = {
-  master_admin: "bg-[#002855] text-white border border-[#ffc627]",
-  director: "bg-[#5a1b63] text-white border border-[#ffc627]/40",
-  hr_admin: "bg-[#772583] text-white",
-  hr_member: "bg-[#007377] text-white",
-  committee_head: "bg-[#00629b] text-white",
-  member: "bg-[#ebf3f8] text-[#002855]",
-  attendee: "bg-[#f5edf7] text-[#5a1b63]",
-};
-
-const SELECT_CLASS =
-  "h-9 w-full min-w-0 truncate rounded-md border border-border bg-white pl-2.5 pr-7 text-xs font-semibold text-[#002855] focus:outline-2 focus:outline-[#772583] lg:h-8";
-
-const FILTER_SELECT_CLASS =
-  "h-10 w-full min-w-0 max-w-full rounded-lg border border-border bg-white px-3 text-xs font-semibold text-[#002855] focus:outline-2 focus:outline-[#772583] sm:w-auto";
+export type {
+  CommitteeOption,
+  HrTrackedScopeItem,
+  PersonDirectoryEntry,
+  RosterMemberItem,
+  TrackOption,
+} from "./roster/types";
 
 export function RosterManagerView({
   members: initialMembers,
@@ -286,14 +154,8 @@ export function RosterManagerView({
   );
   const [editingPhoneValue, setEditingPhoneValue] = useState("");
   const [savingPhoneId, setSavingPhoneId] = useState<string | null>(null);
-  const [editPersonModal, setEditPersonModal] = useState<{
-    member: RosterMemberItem;
-    fullName: string;
-    email: string;
-    phoneNumber: string;
-    saving: boolean;
-    error: string | null;
-  } | null>(null);
+  const [editPersonModal, setEditPersonModal] =
+    useState<EditPersonModalState | null>(null);
 
   // Bulk CSV Modal
   const [importModalOpen, setImportModalOpen] = useState(false);
@@ -304,13 +166,8 @@ export function RosterManagerView({
   const [importError, setImportError] = useState<string | null>(null);
 
   // Password Modal
-  const [resetModal, setResetModal] = useState<{
-    open: boolean;
-    memberName: string;
-    memberEmail: string;
-    tempPassword: string;
-    copied?: boolean;
-  } | null>(null);
+  const [resetModal, setResetModal] =
+    useState<ResetPasswordModalState | null>(null);
   const [resettingId, setResettingId] = useState<string | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [reactivatingId, setReactivatingId] = useState<string | null>(null);
@@ -1545,16 +1402,17 @@ export function RosterManagerView({
                         </div>
                       )}
                     {useAudienceScopes ? (
-                      <select
-                        aria-label={`Assign tracked committee and audience for HR member ${hr.fullName}`}
+                      <SearchableSelect
+                        ariaLabel={`Assign tracked committee and audience for HR member ${hr.fullName}`}
                         value=""
+                        allowClear={false}
                         disabled={
                           unassignedMemberCommittees.length === 0 &&
                           unassignedAttendeeCommittees.length === 0
                         }
-                        onChange={(e) => {
-                          if (!e.target.value) return;
-                          const [cid, aud] = e.target.value.split("::");
+                        onChange={(val) => {
+                          if (!val) return;
+                          const [cid, aud] = val.split("::");
                           if (!cid || (aud !== "members" && aud !== "attendees"))
                             return;
                           handleHrTrackedScopesChange(hr.id, [
@@ -1562,78 +1420,88 @@ export function RosterManagerView({
                             { committeeId: cid, audience: aud },
                           ]);
                         }}
-                        className="h-9 w-full min-w-0 max-w-full rounded-md border border-border bg-white px-2.5 text-xs font-semibold text-[#002855] focus:outline-2 focus:outline-[#772583] disabled:opacity-60"
-                      >
-                        <option value="">
-                          {unassignedMemberCommittees.length === 0 &&
+                        placeholder={
+                          unassignedMemberCommittees.length === 0 &&
                           unassignedAttendeeCommittees.length === 0
                             ? "Tracking all committees & audiences"
                             : trackedScopes.length > 0
                               ? "+ Add committee (Members or Attendees)..."
-                              : "Assign committee (Members or Attendees)..."}
-                        </option>
-                        {unassignedMemberCommittees.length > 0 && (
-                          <optgroup label="Committee Members">
-                            {unassignedMemberCommittees.map((c) => (
-                              <option key={`${c.id}::members`} value={`${c.id}::members`}>
-                                {c.name} · Members
-                              </option>
-                            ))}
-                          </optgroup>
-                        )}
-                        {unassignedAttendeeCommittees.length > 0 && (
-                          <optgroup label="Workshop Attendees">
-                            {unassignedAttendeeCommittees.map((c) => (
-                              <option key={`${c.id}::attendees`} value={`${c.id}::attendees`}>
-                                {c.name} · Attendees (Workshops)
-                              </option>
-                            ))}
-                          </optgroup>
-                        )}
-                      </select>
+                              : "Assign committee (Members or Attendees)..."
+                        }
+                        options={trackableCommittees.flatMap((c) => {
+                          const opts = [];
+                          if (
+                            unassignedMemberCommittees.some(
+                              (m) => m.id === c.id
+                            )
+                          ) {
+                            opts.push({
+                              value: `${c.id}::members`,
+                              label: c.name,
+                              badge: "Members",
+                              badgeClassName: "bg-[#e3f5f6] text-[#005559]",
+                              keywords: `${c.name} members committee`,
+                            });
+                          }
+                          if (
+                            unassignedAttendeeCommittees.some(
+                              (a) => a.id === c.id
+                            )
+                          ) {
+                            opts.push({
+                              value: `${c.id}::attendees`,
+                              label: c.name,
+                              badge: "Attendees",
+                              badgeClassName: "bg-[#f5edf7] text-[#5a1b63]",
+                              keywords: `${c.name} attendees workshop`,
+                            });
+                          }
+                          return opts;
+                        })}
+                        inputClassName="h-9 text-xs font-semibold"
+                      />
                     ) : useMultiHrControl ? (
-                      <select
-                        aria-label={`Assign tracked committee for HR member ${hr.fullName}`}
+                      <SearchableSelect
+                        ariaLabel={`Assign tracked committee for HR member ${hr.fullName}`}
                         value=""
+                        allowClear={false}
                         disabled={unassignedTrackable.length === 0}
-                        onChange={(e) => {
-                          if (!e.target.value) return;
+                        onChange={(val) => {
+                          if (!val) return;
                           handleHrTrackedCommitteesChange(hr.id, [
                             ...trackedIds,
-                            e.target.value,
+                            val,
                           ]);
                         }}
-                        className="h-9 w-full min-w-0 max-w-full rounded-md border border-border bg-white px-2.5 text-xs font-semibold text-[#002855] focus:outline-2 focus:outline-[#772583] disabled:opacity-60"
-                      >
-                        <option value="">
-                          {unassignedTrackable.length === 0
+                        placeholder={
+                          unassignedTrackable.length === 0
                             ? "Tracking all committees"
                             : trackedIds.length > 0
                               ? "+ Add tracked committee..."
-                              : "Select committee to track..."}
-                        </option>
-                        {unassignedTrackable.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <select
-                        aria-label={`Assign tracked committee for HR member ${hr.fullName}`}
-                        value={hr.committeeId ?? ""}
-                        onChange={(e) =>
-                          handleCommitteeChange(hr.id, e.target.value)
+                              : "Select committee to track..."
                         }
-                        className="h-9 w-full min-w-0 max-w-full rounded-md border border-border bg-white px-2.5 text-xs font-semibold text-[#002855] focus:outline-2 focus:outline-[#772583]"
-                      >
-                        <option value="">Unassigned</option>
-                        {trackableCommittees.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name}
-                          </option>
-                        ))}
-                      </select>
+                        options={unassignedTrackable.map((c) => ({
+                          value: c.id,
+                          label: c.name,
+                        }))}
+                        inputClassName="h-9 text-xs font-semibold"
+                      />
+                    ) : (
+                      <SearchableSelect
+                        ariaLabel={`Assign tracked committee for HR member ${hr.fullName}`}
+                        value={hr.committeeId ?? ""}
+                        allowClear={false}
+                        onChange={(val) => handleCommitteeChange(hr.id, val)}
+                        placeholder="Unassigned"
+                        options={[
+                          { value: "", label: "Unassigned" },
+                          ...trackableCommittees.map((c) => ({
+                            value: c.id,
+                            label: c.name,
+                          })),
+                        ]}
+                        inputClassName="h-9 text-xs font-semibold"
+                      />
                     )}
                   </div>
                 );
@@ -1951,70 +1819,88 @@ export function RosterManagerView({
 
           {/* Filter Selects */}
           <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5">
-            <select
-              aria-label="Filter by role"
-              value={roleFilter}
-              onChange={(e) => setRoleFilter(e.target.value)}
-              className={FILTER_SELECT_CLASS}
-            >
-              <option value="all">All Roles</option>
-              {currentUserRole !== "committee_head" && (
-                <>
-                  <option value="master_admin">Master</option>
-                  <option value="director">Director</option>
-                  <option value="hr_admin">HR Admin</option>
-                  <option value="hr_member">HR Member</option>
-                </>
-              )}
-              <option value="committee_head">Head</option>
-              <option value="member">Member</option>
-              <option value="attendee">Attendee</option>
-            </select>
+            <div className="min-w-0 sm:w-32">
+              <SearchableSelect
+                ariaLabel="Filter by role"
+                value={roleFilter}
+                clearValue="all"
+                showSearchIcon={false}
+                onChange={(val) => setRoleFilter(val || "all")}
+                placeholder="All Roles"
+                options={[
+                  { value: "all", label: "All Roles" },
+                  ...(currentUserRole !== "committee_head"
+                    ? [
+                        { value: "master_admin", label: "Master" },
+                        { value: "director", label: "Director" },
+                        { value: "hr_admin", label: "HR Admin" },
+                        { value: "hr_member", label: "HR Member" },
+                      ]
+                    : []),
+                  { value: "committee_head", label: "Head" },
+                  { value: "member", label: "Member" },
+                  { value: "attendee", label: "Attendee" },
+                ]}
+              />
+            </div>
 
             {availableCommittees.length > 1 && (
-              <select
-                aria-label="Filter by committee"
-                value={committeeFilter}
-                onChange={(e) => setCommitteeFilter(e.target.value)}
-                className={FILTER_SELECT_CLASS}
-              >
-                <option value="all">All Committees</option>
-                <option value="unassigned">Unassigned</option>
-                {availableCommittees.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+              <div className="min-w-0 sm:w-44">
+                <SearchableSelect
+                  ariaLabel="Filter by committee"
+                  value={committeeFilter}
+                  clearValue="all"
+                  showSearchIcon={false}
+                  onChange={(val) => setCommitteeFilter(val || "all")}
+                  placeholder="All Committees"
+                  options={[
+                    { value: "all", label: "All Committees" },
+                    { value: "unassigned", label: "Unassigned" },
+                    ...availableCommittees.map((c) => ({
+                      value: c.id,
+                      label: c.name,
+                    })),
+                  ]}
+                />
+              </div>
             )}
 
             {currentUserRole !== "committee_head" &&
               availableTracks.length > 1 && (
-                <select
-                  aria-label="Filter by track"
-                  value={trackFilter}
-                  onChange={(e) => setTrackFilter(e.target.value)}
-                  className={FILTER_SELECT_CLASS}
-                >
-                  <option value="all">All Tracks</option>
-                  {availableTracks.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name} Track
-                    </option>
-                  ))}
-                </select>
+                <div className="min-w-0 sm:w-36">
+                  <SearchableSelect
+                    ariaLabel="Filter by track"
+                    value={trackFilter}
+                    clearValue="all"
+                    showSearchIcon={false}
+                    onChange={(val) => setTrackFilter(val || "all")}
+                    placeholder="All Tracks"
+                    options={[
+                      { value: "all", label: "All Tracks" },
+                      ...availableTracks.map((t) => ({
+                        value: t.id,
+                        label: `${t.name} Track`,
+                      })),
+                    ]}
+                  />
+                </div>
               )}
 
-            <select
-              aria-label="Filter by status"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className={FILTER_SELECT_CLASS}
-            >
-              <option value="active">Active Only</option>
-              <option value="all">All Statuses</option>
-              <option value="inactive">Deactivated</option>
-            </select>
+            <div className="min-w-0 sm:w-32">
+              <SearchableSelect
+                ariaLabel="Filter by status"
+                value={statusFilter}
+                allowClear={false}
+                showSearchIcon={false}
+                onChange={(val) => setStatusFilter(val || "active")}
+                placeholder="Active Only"
+                options={[
+                  { value: "active", label: "Active Only" },
+                  { value: "all", label: "All Statuses" },
+                  { value: "inactive", label: "Deactivated" },
+                ]}
+              />
+            </div>
 
             <div className="col-span-2 flex items-center justify-between gap-2 pt-1 sm:ml-auto sm:pt-0">
               {hasActiveFilters ? (
@@ -2263,21 +2149,24 @@ export function RosterManagerView({
                       </span>
                       {m.role === "director" ? (
                         isMaster ? (
-                          <select
-                            aria-label={`Assign director track for ${m.fullName}`}
+                          <SearchableSelect
+                            ariaLabel={`Assign director track for ${m.fullName}`}
                             value={m.managedTrackId ?? ""}
-                            onChange={(e) =>
-                              handleDirectorTrackChange(m.id, e.target.value)
+                            allowClear={false}
+                            showSearchIcon={false}
+                            onChange={(val) =>
+                              handleDirectorTrackChange(m.id, val)
                             }
-                            className={SELECT_CLASS}
-                          >
-                            <option value="">All Tracks (Chapter-wide)</option>
-                            {availableTracks.map((t) => (
-                              <option key={t.id} value={t.id}>
-                                {t.name} Track
-                              </option>
-                            ))}
-                          </select>
+                            placeholder="All Tracks (Chapter-wide)"
+                            options={[
+                              { value: "", label: "All Tracks (Chapter-wide)" },
+                              ...availableTracks.map((t) => ({
+                                value: t.id,
+                                label: `${t.name} Track`,
+                              })),
+                            ]}
+                            inputClassName="h-9 lg:h-8 text-xs font-semibold"
+                          />
                         ) : (
                           <span>
                             {m.managedTrackName
@@ -2373,17 +2262,18 @@ export function RosterManagerView({
                                     })}
                                   </div>
                                 )}
-                                <select
-                                  aria-label={`Assign committee for ${m.fullName}`}
+                                <SearchableSelect
+                                  ariaLabel={`Assign committee for ${m.fullName}`}
                                   value=""
+                                  allowClear={false}
+                                  showSearchIcon={false}
                                   disabled={
                                     unassignedMemberCommittees.length === 0 &&
                                     unassignedAttendeeCommittees.length === 0
                                   }
-                                  onChange={(e) => {
-                                    if (!e.target.value) return;
-                                    const [cid, aud] =
-                                      e.target.value.split("::");
+                                  onChange={(val) => {
+                                    if (!val) return;
+                                    const [cid, aud] = val.split("::");
                                     if (
                                       !cid ||
                                       (aud !== "members" &&
@@ -2395,41 +2285,48 @@ export function RosterManagerView({
                                       { committeeId: cid, audience: aud },
                                     ]);
                                   }}
-                                  className={SELECT_CLASS}
-                                >
-                                  <option value="">
-                                    {unassignedMemberCommittees.length === 0 &&
+                                  placeholder={
+                                    unassignedMemberCommittees.length === 0 &&
                                     unassignedAttendeeCommittees.length === 0
                                       ? "All scopes assigned"
                                       : trackedScopes.length > 0
                                         ? "+ Add scope..."
-                                        : "Unassigned"}
-                                  </option>
-                                  {unassignedMemberCommittees.length > 0 && (
-                                    <optgroup label="Committee Members">
-                                      {unassignedMemberCommittees.map((c) => (
-                                        <option
-                                          key={`${c.id}::members`}
-                                          value={`${c.id}::members`}
-                                        >
-                                          {c.name} · Members
-                                        </option>
-                                      ))}
-                                    </optgroup>
-                                  )}
-                                  {unassignedAttendeeCommittees.length > 0 && (
-                                    <optgroup label="Workshop Attendees">
-                                      {unassignedAttendeeCommittees.map((c) => (
-                                        <option
-                                          key={`${c.id}::attendees`}
-                                          value={`${c.id}::attendees`}
-                                        >
-                                          {c.name} · Attendees
-                                        </option>
-                                      ))}
-                                    </optgroup>
-                                  )}
-                                </select>
+                                        : "Unassigned"
+                                  }
+                                  options={trackableCommittees.flatMap((c) => {
+                                    const opts = [];
+                                    if (
+                                      unassignedMemberCommittees.some(
+                                        (mem) => mem.id === c.id
+                                      )
+                                    ) {
+                                      opts.push({
+                                        value: `${c.id}::members`,
+                                        label: c.name,
+                                        badge: "Members",
+                                        badgeClassName:
+                                          "bg-[#e3f5f6] text-[#005559]",
+                                        keywords: `${c.name} members committee`,
+                                      });
+                                    }
+                                    if (
+                                      unassignedAttendeeCommittees.some(
+                                        (att) => att.id === c.id
+                                      )
+                                    ) {
+                                      opts.push({
+                                        value: `${c.id}::attendees`,
+                                        label: c.name,
+                                        badge: "Attendees",
+                                        badgeClassName:
+                                          "bg-[#f5edf7] text-[#5a1b63]",
+                                        keywords: `${c.name} attendees workshop`,
+                                      });
+                                    }
+                                    return opts;
+                                  })}
+                                  inputClassName="h-9 lg:h-8 text-xs font-semibold"
+                                />
                               </div>
                             );
                           })()
@@ -2480,56 +2377,59 @@ export function RosterManagerView({
                                     })}
                                   </div>
                                 )}
-                                <select
-                                  aria-label={`Assign committee for ${m.fullName}`}
+                                <SearchableSelect
+                                  ariaLabel={`Assign committee for ${m.fullName}`}
                                   value=""
+                                  allowClear={false}
+                                  showSearchIcon={false}
                                   disabled={unassignedTrackable.length === 0}
-                                  onChange={(e) => {
-                                    if (!e.target.value) return;
+                                  onChange={(val) => {
+                                    if (!val) return;
                                     handleHrTrackedCommitteesChange(m.id, [
                                       ...trackedIds,
-                                      e.target.value,
+                                      val,
                                     ]);
                                   }}
-                                  className={SELECT_CLASS}
-                                >
-                                  <option value="">
-                                    {unassignedTrackable.length === 0
+                                  placeholder={
+                                    unassignedTrackable.length === 0
                                       ? "All committees"
                                       : trackedIds.length > 0
                                         ? "+ Add committee..."
-                                        : "Unassigned"}
-                                  </option>
-                                  {unassignedTrackable.map((c) => (
-                                    <option key={c.id} value={c.id}>
-                                      {c.name}
-                                    </option>
-                                  ))}
-                                </select>
+                                        : "Unassigned"
+                                  }
+                                  options={unassignedTrackable.map((c) => ({
+                                    value: c.id,
+                                    label: c.name,
+                                  }))}
+                                  inputClassName="h-9 lg:h-8 text-xs font-semibold"
+                                />
                               </div>
                             );
                           })()
                         ) : (
-                          <select
-                            aria-label={`Assign committee for ${m.fullName}`}
+                          <SearchableSelect
+                            ariaLabel={`Assign committee for ${m.fullName}`}
                             value={m.committeeId ?? ""}
-                            onChange={(e) =>
-                              handleCommitteeChange(m.id, e.target.value)
+                            allowClear={false}
+                            showSearchIcon={false}
+                            onChange={(val) =>
+                              handleCommitteeChange(m.id, val)
                             }
-                            className={SELECT_CLASS}
-                          >
-                            <option value="">Unassigned</option>
-                            {(m.role === "hr_member" ||
-                            m.role === "member" ||
-                            m.role === "committee_head"
-                              ? trackableCommittees
-                              : availableCommittees
-                            ).map((c) => (
-                              <option key={c.id} value={c.id}>
-                                {c.name}
-                              </option>
-                            ))}
-                          </select>
+                            placeholder="Unassigned"
+                            options={[
+                              { value: "", label: "Unassigned" },
+                              ...(m.role === "hr_member" ||
+                              m.role === "member" ||
+                              m.role === "committee_head"
+                                ? trackableCommittees
+                                : availableCommittees
+                              ).map((c) => ({
+                                value: c.id,
+                                label: c.name,
+                              })),
+                            ]}
+                            inputClassName="h-9 lg:h-8 text-xs font-semibold"
+                          />
                         )
                       ) : (
                         m.committeeName
@@ -2542,25 +2442,28 @@ export function RosterManagerView({
                         Role
                       </span>
                       {canEditThisRole ? (
-                        <select
-                          aria-label={`Assign role for ${m.fullName}`}
+                        <SearchableSelect
+                          ariaLabel={`Assign role for ${m.fullName}`}
                           value={m.role}
-                          onChange={(e) =>
-                            handleRoleChange(
-                              m.id,
-                              e.target.value as MembershipRole
-                            )
-                          }
-                          className={SELECT_CLASS}
-                        >
-                          <option value="master_admin">Master</option>
-                          <option value="director">Director</option>
-                          <option value="hr_admin">HR Admin</option>
-                          <option value="hr_member">HR Member</option>
-                          <option value="committee_head">Head</option>
-                          <option value="member">Member</option>
-                          <option value="attendee">Attendee</option>
-                        </select>
+                          allowClear={false}
+                          showSearchIcon={false}
+                          onChange={(val) => {
+                            if (val) {
+                              handleRoleChange(m.id, val as MembershipRole);
+                            }
+                          }}
+                          placeholder="Select role..."
+                          options={[
+                            { value: "master_admin", label: "Master" },
+                            { value: "director", label: "Director" },
+                            { value: "hr_admin", label: "HR Admin" },
+                            { value: "hr_member", label: "HR Member" },
+                            { value: "committee_head", label: "Head" },
+                            { value: "member", label: "Member" },
+                            { value: "attendee", label: "Attendee" },
+                          ]}
+                          inputClassName="h-9 lg:h-8 text-xs font-semibold"
+                        />
                       ) : (
                         <Badge
                           className={`text-[11px] font-semibold ${ROLE_BADGE_COLORS[m.role]}`}
@@ -2717,645 +2620,130 @@ export function RosterManagerView({
       </Card>
 
       {/* Add Member / Assign Role Modal */}
-      {addModalOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Add Member to Roster"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setAddModalOpen(false);
-          }}
-          className="fixed inset-0 z-50 m-0! flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
-        >
-          <div className="relative max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl border border-border bg-white p-6 shadow-xl">
-            <button
-              type="button"
-              aria-label="Close add member modal"
-              onClick={() => setAddModalOpen(false)}
-              className="absolute top-4 right-4 rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              <X className="h-5 w-5" aria-hidden="true" />
-            </button>
-
-            <h2 className="font-heading text-lg font-bold text-[#002855]">
-              Add Member to Roster
-            </h2>
-            <p className="mt-1 text-xs text-muted-foreground">
-              New people are automatically assigned the default password from
-              environment settings. Existing people keep their account and gain
-              an additional role.
-            </p>
-
-            {addAutofillSource && (
-              <div className="mt-3 rounded-lg border border-[#00629b]/25 bg-[#ebf3f8] px-3 py-2 text-xs text-[#002855]">
-                {addAutofillSource}
-              </div>
-            )}
-
-            {addError && (
-              <div
-                role="alert"
-                className="mt-3 rounded bg-[#ba0c2f]/10 px-3 py-2 text-xs font-semibold text-[#ba0c2f]"
-              >
-                {addError}
-              </div>
-            )}
-
-            <form onSubmit={handleAddMemberSubmit} className="mt-4 space-y-4">
-              <div>
-                <label
-                  htmlFor="add-member-name"
-                  className="block font-heading text-xs font-bold text-[#002855]"
-                >
-                  Full Name
-                </label>
-                <Input
-                  id="add-member-name"
-                  type="text"
-                  required
-                  placeholder="e.g. Ahmed Mostafa"
-                  value={addFullName}
-                  onChange={(e) => setAddFullName(e.target.value)}
-                  className="mt-1 h-10 text-sm"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="add-member-email"
-                  className="block font-heading text-xs font-bold text-[#002855]"
-                >
-                  Email Address
-                </label>
-                <Input
-                  id="add-member-email"
-                  type="email"
-                  required
-                  placeholder="e.g. ahmed.mostafa@cu.edu.eg"
-                  value={addEmail}
-                  onChange={(e) => handleEmailChangeInModal(e.target.value)}
-                  className="mt-1 h-10 text-sm"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="add-member-phone"
-                  className="block font-heading text-xs font-bold text-[#002855]"
-                >
-                  Phone Number{" "}
-                  <span className="font-normal text-muted-foreground">
-                    (Optional · WhatsApp &amp; Login)
-                  </span>
-                </label>
-                <Input
-                  id="add-member-phone"
-                  type="tel"
-                  placeholder="e.g. 01012345678 or +201012345678"
-                  value={addPhoneNumber}
-                  onChange={(e) => setAddPhoneNumber(e.target.value)}
-                  className="mt-1 h-10 font-mono text-sm"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="add-member-role"
-                  className="block font-heading text-xs font-bold text-[#002855]"
-                >
-                  Member Role
-                </label>
-                <select
-                  id="add-member-role"
-                  value={addRole}
-                  onChange={(e) => {
-                    setAddRole(e.target.value as MembershipRole);
-                    setAddCommitteeId("");
-                    setAddTrackedCommitteeIds([]);
-                    setAddManagedTrackId("");
-                  }}
-                  className="mt-1 flex h-10 w-full rounded-lg border border-border bg-white px-3 text-xs font-semibold text-[#002855] focus:outline-2 focus:outline-[#772583]"
-                >
-                  <option value="member">Member</option>
-                  <option value="committee_head">Committee Head</option>
-                  <option value="hr_member">HR Member</option>
-                  <option value="hr_admin">HR Admin</option>
-                  <option value="director">Director</option>
-                  <option value="attendee">Attendee</option>
-                  <option value="master_admin">Master Admin</option>
-                </select>
-              </div>
-
-              {addRole === "director" ? (
-                <div>
-                  <label
-                    htmlFor="add-member-track"
-                    className="block font-heading text-xs font-bold text-[#002855]"
-                  >
-                    Managed Committee Track
-                  </label>
-                  <select
-                    id="add-member-track"
-                    value={addManagedTrackId}
-                    onChange={(e) => setAddManagedTrackId(e.target.value)}
-                    className="mt-1 flex h-10 w-full rounded-lg border border-border bg-white px-3 text-xs font-semibold text-[#002855] focus:outline-2 focus:outline-[#772583]"
-                  >
-                    <option value="">All Tracks (Chapter-wide Director)</option>
-                    {availableTracks.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name} Track
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              ) : addRole === "hr_member" ? (
-                <div className="space-y-2">
-                  <label className="block font-heading text-xs font-bold text-[#002855]">
-                    Tracked Committees (Optional — select one or more)
-                  </label>
-                  <div className="max-h-40 space-y-1 overflow-y-auto rounded-lg border border-border bg-[#f8f9fb] p-2.5">
-                    {trackableCommittees.length === 0 ? (
-                      <p className="text-xs text-muted-foreground">
-                        No trackable committees available.
-                      </p>
-                    ) : (
-                      trackableCommittees.map((c) => {
-                        const checked = addTrackedCommitteeIds.includes(c.id);
-                        return (
-                          <label
-                            key={c.id}
-                            className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-xs font-medium text-[#002855] hover:bg-white"
-                          >
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={(e) => {
-                                if (e.target.checked) {
-                                  setAddTrackedCommitteeIds((prev) =>
-                                    prev.includes(c.id) ? prev : [...prev, c.id]
-                                  );
-                                } else {
-                                  setAddTrackedCommitteeIds((prev) =>
-                                    prev.filter((id) => id !== c.id)
-                                  );
-                                }
-                              }}
-                              className="h-3.5 w-3.5 rounded border-border accent-[#772583]"
-                            />
-                            <span className="truncate">{c.name}</span>
-                          </label>
-                        );
-                      })
-                    )}
-                  </div>
-                </div>
-              ) : addRole !== "master_admin" && addRole !== "hr_admin" ? (
-                <div>
-                  <label
-                    htmlFor="add-member-committee"
-                    className="block font-heading text-xs font-bold text-[#002855]"
-                  >
-                    Committee
-                  </label>
-                  <select
-                    id="add-member-committee"
-                    value={addCommitteeId}
-                    onChange={(e) => setAddCommitteeId(e.target.value)}
-                    className="mt-1 flex h-10 w-full rounded-lg border border-border bg-white px-3 text-xs font-semibold text-[#002855] focus:outline-2 focus:outline-[#772583]"
-                  >
-                    <option value="">Unassigned</option>
-                    {(addRole === "member" || addRole === "committee_head"
-                      ? trackableCommittees
-                      : availableCommittees
-                    ).map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              ) : null}
-
-              <div className="flex items-center justify-end gap-2 border-t border-border pt-4">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setAddModalOpen(false)}
-                  className="h-10 text-xs font-semibold"
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  disabled={
-                    isAdding || !addFullName.trim() || !addEmail.trim()
-                  }
-                  className="h-10 bg-[#772583] px-5 text-xs font-bold text-white hover:bg-[#5a1b63]"
-                >
-                  {isAdding ? "Adding..." : "Add to Roster"}
-                </Button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <AddMemberModal
+        open={addModalOpen}
+        onClose={() => setAddModalOpen(false)}
+        onSubmit={handleAddMemberSubmit}
+        addAutofillSource={addAutofillSource}
+        addError={addError}
+        addFullName={addFullName}
+        onAddFullNameChange={setAddFullName}
+        addEmail={addEmail}
+        onAddEmailChange={handleEmailChangeInModal}
+        addPhoneNumber={addPhoneNumber}
+        onAddPhoneNumberChange={setAddPhoneNumber}
+        addRole={addRole}
+        onAddRoleChange={setAddRole}
+        addCommitteeId={addCommitteeId}
+        onAddCommitteeIdChange={setAddCommitteeId}
+        addTrackedCommitteeIds={addTrackedCommitteeIds}
+        onAddTrackedCommitteeIdsChange={setAddTrackedCommitteeIds}
+        addManagedTrackId={addManagedTrackId}
+        onAddManagedTrackIdChange={setAddManagedTrackId}
+        availableTracks={availableTracks}
+        availableCommittees={availableCommittees}
+        trackableCommittees={trackableCommittees}
+        isAdding={isAdding}
+      />
 
       {/* CSV Bulk Import Modal */}
-      {importModalOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="CSV Bulk Import"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setImportModalOpen(false);
-          }}
-          className="fixed inset-0 z-50 m-0! flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
-        >
-          <div className="relative max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-border bg-white p-6 shadow-xl">
-            <button
-              type="button"
-              aria-label="Close import modal"
-              onClick={() => setImportModalOpen(false)}
-              className="absolute top-4 right-4 rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              <X className="h-5 w-5" aria-hidden="true" />
-            </button>
-
-            <div className="flex items-center gap-2">
-              <FileSpreadsheet className="h-5 w-5 text-[#772583]" />
-              <h2 className="font-heading text-lg font-bold text-[#002855]">
-                Bulk Import Roster CSV
-              </h2>
-            </div>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Paste CSV content with headers:{" "}
-              <code className="rounded bg-muted px-1 py-0.5 font-mono text-[11px]">
-                full_name, email, committee_slug, role[, phone_number]
-              </code>
-              . New accounts are initialized with the configured default
-              password.
-            </p>
-
-            {importError && (
-              <div
-                role="alert"
-                className="mt-3 rounded bg-[#ba0c2f]/10 px-3 py-2 text-xs font-semibold text-[#ba0c2f]"
-              >
-                {importError}
-              </div>
-            )}
-
-            <label htmlFor="csv-roster-input" className="sr-only">
-              CSV Roster Content
-            </label>
-            <textarea
-              id="csv-roster-input"
-              rows={6}
-              value={csvText}
-              onChange={(e) => {
-                setCsvText(e.target.value);
-                setImportResult(null);
-                setImportError(null);
-              }}
-              placeholder={`full_name,email,committee_slug,role\nOmar Tarek,omar.tarek@cu.edu.eg,robotics-and-automation,member`}
-              className="mt-4 w-full rounded-lg border border-border bg-[#f8f9fb] p-3 font-mono text-xs focus:outline-2 focus:outline-[#772583]"
-            />
-
-            <div className="mt-3 flex items-center justify-between gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={handleParseCsv}
-                disabled={!csvText.trim()}
-                className="h-9 text-xs font-semibold text-[#002855]"
-              >
-                Validate &amp; Preview
-              </Button>
-
-              {importResult && (
-                <div className="text-xs font-semibold">
-                  <span className="text-[#1e6b0a]">
-                    {importResult.validRecords.length} valid
-                  </span>
-                  {importResult.errors.length > 0 && (
-                    <span className="ml-2 text-[#ba0c2f]">
-                      · {importResult.errors.length} errors
-                    </span>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {importResult && importResult.errors.length > 0 && (
-              <div className="mt-3 max-h-28 overflow-y-auto rounded-lg border border-[#ba0c2f]/30 bg-[#ba0c2f]/5 p-2.5 text-xs text-[#ba0c2f]">
-                {importResult.errors.map((err, idx) => (
-                  <p key={idx}>
-                    Line {err.line}: {err.message}
-                  </p>
-                ))}
-              </div>
-            )}
-
-            <div className="mt-5 flex items-center justify-end gap-2 border-t border-border pt-4">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setImportModalOpen(false)}
-                className="h-10 text-xs font-semibold"
-              >
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                disabled={
-                  isImporting ||
-                  !importResult ||
-                  importResult.validRecords.length === 0
-                }
-                onClick={handleConfirmImport}
-                className="h-10 bg-[#772583] px-5 text-xs font-bold text-white hover:bg-[#5a1b63]"
-              >
-                {isImporting
-                  ? "Importing..."
-                  : `Confirm Import (${importResult?.validRecords.length ?? 0})`}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+      <CsvImportModal
+        open={importModalOpen}
+        csvText={csvText}
+        importError={importError}
+        importResult={importResult}
+        isImporting={isImporting}
+        onClose={() => setImportModalOpen(false)}
+        onCsvTextChange={(next) => {
+          setCsvText(next);
+          setImportResult(null);
+          setImportError(null);
+        }}
+        onParseCsv={handleParseCsv}
+        onConfirmImport={handleConfirmImport}
+      />
 
       {/* Password Issued / Reset Modal */}
-      {resetModal?.open && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Temporary Password Generated"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setResetModal(null);
-          }}
-          className="fixed inset-0 z-50 m-0! flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
-        >
-          <div className="relative max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl border border-border bg-white p-6 shadow-xl">
-            <button
-              type="button"
-              aria-label="Close password modal"
-              onClick={() => setResetModal(null)}
-              className="absolute top-4 right-4 rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              <X className="h-5 w-5" aria-hidden="true" />
-            </button>
-
-            <h2 className="font-heading text-lg font-bold text-[#002855]">
-              Temporary Password Generated
-            </h2>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Share this default temporary password with{" "}
-              <strong className="text-foreground">
-                {resetModal.memberName}
-              </strong>{" "}
-              ({resetModal.memberEmail}). They will be prompted to set a
-              personal password on first login.
-            </p>
-
-            <div className="mt-4 flex items-center justify-between gap-2 rounded-lg border border-border bg-[#f8f9fb] p-3">
-              <code className="font-mono text-base font-extrabold tracking-wider text-[#772583]">
-                {resetModal.tempPassword}
-              </code>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard?.writeText(
-                      resetModal.tempPassword
-                    );
-                    setResetModal((prev) =>
-                      prev ? { ...prev, copied: true } : prev
-                    );
-                  } catch {
-                    // Clipboard unavailable
-                  }
-                }}
-                className="h-8 gap-1.5 text-xs font-semibold"
-              >
-                {resetModal.copied ? (
-                  <>
-                    <Check className="h-3.5 w-3.5 text-[#1e6b0a]" />
-                    <span>Copied</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-3.5 w-3.5" />
-                    <span>Copy</span>
-                  </>
-                )}
-              </Button>
-            </div>
-
-            <div className="mt-5 flex justify-end">
-              <Button
-                type="button"
-                onClick={() => setResetModal(null)}
-                className="h-10 bg-[#002855] px-5 text-xs font-bold text-white hover:bg-[#001c3d]"
-              >
-                Done
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+      <PasswordResetModal
+        modal={resetModal}
+        onClose={() => setResetModal(null)}
+        onCopied={() =>
+          setResetModal((prev) => (prev ? { ...prev, copied: true } : prev))
+        }
+      />
 
       {/* Edit Person Info Modal */}
-      {editPersonModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Edit Person Details"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !editPersonModal.saving) {
-              setEditPersonModal(null);
+      <EditPersonModal
+        modal={editPersonModal}
+        onClose={() => setEditPersonModal(null)}
+        onChange={(updater) =>
+          setEditPersonModal((prev) => (prev ? updater(prev) : prev))
+        }
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (!onUpdatePersonInfo || !editPersonModal || editPersonModal.saving)
+            return;
+          setEditPersonModal((prev) =>
+            prev ? { ...prev, saving: true, error: null } : prev
+          );
+          try {
+            const res = await onUpdatePersonInfo({
+              memberId: editPersonModal.member.id,
+              fullName: editPersonModal.fullName,
+              email: editPersonModal.email,
+              phoneNumber: editPersonModal.phoneNumber.trim() || null,
+            });
+            if (res && !res.ok) {
+              setEditPersonModal((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      saving: false,
+                      error: res.error ?? "Failed to update person.",
+                    }
+                  : prev
+              );
+              return;
             }
-          }}
-          className="fixed inset-0 z-50 m-0! flex items-center justify-center bg-black/50 p-4"
-        >
-          <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl border border-border bg-white p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b pb-3">
-              <h2 className="font-heading text-base font-bold text-[#002855]">
-                Edit Person Details
-              </h2>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                aria-label="Close modal"
-                onClick={() => setEditPersonModal(null)}
-                className="h-8 w-8 p-0"
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </Button>
-            </div>
-
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                if (!onUpdatePersonInfo || editPersonModal.saving) return;
-                setEditPersonModal((prev) =>
-                  prev ? { ...prev, saving: true, error: null } : prev
-                );
-                try {
-                  const res = await onUpdatePersonInfo({
-                    memberId: editPersonModal.member.id,
-                    fullName: editPersonModal.fullName,
-                    email: editPersonModal.email,
-                    phoneNumber: editPersonModal.phoneNumber.trim() || null,
-                  });
-                  if (res && !res.ok) {
-                    setEditPersonModal((prev) =>
-                      prev
-                        ? {
-                            ...prev,
-                            saving: false,
-                            error: res.error ?? "Failed to update person.",
-                          }
-                        : prev
-                    );
-                    return;
+            const nextName = res?.fullName ?? editPersonModal.fullName.trim();
+            const nextEmail =
+              res?.email ?? editPersonModal.email.trim().toLowerCase();
+            const nextPhone =
+              res?.phoneNumber !== undefined
+                ? res.phoneNumber
+                : editPersonModal.phoneNumber.trim() || null;
+            const targetPersonId = editPersonModal.member.personId;
+            setMembers((prev) =>
+              prev.map((row) =>
+                (targetPersonId && row.personId === targetPersonId) ||
+                row.id === editPersonModal.member.id
+                  ? {
+                      ...row,
+                      fullName: nextName,
+                      email: nextEmail,
+                      phoneNumber: nextPhone,
+                    }
+                  : row
+              )
+            );
+            setEditPersonModal(null);
+            setActionError(null);
+          } catch (err: unknown) {
+            setEditPersonModal((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    saving: false,
+                    error:
+                      err instanceof Error
+                        ? err.message
+                        : "Failed to update person.",
                   }
-                  const nextName =
-                    res?.fullName ?? editPersonModal.fullName.trim();
-                  const nextEmail =
-                    res?.email ?? editPersonModal.email.trim().toLowerCase();
-                  const nextPhone =
-                    res?.phoneNumber !== undefined
-                      ? res.phoneNumber
-                      : editPersonModal.phoneNumber.trim() || null;
-                  const targetPersonId = editPersonModal.member.personId;
-                  setMembers((prev) =>
-                    prev.map((row) =>
-                      (targetPersonId && row.personId === targetPersonId) ||
-                      row.id === editPersonModal.member.id
-                        ? {
-                            ...row,
-                            fullName: nextName,
-                            email: nextEmail,
-                            phoneNumber: nextPhone,
-                          }
-                        : row
-                    )
-                  );
-                  setEditPersonModal(null);
-                  setActionError(null);
-                } catch (err: unknown) {
-                  setEditPersonModal((prev) =>
-                    prev
-                      ? {
-                          ...prev,
-                          saving: false,
-                          error:
-                            err instanceof Error
-                              ? err.message
-                              : "Failed to update person.",
-                        }
-                      : prev
-                  );
-                }
-              }}
-              className="mt-4 space-y-3.5"
-            >
-              {editPersonModal.error && (
-                <div
-                  role="alert"
-                  className="rounded-md bg-[#ba0c2f]/10 p-2.5 text-xs font-semibold text-[#ba0c2f]"
-                >
-                  {editPersonModal.error}
-                </div>
-              )}
-
-              <div>
-                <label
-                  htmlFor="editPersonFullName"
-                  className="block text-xs font-semibold text-[#002855]"
-                >
-                  Full name
-                </label>
-                <Input
-                  id="editPersonFullName"
-                  required
-                  value={editPersonModal.fullName}
-                  onChange={(e) =>
-                    setEditPersonModal((prev) =>
-                      prev ? { ...prev, fullName: e.target.value } : prev
-                    )
-                  }
-                  className="mt-1 h-9 text-sm"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="editPersonEmail"
-                  className="block text-xs font-semibold text-[#002855]"
-                >
-                  Email address
-                </label>
-                <Input
-                  id="editPersonEmail"
-                  type="email"
-                  required
-                  value={editPersonModal.email}
-                  onChange={(e) =>
-                    setEditPersonModal((prev) =>
-                      prev ? { ...prev, email: e.target.value } : prev
-                    )
-                  }
-                  className="mt-1 h-9 font-mono text-xs"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="editPersonPhone"
-                  className="block text-xs font-semibold text-[#002855]"
-                >
-                  Phone number (optional)
-                </label>
-                <Input
-                  id="editPersonPhone"
-                  type="tel"
-                  placeholder="01012345678 or +20..."
-                  value={editPersonModal.phoneNumber}
-                  onChange={(e) =>
-                    setEditPersonModal((prev) =>
-                      prev ? { ...prev, phoneNumber: e.target.value } : prev
-                    )
-                  }
-                  className="mt-1 h-9 font-mono text-xs"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setEditPersonModal(null)}
-                  disabled={editPersonModal.saving}
-                  className="h-9 text-xs"
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  disabled={editPersonModal.saving}
-                  className="h-9 bg-[#772583] px-4 text-xs font-semibold text-white hover:bg-[#5a1b63]"
-                >
-                  {editPersonModal.saving ? "Saving..." : "Save changes"}
-                </Button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+                : prev
+            );
+          }
+        }}
+      />
     </div>
   );
 }

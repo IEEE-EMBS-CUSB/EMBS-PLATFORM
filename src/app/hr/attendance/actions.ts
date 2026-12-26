@@ -166,9 +166,7 @@ export async function setSessionMemberAttendanceAction(input: {
  * Strictly ignores any client-supplied membershipId to prevent IDOR.
  */
 export async function memberCheckinAction(
-  checkinCode: string,
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  _unusedMembershipId?: string
+  checkinCode: string
 ): Promise<{
   ok: boolean;
   error?: string;

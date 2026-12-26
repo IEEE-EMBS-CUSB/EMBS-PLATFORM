@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { TaskDelegationView } from "@/components/hr/task-delegation-view";
 
@@ -187,8 +187,13 @@ describe("TaskDelegationView Component", () => {
 
     await user.click(screen.getByRole("radio", { name: /whole group/i }));
     const groupSelect = screen.getByLabelText(/target group/i);
-    expect(screen.getByRole("option", { name: /all committee heads/i })).toBeInTheDocument();
-    await user.selectOptions(groupSelect, "all_heads");
+    await user.click(groupSelect);
+    const groupListbox = screen.getByRole("listbox", { name: /target group/i });
+    const headsOption = within(groupListbox).getByRole("option", {
+      name: /all committee heads/i,
+    });
+    expect(headsOption).toBeInTheDocument();
+    await user.click(headsOption);
 
     // Pick HR-Only completion mode
     await user.click(screen.getByRole("button", { name: /hr-only/i }));
@@ -261,7 +266,13 @@ describe("TaskDelegationView Component", () => {
     await user.type(titleInput, "Quarterly OKR Planning");
 
     const groupSelect = screen.getByLabelText(/target group/i);
-    await user.selectOptions(groupSelect, "all_heads");
+    await user.click(groupSelect);
+    await user.click(
+      within(screen.getByRole("listbox", { name: /target group/i })).getByRole(
+        "option",
+        { name: /all committee heads/i }
+      )
+    );
 
     const submitBtn = screen.getByRole("button", { name: /create group assignment/i });
     await user.click(submitBtn);

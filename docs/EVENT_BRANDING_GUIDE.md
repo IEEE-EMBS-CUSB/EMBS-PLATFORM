@@ -2,7 +2,7 @@
 
 Official asset specification for IEEE EMBS CUSB event campaigns hosted on `portal.embs.ieeecusb.org`.
 
-Templates with pixel-exact safe zones are located in [`docs/design-templates/`](./design-templates/) in both **`.svg`** (vector — open directly in Adobe Illustrator, Figma, Canva, or Inkscape) and **`.png`** (overlay layer for Photoshop).
+Templates with pixel-exact safe zones are located in [`docs/design-templates/`](./design-templates/) (`.svg` vector files for Adobe Illustrator, Figma, Canva, or Inkscape) and [`public/design-templates/`](../public/design-templates/) (`.png` overlay layers for Photoshop).
 
 ---
 
@@ -20,7 +20,7 @@ Templates with pixel-exact safe zones are located in [`docs/design-templates/`](
 
 **Templates:**
 - Vector (Figma / Illustrator / Canva): [`campaign-header-banner-template-1200x400.svg`](./design-templates/campaign-header-banner-template-1200x400.svg)
-- Raster Overlay (Photoshop): [`campaign-header-banner-template-1200x400.png`](./design-templates/campaign-header-banner-template-1200x400.png)
+- Raster Overlay (Photoshop): [`campaign-header-banner-template-1200x400.png`](../public/design-templates/campaign-header-banner-template-1200x400.png)
 
 ### Where This Image Appears
 1. **Confirmation & Booking Emails**: Rendered full-bleed at `600 × 200 px` (`2x` retina from `1200 × 400 px`) at the top of every registration and session booking email, above a `4 px` accent divider bar.
@@ -44,10 +44,10 @@ Because the banner renders both as a `3:1` email header and as a responsive web 
 **Templates:**
 - Horizontal lockup (recommended):
   - Vector: [`campaign-logo-horizontal-template-800x320.svg`](./design-templates/campaign-logo-horizontal-template-800x320.svg)
-  - Raster: [`campaign-logo-horizontal-template-800x320.png`](./design-templates/campaign-logo-horizontal-template-800x320.png)
+  - Raster: [`campaign-logo-horizontal-template-800x320.png`](../public/design-templates/campaign-logo-horizontal-template-800x320.png)
 - Square emblem / badge (alternative):
   - Vector: [`campaign-logo-square-template-512x512.svg`](./design-templates/campaign-logo-square-template-512x512.svg)
-  - Raster: [`campaign-logo-square-template-512x512.png`](./design-templates/campaign-logo-square-template-512x512.png)
+  - Raster: [`campaign-logo-square-template-512x512.png`](../public/design-templates/campaign-logo-square-template-512x512.png)
 
 ### Where This Image Appears
 1. **Confirmation Emails**: Centered above the greeting at `220 px` max width (auto height).

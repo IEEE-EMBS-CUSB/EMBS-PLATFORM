@@ -1,6 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import Link from "next/link";
 import {
   Check,
@@ -9,14 +13,26 @@ import {
   Pencil,
   Settings2,
   Trash2,
-  X,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Button,
+  buttonVariants,
+} from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Modal } from "@/components/ui/modal";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import type { MembershipRole } from "@/lib/auth-helpers";
-import { canAccessHrModule, canManageCommittees } from "@/lib/permissions";
+import {
+  canAccessHrModule,
+  canManageCommittees,
+} from "@/lib/permissions";
 import {
   DEFAULT_COMMITTEE_TRACKS,
   inferDefaultTrackSlug,
@@ -729,21 +745,24 @@ export function CommitteesRubricsView({
                             {comm.memberCount === 1 ? "member" : "members"}
                           </span>
                           {isMaster && tracks.length > 1 && (
-                            <select
-                              aria-label={`Assign track for ${comm.name}`}
-                              value={comm.trackId ?? track.id}
-                              disabled={movingCommId === comm.id}
-                              onChange={(e) =>
-                                handleMoveCommitteeTrack(comm, e.target.value)
-                              }
-                              className="h-7 min-w-0 max-w-[140px] rounded border border-border bg-white px-2 text-[11px] font-semibold text-[#002855] focus:outline-2 focus:outline-[#772583]"
-                            >
-                              {tracks.map((t) => (
-                                <option key={t.id} value={t.id}>
-                                  {t.name}
-                                </option>
-                              ))}
-                            </select>
+                            <div className="min-w-0 w-full sm:w-44">
+                              <SearchableSelect
+                                ariaLabel={`Assign track for ${comm.name}`}
+                                value={comm.trackId ?? track.id}
+                                allowClear={false}
+                                disabled={movingCommId === comm.id}
+                                onChange={(val) => {
+                                  if (val && val !== (comm.trackId ?? track.id)) {
+                                    handleMoveCommitteeTrack(comm, val);
+                                  }
+                                }}
+                                placeholder="Track..."
+                                options={tracks.map((t) => ({
+                                  value: t.id,
+                                  label: t.name,
+                                }))}
+                              />
+                            </div>
                           )}
                         </CardContent>
                       </Card>
@@ -757,222 +776,180 @@ export function CommitteesRubricsView({
       </div>
 
       {/* Add Committee Track Modal */}
-      {trackModalOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Create Committee Track"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setTrackModalOpen(false);
-          }}
-          className="fixed inset-0 z-50 m-0! flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
-        >
-          <div className="relative max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl border border-border bg-white p-6 shadow-xl">
-            <button
-              type="button"
-              aria-label="Close track modal"
-              onClick={() => setTrackModalOpen(false)}
-              className="absolute right-4 top-4 rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              <X className="h-5 w-5" aria-hidden="true" />
-            </button>
-
-            <h2 className="font-heading text-lg font-bold text-[#002855]">
-              Create Committee Track
-            </h2>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Add a new committee set for this season (e.g. Research, Outreach,
-              or Hardware). Directors can be assigned to oversee it from Roster.
-            </p>
-
-            {trackModalError && (
-              <div
-                role="alert"
-                className="mt-3 rounded bg-[#ba0c2f]/10 px-3 py-2 text-xs font-semibold text-[#ba0c2f]"
-              >
-                {trackModalError}
-              </div>
-            )}
-
-            <form onSubmit={handleAddTrackSubmit} className="mt-4 space-y-4">
-              <div>
-                <label
-                  htmlFor="new-track-title"
-                  className="block font-heading text-xs font-bold text-[#002855]"
-                >
-                  Track Title
-                </label>
-                <Input
-                  id="new-track-title"
-                  type="text"
-                  required
-                  placeholder="e.g. Research & Innovation"
-                  value={newTrackTitle}
-                  onChange={(e) => setNewTrackTitle(e.target.value)}
-                  className="mt-1 h-10 text-sm"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="new-track-desc"
-                  className="block font-heading text-xs font-bold text-[#002855]"
-                >
-                  Description{" "}
-                  <span className="font-normal text-muted-foreground">
-                    (Optional)
-                  </span>
-                </label>
-                <Input
-                  id="new-track-desc"
-                  type="text"
-                  placeholder="Committees grouped under this track"
-                  value={newTrackDesc}
-                  onChange={(e) => setNewTrackDesc(e.target.value)}
-                  className="mt-1 h-10 text-sm"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2 border-t border-border pt-4">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setTrackModalOpen(false)}
-                  className="h-10 text-xs font-semibold"
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  disabled={isAddingTrack || !newTrackTitle.trim()}
-                  className="h-10 bg-[#772583] px-5 text-xs font-bold text-white hover:bg-[#5a1b63]"
-                >
-                  {isAddingTrack ? "Creating..." : "Create Track"}
-                </Button>
-              </div>
-            </form>
+      <Modal
+        open={trackModalOpen}
+        onClose={() => setTrackModalOpen(false)}
+        title="Create Committee Track"
+        description="Add a new committee set for this season (e.g. Research, Outreach, or Hardware). Directors can be assigned to oversee it from Roster."
+        maxWidthClassName="max-w-md"
+        ariaLabel="Create Committee Track"
+      >
+        {trackModalError && (
+          <div
+            role="alert"
+            className="mb-3 rounded bg-[#ba0c2f]/10 px-3 py-2 text-xs font-semibold text-[#ba0c2f]"
+          >
+            {trackModalError}
           </div>
-        </div>
-      )}
+        )}
+
+        <form onSubmit={handleAddTrackSubmit} className="space-y-4">
+          <div>
+            <label
+              htmlFor="new-track-title"
+              className="block font-heading text-xs font-bold text-[#002855]"
+            >
+              Track Title
+            </label>
+            <Input
+              id="new-track-title"
+              type="text"
+              required
+              placeholder="e.g. Research & Innovation"
+              value={newTrackTitle}
+              onChange={(e) => setNewTrackTitle(e.target.value)}
+              className="mt-1 h-10 text-sm"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="new-track-desc"
+              className="block font-heading text-xs font-bold text-[#002855]"
+            >
+              Description{" "}
+              <span className="font-normal text-muted-foreground">
+                (Optional)
+              </span>
+            </label>
+            <Input
+              id="new-track-desc"
+              type="text"
+              placeholder="Committees grouped under this track"
+              value={newTrackDesc}
+              onChange={(e) => setNewTrackDesc(e.target.value)}
+              className="mt-1 h-10 text-sm"
+            />
+          </div>
+
+          <div className="flex flex-col-reverse gap-2 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-end">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setTrackModalOpen(false)}
+              className="h-10 w-full text-xs font-semibold sm:w-auto"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              disabled={isAddingTrack || !newTrackTitle.trim()}
+              className="h-10 w-full bg-[#772583] px-5 text-xs font-bold text-white hover:bg-[#5a1b63] sm:w-auto"
+            >
+              {isAddingTrack ? "Creating..." : "Create Track"}
+            </Button>
+          </div>
+        </form>
+      </Modal>
 
       {/* Add Committee Modal */}
-      {addModalOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Add New Committee"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setAddModalOpen(false);
-          }}
-          className="fixed inset-0 z-50 m-0! flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
-        >
-          <div className="relative max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl border border-border bg-white p-6 shadow-xl">
-            <button
-              type="button"
-              aria-label="Close add committee modal"
-              onClick={() => setAddModalOpen(false)}
-              className="absolute right-4 top-4 rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              <X className="h-5 w-5" aria-hidden="true" />
-            </button>
-
-            <h2 className="font-heading text-lg font-bold text-[#002855]">
-              Add New Committee
-            </h2>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Create a new committee inside any track for the active season.
-            </p>
-
-            {addError && (
-              <div
-                role="alert"
-                className="mt-3 rounded bg-[#ba0c2f]/10 px-3 py-2 text-xs font-semibold text-[#ba0c2f]"
-              >
-                {addError}
-              </div>
-            )}
-
-            <form onSubmit={handleAddSubmit} className="mt-4 space-y-4">
-              <div>
-                <label
-                  htmlFor="comm-name"
-                  className="block font-heading text-xs font-bold text-[#002855]"
-                >
-                  Committee Name
-                </label>
-                <Input
-                  id="comm-name"
-                  type="text"
-                  required
-                  placeholder="e.g. Brain-Computer Interfaces"
-                  value={commName}
-                  onChange={(e) => setCommName(e.target.value)}
-                  className="mt-1 h-10 text-sm"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="comm-track"
-                  className="block font-heading text-xs font-bold text-[#002855]"
-                >
-                  Committee Track
-                </label>
-                <select
-                  id="comm-track"
-                  value={commTrackId}
-                  onChange={(e) => setCommTrackId(e.target.value)}
-                  className="mt-1 flex h-10 w-full rounded-lg border border-border bg-white px-3 text-xs font-semibold text-[#002855] focus:outline-2 focus:outline-[#772583]"
-                >
-                  {tracks.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="comm-slug"
-                  className="block font-heading text-xs font-bold text-[#002855]"
-                >
-                  URL Slug{" "}
-                  <span className="font-normal text-muted-foreground">
-                    (Optional)
-                  </span>
-                </label>
-                <Input
-                  id="comm-slug"
-                  type="text"
-                  placeholder="auto-generated from name"
-                  value={commSlug}
-                  onChange={(e) => setCommSlug(e.target.value)}
-                  className="mt-1 h-10 font-mono text-xs"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2 border-t border-border pt-4">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setAddModalOpen(false)}
-                  className="h-10 text-xs font-semibold"
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  disabled={isAdding || !commName.trim()}
-                  className="h-10 bg-[#772583] px-5 text-xs font-bold text-white hover:bg-[#5a1b63]"
-                >
-                  {isAdding ? "Adding..." : "Create Committee"}
-                </Button>
-              </div>
-            </form>
+      <Modal
+        open={addModalOpen}
+        onClose={() => setAddModalOpen(false)}
+        title="Add New Committee"
+        description="Create a new committee inside any track for the active season."
+        maxWidthClassName="max-w-md"
+        ariaLabel="Add New Committee"
+      >
+        {addError && (
+          <div
+            role="alert"
+            className="mb-3 rounded bg-[#ba0c2f]/10 px-3 py-2 text-xs font-semibold text-[#ba0c2f]"
+          >
+            {addError}
           </div>
-        </div>
-      )}
+        )}
+
+        <form onSubmit={handleAddSubmit} className="space-y-4">
+          <div>
+            <label
+              htmlFor="comm-name"
+              className="block font-heading text-xs font-bold text-[#002855]"
+            >
+              Committee Name
+            </label>
+            <Input
+              id="comm-name"
+              type="text"
+              required
+              placeholder="e.g. Brain-Computer Interfaces"
+              value={commName}
+              onChange={(e) => setCommName(e.target.value)}
+              className="mt-1 h-10 text-sm"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="comm-track"
+              className="block font-heading text-xs font-bold text-[#002855]"
+            >
+              Committee Track
+            </label>
+            <div className="mt-1">
+              <SearchableSelect
+                id="comm-track"
+                ariaLabel="Committee Track"
+                allowClear={false}
+                value={commTrackId}
+                onChange={(val) => {
+                  if (val) setCommTrackId(val);
+                }}
+                placeholder="Select track..."
+                options={tracks.map((t) => ({ value: t.id, label: t.name }))}
+              />
+            </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="comm-slug"
+              className="block font-heading text-xs font-bold text-[#002855]"
+            >
+              URL Slug{" "}
+              <span className="font-normal text-muted-foreground">
+                (Optional)
+              </span>
+            </label>
+            <Input
+              id="comm-slug"
+              type="text"
+              placeholder="auto-generated from name"
+              value={commSlug}
+              onChange={(e) => setCommSlug(e.target.value)}
+              className="mt-1 h-10 font-mono text-xs"
+            />
+          </div>
+
+          <div className="flex flex-col-reverse gap-2 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-end">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setAddModalOpen(false)}
+              className="h-10 w-full text-xs font-semibold sm:w-auto"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              disabled={isAdding || !commName.trim()}
+              className="h-10 w-full bg-[#772583] px-5 text-xs font-bold text-white hover:bg-[#5a1b63] sm:w-auto"
+            >
+              {isAdding ? "Adding..." : "Create Committee"}
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

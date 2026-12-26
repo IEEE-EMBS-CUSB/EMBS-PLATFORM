@@ -10,6 +10,7 @@ import {
 import { PersonPicker } from "@/components/events/person-picker";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import type { EventStaffRole } from "@/db/schema/events";
 import { cn } from "@/lib/utils";
 import type {
@@ -135,24 +136,38 @@ export function StaffTab({ campaign, staff, permissions }: StaffTabProps) {
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
             <div className="min-w-0 flex-1 space-y-1.5">
               <Label htmlFor="staff-role">Event Staff Role</Label>
-              <select
+              <SearchableSelect
                 id="staff-role"
+                ariaLabel="Event Staff Role"
+                allowClear={false}
+                showSearchIcon={false}
                 value={role}
-                onChange={(e) => setRole(e.target.value as EventStaffRole)}
-                className="h-10 w-full rounded-md border border-input bg-background pl-3 pr-8 text-sm"
-              >
-                {permissions.canAssignLead && (
-                  <option value="lead">
-                    Event Lead — Full campaign management + assign approver/checkin
-                  </option>
-                )}
-                <option value="approver">
-                  Approver — Review/approve/reject registrations, cancel bookings, check-in, catering
-                </option>
-                <option value="checkin">
-                  Check-In — Scan QR codes, confirm arrival/sessions, mark/reset catering
-                </option>
-              </select>
+                onChange={(val) => {
+                  if (val) setRole(val as EventStaffRole);
+                }}
+                placeholder="Select staff role..."
+                options={[
+                  ...(permissions.canAssignLead
+                    ? [
+                        {
+                          value: "lead",
+                          label:
+                            "Event Lead — Full campaign management + assign approver/checkin",
+                        },
+                      ]
+                    : []),
+                  {
+                    value: "approver",
+                    label:
+                      "Approver — Review/approve/reject registrations, cancel bookings, check-in, catering",
+                  },
+                  {
+                    value: "checkin",
+                    label:
+                      "Check-In — Scan QR codes, confirm arrival/sessions, mark/reset catering",
+                  },
+                ]}
+              />
             </div>
             <Button
               type="submit"

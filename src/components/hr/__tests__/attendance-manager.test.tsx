@@ -266,7 +266,12 @@ describe("AttendanceManagerView Component", () => {
       screen.getByRole("button", { name: /check-in rules & points/i })
     );
     const windowSelect = screen.getByLabelText(/check-in window/i);
-    await user.selectOptions(windowSelect, "45");
+    await user.click(windowSelect);
+    await user.click(
+      within(
+        screen.getByRole("listbox", { name: /check-in window/i })
+      ).getByRole("option", { name: /45 minutes/i })
+    );
 
     await user.click(screen.getByRole("button", { name: /save session/i }));
 
@@ -832,8 +837,8 @@ describe("AttendanceManagerView Component", () => {
     await user.click(screen.getByRole("button", { name: /edit/i }));
     const dialog = screen.getByRole("dialog", { name: /create new session/i });
 
-    const windowSelect = within(dialog).getByLabelText(/check-in window/i) as HTMLSelectElement;
-    expect(windowSelect.value).toBe("90");
+    const windowSelect = within(dialog).getByLabelText(/check-in window/i) as HTMLInputElement;
+    expect(windowSelect.value).toBe("90 Minutes");
 
     // Inactive instructor should still be visible and removable as a chip
     expect(within(dialog).getByText("Former Instructor")).toBeInTheDocument();

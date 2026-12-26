@@ -1,9 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import {
   CheckCircle2,
-  ChevronDown,
   Clock,
   ExternalLink,
   Lock,
@@ -16,14 +19,21 @@ import { TaskCheckToggle } from "@/components/member/task-check-toggle";
 import { TaskSubmitForm } from "@/components/member/task-submit-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import {
   MemberMultiCombobox,
   type MemberComboboxOption,
 } from "@/components/ui/member-combobox";
+
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import type { MembershipRole } from "@/lib/auth-helpers";
-import { formatCairoDateTimeLocal, formatDisplayDateTime } from "@/lib/format";
+import { formatDisplayDateTime } from "@/lib/format";
 import {
   canAssignTask,
   canAssignTaskToRole,
@@ -33,7 +43,6 @@ import {
 } from "@/lib/permissions";
 import {
   DEFAULT_SEASON_SETTINGS,
-  type SeasonTaskSettings,
   type TaskCompletionMode,
 } from "@/lib/season-settings";
 import {
@@ -42,233 +51,22 @@ import {
   type TaskTargetType,
 } from "@/app/hr/tasks/actions";
 
-export interface AssignedTaskItem {
-  id: string;
-  title: string;
-  description?: string | null;
-  workType?: WorkItemType;
-  completionMode?: TaskCompletionMode;
-  assignedByName: string;
-  assignerRole: MembershipRole;
-  dueAt: Date;
-  submittedAt?: string | null;
-  gradedAt?: string | null;
-  maxPoints: number;
-  totalPoints?: number | null;
-  effortScore?: number | null;
-  qualityScore?: number | null;
-  timelinessScore?: number | null;
-  notes?: string | null;
-  status: "not_started" | "in_progress" | "completed";
-  submissionUrl?: string | null;
-  submissionText?: string | null;
-}
-
-export interface EligibleAssignee {
-  id: string;
-  fullName: string;
-  email?: string;
-  phoneNumber?: string | null;
-  role: MembershipRole;
-  committeeId?: string | null;
-  committeeName?: string;
-}
-
 import type { OperationalAudience } from "@/db/schema";
+import {
+  ROLE_LABELS,
+  getDeadlineOffsetValue,
+  getMonthEndDeadlineValue,
+  getTargetGroupOptions,
+  type CreateTaskPayload,
+  type TaskDelegationViewProps,
+} from "./tasks/types";
 
-export interface CreateTaskPayload {
-  title: string;
-  description?: string;
-  assignedToMembershipId?: string;
-  dueAt: string;
-  maxPoints: number;
-  workType: WorkItemType;
-  audience?: OperationalAudience;
-  completionMode?: TaskCompletionMode;
-  targetType?: TaskTargetType;
-  targetGroup?: TaskTargetGroup;
-  targetCommitteeId?: string | null;
-}
-
-export interface CommitteeOption {
-  id: string;
-  name: string;
-}
-
-interface TaskDelegationViewProps {
-  currentUserRole: MembershipRole;
-  currentUserId: string;
-  currentUserCommitteeId?: string | null;
-  currentUserCommitteeName?: string | null;
-  audience?: OperationalAudience;
-  allowedAudiences?: readonly OperationalAudience[];
-  scopedTrackName?: string | null;
-  isAttendeeInstructor?: boolean;
-  defaultMaxPoints?: number;
-  taskDefaults?: SeasonTaskSettings;
-  assignedToMe?: AssignedTaskItem[];
-  eligibleMembers?: EligibleAssignee[];
-  committees?: CommitteeOption[];
-  onCreateTask?: (payload: CreateTaskPayload) => void | Promise<void>;
-}
-
-function getDeadlineOffsetValue(daysFromNow: number): string {
-  const d = new Date();
-  d.setDate(d.getDate() + daysFromNow);
-  const cairoDate = formatCairoDateTimeLocal(d).slice(0, 10);
-  return `${cairoDate}T23:59`;
-}
-
-function getMonthEndDeadlineValue(): string {
-  const nowCairo = formatCairoDateTimeLocal(new Date()).slice(0, 10);
-  const [yStr, mStr] = nowCairo.split("-");
-  const year = Number(yStr);
-  const month = Number(mStr);
-  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
-  return `${year}-${String(month).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}T23:59`;
-}
-
-interface TargetGroupOption {
-  value: TaskTargetGroup;
-  label: string;
-}
-
-const ROLE_LABELS: Record<MembershipRole, string> = {
-  master_admin: "Master",
-  director: "Director",
-  hr_admin: "HR Admin",
-  hr_member: "HR Member",
-  committee_head: "Head",
-  member: "Member",
-  attendee: "Attendee",
-};
-
-function getTargetGroupOptions(
-  role: MembershipRole,
-  workType: WorkItemType,
-  allowedAudiences: readonly OperationalAudience[],
-  isAttendeeInstructor = false,
-  scopedTrackName?: string | null
-): TargetGroupOption[] {
-  const allowMembers = allowedAudiences.includes("members");
-  const allowAttendees = allowedAudiences.includes("attendees");
-
-  if (role === "master_admin") {
-    const opts: TargetGroupOption[] = [];
-    if (allowMembers) {
-      opts.push(
-        { value: "everyone", label: "Everyone (All Chapter Members & Heads)" },
-        { value: "all_heads", label: "All Committee Heads" },
-        { value: "all_members", label: "All Regular Members" },
-        { value: "all_hr_members", label: "HR Committee (All HR Members)" },
-        { value: "committee_all", label: "Committee: All (Heads & Members)" },
-        { value: "committee_heads", label: "Committee: Heads Only" },
-        { value: "committee_members", label: "Committee: Members Only" }
-      );
-    }
-    if (allowAttendees) {
-      opts.push(
-        { value: "all_attendees", label: "All Workshop Attendees" },
-        { value: "committee_attendees", label: "Committee: Workshop Attendees" }
-      );
-    }
-    return opts;
-  }
-
-  if (role === "director") {
-    const trackSuffix = scopedTrackName ? ` (${scopedTrackName} Track)` : "";
-    const opts: TargetGroupOption[] = [];
-    if (allowMembers) {
-      opts.push(
-        { value: "all_heads", label: `All Committee Heads${trackSuffix}` },
-        { value: "all_members", label: `All Regular Members${trackSuffix}` },
-        { value: "everyone", label: `All Heads & Members${trackSuffix}` },
-        { value: "committee_all", label: "Committee: All (Heads & Members)" },
-        { value: "committee_heads", label: "Committee: Heads Only" },
-        { value: "committee_members", label: "Committee: Members Only" }
-      );
-    }
-    if (allowAttendees) {
-      opts.push(
-        { value: "all_attendees", label: `All Workshop Attendees${trackSuffix}` },
-        { value: "committee_attendees", label: "Committee: Workshop Attendees" }
-      );
-    }
-    return opts;
-  }
-
-  if (role === "hr_admin") {
-    if (workType === "assignment") {
-      return allowMembers
-        ? [{ value: "all_hr_members", label: "HR Committee (All HR Members)" }]
-        : [];
-    }
-    const opts: TargetGroupOption[] = [];
-    if (allowMembers) {
-      opts.push(
-        { value: "everyone", label: "Everyone (All Chapter Members & Heads)" },
-        { value: "all_heads", label: "All Committee Heads" },
-        { value: "all_members", label: "All Regular Members" },
-        { value: "all_hr_members", label: "HR Committee (All HR Members)" },
-        { value: "committee_all", label: "Committee: All (Heads & Members)" },
-        { value: "committee_heads", label: "Committee: Heads Only" },
-        { value: "committee_members", label: "Committee: Members Only" }
-      );
-    }
-    if (allowAttendees) {
-      opts.push(
-        { value: "all_attendees", label: "All Workshop Attendees" },
-        { value: "committee_attendees", label: "Committee: Workshop Attendees" }
-      );
-    }
-    return opts;
-  }
-
-  if (role === "committee_head") {
-    const opts: TargetGroupOption[] = [];
-    if (allowMembers) {
-      opts.push({
-        value: "committee_members",
-        label: "All Members of My Committee",
-      });
-    }
-    if (allowAttendees) {
-      opts.push({
-        value: "committee_attendees",
-        label: "All Workshop Attendees of My Committee",
-      });
-    }
-    return opts;
-  }
-
-  if (role === "hr_member") {
-    if (allowAttendees && !allowMembers) {
-      return [
-        {
-          value: "committee_attendees",
-          label: "All Workshop Attendees of Tracked Committee",
-        },
-      ];
-    }
-    return [
-      {
-        value: "committee_members",
-        label: "All Members of Tracked Committee",
-      },
-    ];
-  }
-
-  if (role === "member" && isAttendeeInstructor) {
-    return [
-      {
-        value: "committee_attendees",
-        label: "All Workshop Attendees of My Committee",
-      },
-    ];
-  }
-
-  return [];
-}
+export type {
+  AssignedTaskItem,
+  CommitteeOption,
+  CreateTaskPayload,
+  EligibleAssignee,
+} from "./tasks/types";
 
 export function TaskDelegationView({
   currentUserRole,
@@ -1176,28 +974,21 @@ export function TaskDelegationView({
                           >
                             Target Group
                           </label>
-                          <div className="relative mt-1.5">
-                            <select
+                          <div className="mt-1.5">
+                            <SearchableSelect
                               id="task-group-select"
-                              aria-label="Target group"
+                              ariaLabel="Target group"
                               required
+                              allowClear={false}
                               value={effectiveTargetGroup}
-                              onChange={(e) =>
-                                setTargetGroup(
-                                  e.target.value as TaskTargetGroup
-                                )
-                              }
-                              className="block h-10 w-full appearance-none truncate rounded-xl border border-border bg-white py-2 pr-9 pl-3 text-xs font-semibold text-[#002855] focus:outline-2 focus:outline-[#772583]"
-                            >
-                              {targetGroupOptions.map((opt) => (
-                                <option key={opt.value} value={opt.value}>
-                                  {opt.label}
-                                </option>
-                              ))}
-                            </select>
-                            <ChevronDown
-                              className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-                              aria-hidden="true"
+                              onChange={(val) => {
+                                if (val) setTargetGroup(val as TaskTargetGroup);
+                              }}
+                              placeholder="Select target group..."
+                              options={targetGroupOptions.map((opt) => ({
+                                value: opt.value,
+                                label: opt.label,
+                              }))}
                             />
                           </div>
                         </div>
@@ -1211,27 +1002,19 @@ export function TaskDelegationView({
                           >
                             Committee
                           </label>
-                          <div className="relative mt-1.5">
-                            <select
+                          <div className="mt-1.5">
+                            <SearchableSelect
                               id="task-committee-select"
-                              aria-label="Target committee"
+                              ariaLabel="Target committee"
                               required
+                              allowClear={false}
                               value={targetCommitteeId}
-                              onChange={(e) =>
-                                setTargetCommitteeId(e.target.value)
-                              }
-                              className="block h-10 w-full appearance-none truncate rounded-xl border border-border bg-white py-2 pr-9 pl-3 text-xs font-semibold text-[#002855] focus:outline-2 focus:outline-[#772583]"
-                            >
-                              <option value="">Choose committee...</option>
-                              {committees.map((c) => (
-                                <option key={c.id} value={c.id}>
-                                  {c.name}
-                                </option>
-                              ))}
-                            </select>
-                            <ChevronDown
-                              className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-                              aria-hidden="true"
+                              onChange={setTargetCommitteeId}
+                              placeholder="Choose committee..."
+                              options={committees.map((c) => ({
+                                value: c.id,
+                                label: c.name,
+                              }))}
                             />
                           </div>
                         </div>

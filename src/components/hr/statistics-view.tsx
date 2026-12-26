@@ -1,7 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { formatDisplayName, getFullNameTitle } from "@/lib/display-name";
+import {
+  useMemo,
+  useState,
+} from "react";
+import {
+  formatDisplayName,
+  getFullNameTitle,
+} from "@/lib/display-name";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
@@ -36,8 +42,14 @@ import {
 } from "recharts";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import {
   Table,
   TableBody,
@@ -49,7 +61,7 @@ import {
 import { EmptyState } from "@/components/states/empty-state";
 import { SeasonLeaderboardPanel } from "@/components/hr/season-leaderboard-panel";
 import { WhatsAppPhoneLink } from "@/components/ui/whatsapp-phone-link";
-import type { MembershipRole } from "@/lib/auth-helpers";
+
 import {
   computeAdminStatistics,
   DEFAULT_STATISTICS_FILTERS,
@@ -62,85 +74,13 @@ interface StatisticsViewProps {
   dataset: AdminStatisticsDataset;
 }
 
-const FILTER_SELECT_CLASS =
-  "h-10 w-full min-w-0 max-w-full rounded-lg border border-border bg-white px-3 text-xs font-semibold text-[#002855] focus:outline-2 focus:outline-[#772583] sm:w-auto";
-
-const ROLE_LABELS: Record<MembershipRole, string> = {
-  master_admin: "Master",
-  director: "Director",
-  hr_admin: "HR Admin",
-  hr_member: "HR Member",
-  committee_head: "Head",
-  member: "Member",
-  attendee: "Attendee",
-};
-
-const TIER_BADGE_CLASSES: Record<string, string> = {
-  Diamond: "bg-[#772583] text-white",
-  Gold: "bg-[#ffc627] text-[#002855]",
-  Silver: "bg-[#00629b] text-white",
-  Bronze: "bg-[#007377] text-white",
-  Member: "bg-[#ebf3f8] text-[#002855]",
-};
-
-function formatTurnaround(hours: number | null): string {
-  if (hours === null) return "—";
-  if (hours < 24) return `${hours}h`;
-  return `${Math.round((hours / 24) * 10) / 10}d`;
-}
-
-function MeterBar({
-  value,
-  max = 100,
-  color = "#772583",
-  bgColor = "#e6ebf2",
-}: {
-  value: number;
-  max?: number;
-  color?: string;
-  bgColor?: string;
-}) {
-  const pct = max > 0 ? Math.min(100, Math.max(0, (value / max) * 100)) : 0;
-  return (
-    <div
-      className="h-2 w-full overflow-hidden rounded-full"
-      style={{ backgroundColor: bgColor }}
-    >
-      <div
-        className="h-full rounded-full transition-all duration-300"
-        style={{ width: `${pct}%`, backgroundColor: color }}
-      />
-    </div>
-  );
-}
-
-function StackedSegmentBar({
-  segments,
-  total,
-}: {
-  segments: Array<{ key: string; label: string; count: number; color: string }>;
-  total: number;
-}) {
-  if (total <= 0) {
-    return <div className="h-3 w-full rounded-full bg-[#e6ebf2]" />;
-  }
-  return (
-    <div className="flex h-3 w-full overflow-hidden rounded-full bg-[#e6ebf2]">
-      {segments.map((seg) => {
-        if (seg.count <= 0) return null;
-        const pct = (seg.count / total) * 100;
-        return (
-          <div
-            key={seg.key}
-            title={`${seg.label}: ${seg.count}`}
-            style={{ width: `${pct}%`, backgroundColor: seg.color }}
-            className="h-full transition-all duration-300"
-          />
-        );
-      })}
-    </div>
-  );
-}
+import {
+  MeterBar,
+  ROLE_LABELS,
+  StackedSegmentBar,
+  TIER_BADGE_CLASSES,
+  formatTurnaround,
+} from "./statistics/primitives";
 
 export function StatisticsView({ dataset }: StatisticsViewProps) {
   const router = useRouter();
@@ -313,28 +253,32 @@ export function StatisticsView({ dataset }: StatisticsViewProps) {
         </div>
 
         {dataset.canSwitchSeason && dataset.availableSeasons.length > 1 && (
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 items-center gap-2">
             <Calendar
               className="h-4 w-4 shrink-0 text-[#772583]"
               aria-hidden="true"
             />
-            <select
-              aria-label="Select season"
-              value={dataset.selectedSeason?.id ?? ""}
-              onChange={(e) => handleSeasonChange(e.target.value)}
-              className="h-10 w-full rounded-lg border border-border bg-white px-3 text-xs font-semibold text-[#002855] focus:outline-2 focus:outline-[#772583] sm:w-52"
-            >
-              {dataset.availableSeasons.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                  {s.status === "active"
-                    ? " (Active)"
-                    : s.status === "archived"
-                      ? " (Archived)"
-                      : " (Draft)"}
-                </option>
-              ))}
-            </select>
+            <div className="min-w-0 w-full sm:w-56">
+              <SearchableSelect
+                ariaLabel="Select season"
+                allowClear={false}
+                value={dataset.selectedSeason?.id ?? ""}
+                onChange={(val) => {
+                  if (val) handleSeasonChange(val);
+                }}
+                placeholder="Select season..."
+                options={dataset.availableSeasons.map((s) => ({
+                  value: s.id,
+                  label: s.name,
+                  badge:
+                    s.status === "active"
+                      ? "Active"
+                      : s.status === "archived"
+                        ? "Archived"
+                        : "Draft",
+                }))}
+              />
+            </div>
           </div>
         )}
       </div>
@@ -424,113 +368,138 @@ export function StatisticsView({ dataset }: StatisticsViewProps) {
           </div>
 
           <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5">
-            <select
-              aria-label="Filter by role"
-              value={filters.role}
-              onChange={(e) =>
-                setFilters((prev) => ({
-                  ...prev,
-                  role: e.target.value as AdminStatisticsFilters["role"],
-                }))
-              }
-              className={FILTER_SELECT_CLASS}
-            >
-              <option value="all">All Roles</option>
-              <option value="master_admin">Master</option>
-              <option value="director">Director</option>
-              <option value="hr_admin">HR Admin</option>
-              <option value="hr_member">HR Member</option>
-              <option value="committee_head">Head</option>
-              <option value="member">Member</option>
-              <option value="attendee">Attendee</option>
-            </select>
-
-            {showCommitteeSelect && (
-              <select
-                aria-label="Filter by committee"
-                value={filters.committeeId}
-                onChange={(e) =>
+            <div className="min-w-0 sm:w-32">
+              <SearchableSelect
+                ariaLabel="Filter by role"
+                value={filters.role}
+                clearValue="all"
+                showSearchIcon={false}
+                onChange={(val) =>
                   setFilters((prev) => ({
                     ...prev,
-                    committeeId: e.target.value,
+                    role: (val || "all") as AdminStatisticsFilters["role"],
                   }))
                 }
-                className={FILTER_SELECT_CLASS}
-              >
-                <option value="all">All Committees</option>
-                <option value="unassigned">Unassigned</option>
-                {selectableCommittees.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+                placeholder="All Roles"
+                options={[
+                  { value: "all", label: "All Roles" },
+                  { value: "master_admin", label: "Master" },
+                  { value: "director", label: "Director" },
+                  { value: "hr_admin", label: "HR Admin" },
+                  { value: "hr_member", label: "HR Member" },
+                  { value: "committee_head", label: "Head" },
+                  { value: "member", label: "Member" },
+                  { value: "attendee", label: "Attendee" },
+                ]}
+              />
+            </div>
+
+            {showCommitteeSelect && (
+              <div className="min-w-0 sm:w-40">
+                <SearchableSelect
+                  ariaLabel="Filter by committee"
+                  value={filters.committeeId}
+                  clearValue="all"
+                  showSearchIcon={false}
+                  onChange={(val) =>
+                    setFilters((prev) => ({
+                      ...prev,
+                      committeeId: val || "all",
+                    }))
+                  }
+                  placeholder="All Committees"
+                  options={[
+                    { value: "all", label: "All Committees" },
+                    { value: "unassigned", label: "Unassigned" },
+                    ...selectableCommittees.map((c) => ({
+                      value: c.id,
+                      label: c.name,
+                    })),
+                  ]}
+                />
+              </div>
             )}
 
             {showTrackSelect && (
-              <select
-                aria-label="Filter by track"
-                value={filters.trackId}
-                onChange={(e) => {
-                  const nextTrackId = e.target.value;
-                  setFilters((prev) => {
-                    const keepCommittee =
-                      nextTrackId === "all" ||
-                      prev.committeeId === "all" ||
-                      prev.committeeId === "unassigned" ||
-                      dataset.committees.some(
-                        (c) =>
-                          c.id === prev.committeeId && c.trackId === nextTrackId
-                      );
-                    return {
-                      ...prev,
-                      trackId: nextTrackId,
-                      committeeId: keepCommittee ? prev.committeeId : "all",
-                    };
-                  });
-                }}
-                className={FILTER_SELECT_CLASS}
-              >
-                <option value="all">All Tracks</option>
-                {dataset.tracks.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name} Track
-                  </option>
-                ))}
-              </select>
+              <div className="min-w-0 sm:w-36">
+                <SearchableSelect
+                  ariaLabel="Filter by track"
+                  value={filters.trackId}
+                  clearValue="all"
+                  showSearchIcon={false}
+                  onChange={(val) => {
+                    const nextTrackId = val || "all";
+                    setFilters((prev) => {
+                      const keepCommittee =
+                        nextTrackId === "all" ||
+                        prev.committeeId === "all" ||
+                        prev.committeeId === "unassigned" ||
+                        dataset.committees.some(
+                          (c) =>
+                            c.id === prev.committeeId && c.trackId === nextTrackId
+                        );
+                      return {
+                        ...prev,
+                        trackId: nextTrackId,
+                        committeeId: keepCommittee ? prev.committeeId : "all",
+                      };
+                    });
+                  }}
+                  placeholder="All Tracks"
+                  options={[
+                    { value: "all", label: "All Tracks" },
+                    ...dataset.tracks.map((t) => ({
+                      value: t.id,
+                      label: `${t.name} Track`,
+                    })),
+                  ]}
+                />
+              </div>
             )}
 
-            <select
-              aria-label="Filter by status"
-              value={filters.status}
-              onChange={(e) =>
-                setFilters((prev) => ({
-                  ...prev,
-                  status: e.target.value as AdminStatisticsFilters["status"],
-                }))
-              }
-              className={FILTER_SELECT_CLASS}
-            >
-              <option value="active">Active Only</option>
-              <option value="all">All Statuses</option>
-              <option value="inactive">Deactivated</option>
-            </select>
+            <div className="min-w-0 sm:w-32">
+              <SearchableSelect
+                ariaLabel="Filter by status"
+                value={filters.status}
+                allowClear={false}
+                showSearchIcon={false}
+                onChange={(val) =>
+                  setFilters((prev) => ({
+                    ...prev,
+                    status: (val ||
+                      "active") as AdminStatisticsFilters["status"],
+                  }))
+                }
+                placeholder="Active Only"
+                options={[
+                  { value: "active", label: "Active Only" },
+                  { value: "all", label: "All Statuses" },
+                  { value: "inactive", label: "Deactivated" },
+                ]}
+              />
+            </div>
 
-            <select
-              aria-label="Filter by month"
-              value={filters.month}
-              onChange={(e) =>
-                setFilters((prev) => ({ ...prev, month: e.target.value }))
-              }
-              className={`${FILTER_SELECT_CLASS} col-span-2 sm:col-span-1`}
-            >
-              <option value="all">Full Season</option>
-              {stats.availableMonths.map((m) => (
-                <option key={m.month} value={m.month}>
-                  {m.label} {m.isPublished ? "(Published)" : "(Live)"}
-                </option>
-              ))}
-            </select>
+            <div className="col-span-2 min-w-0 sm:col-span-1 sm:w-36">
+              <SearchableSelect
+                ariaLabel="Filter by month"
+                value={filters.month}
+                clearValue="all"
+                showSearchIcon={false}
+                onChange={(val) =>
+                  setFilters((prev) => ({ ...prev, month: val || "all" }))
+                }
+                placeholder="Full Season"
+                options={[
+                  { value: "all", label: "Full Season" },
+                  ...stats.availableMonths.map((m) => ({
+                    value: m.month,
+                    label: m.label,
+                    badge: m.isPublished ? "Published" : "Live",
+                    keywords: `${m.month} ${m.label}`,
+                  })),
+                ]}
+              />
+            </div>
 
             <div className="col-span-2 flex items-center justify-between gap-2 pt-1 sm:ml-auto sm:pt-0">
               {hasActiveFilters ? (
@@ -1757,31 +1726,39 @@ export function StatisticsView({ dataset }: StatisticsViewProps) {
                   ))}
                 </div>
 
-                <select
-                  aria-label="Sort managed people"
-                  value={peopleSort}
-                  onChange={(e) =>
-                    setPeopleSort(
-                      e.target.value as
-                        | "points"
-                        | "warnings"
-                        | "attendance"
-                        | "punctuality"
-                        | "work"
-                        | "overdue"
-                        | "name"
-                    )
-                  }
-                  className="h-8 rounded-md border border-border bg-white px-2 text-xs font-semibold text-[#002855]"
-                >
-                  <option value="points">Sort: Points</option>
-                  <option value="warnings">Sort: Warnings</option>
-                  <option value="attendance">Sort: Attendance</option>
-                  <option value="punctuality">Sort: Punctuality</option>
-                  <option value="work">Sort: Work %</option>
-                  <option value="overdue">Sort: Overdue</option>
-                  <option value="name">Sort: Name</option>
-                </select>
+                <div className="min-w-0 w-full sm:w-44">
+                  <SearchableSelect
+                    ariaLabel="Sort managed people"
+                    value={peopleSort}
+                    allowClear={false}
+                    showSearchIcon={false}
+                    onChange={(val) => {
+                      if (val) {
+                        setPeopleSort(
+                          val as
+                            | "points"
+                            | "warnings"
+                            | "attendance"
+                            | "punctuality"
+                            | "work"
+                            | "overdue"
+                            | "name"
+                        );
+                      }
+                    }}
+                    placeholder="Sort: Points"
+                    options={[
+                      { value: "points", label: "Sort: Points" },
+                      { value: "warnings", label: "Sort: Warnings" },
+                      { value: "attendance", label: "Sort: Attendance" },
+                      { value: "punctuality", label: "Sort: Punctuality" },
+                      { value: "work", label: "Sort: Work %" },
+                      { value: "overdue", label: "Sort: Overdue" },
+                      { value: "name", label: "Sort: Name" },
+                    ]}
+                    inputClassName="h-9 sm:h-8 text-xs font-semibold"
+                  />
+                </div>
               </div>
             </CardHeader>
 

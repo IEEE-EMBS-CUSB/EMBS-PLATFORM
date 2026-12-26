@@ -125,7 +125,13 @@ describe("Navigation Notification Badges (Desktop Sidebar + Mobile Bottom Bar)",
       name: /mobile hr navigation/i,
     });
     expect(
+      within(mobileNav).getByRole("link", { name: /attend/i })
+    ).toHaveTextContent("1");
+    expect(
+      within(mobileNav).getByRole("link", { name: /tasks/i })
+    ).toHaveTextContent("4");
+    expect(
       within(mobileNav).getByRole("button", { name: /more modules/i })
-    ).toHaveTextContent("6");
+    ).toHaveTextContent("1");
   });
 });
