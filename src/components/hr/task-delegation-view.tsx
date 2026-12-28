@@ -19,6 +19,7 @@ import { TaskCheckToggle } from "@/components/member/task-check-toggle";
 import { TaskSubmitForm } from "@/components/member/task-submit-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ClientPortal } from "@/components/ui/client-portal";
 import {
   Card,
   CardContent,
@@ -750,17 +751,18 @@ export function TaskDelegationView({
 
       {/* 2. Create Assignment / Task Modal */}
       {canAssignAny && modalOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={`New ${singularLabel}`}
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !isSubmitting) {
-              setModalOpen(false);
-            }
-          }}
-          className="fixed inset-0 z-50 m-0! flex items-center justify-center bg-black/60 p-3 backdrop-blur-xs sm:p-4"
-        >
+        <ClientPortal>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`New ${singularLabel}`}
+            onClick={(e) => {
+              if (e.target === e.currentTarget && !isSubmitting) {
+                setModalOpen(false);
+              }
+            }}
+            className="fixed inset-0 z-50 m-0! flex items-center justify-center bg-black/60 p-3 backdrop-blur-xs sm:p-4"
+          >
           <div className="relative flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-border bg-white shadow-2xl">
             {/* Modal Header */}
             <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border/70 bg-[#f8f9fb] px-5 py-4 sm:px-6">
@@ -1215,7 +1217,8 @@ export function TaskDelegationView({
               </div>
             </form>
           </div>
-        </div>
+          </div>
+        </ClientPortal>
       )}
     </div>
   );

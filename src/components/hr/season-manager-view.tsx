@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ClientPortal } from "@/components/ui/client-portal";
 import {
   Card,
   CardContent,
@@ -833,15 +834,16 @@ export function SeasonManagerView({
 
       {/* Season Settings Modal (matches Attendance Sheet modal shell) */}
       {settingsModalOpen && inspectedSeason && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Season Settings — ${inspectedSeason.name}`}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setSettingsModalOpen(false);
-          }}
-          className="fixed inset-0 z-50 m-0! flex items-center justify-center bg-black/60 p-3 backdrop-blur-xs sm:p-6"
-        >
+        <ClientPortal>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Season Settings — ${inspectedSeason.name}`}
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setSettingsModalOpen(false);
+            }}
+            className="fixed inset-0 z-50 m-0! flex items-center justify-center bg-black/60 p-3 backdrop-blur-xs sm:p-6"
+          >
           <div className="relative flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-border bg-white shadow-2xl">
             {/* Sticky Modal Header */}
             <div className="border-b border-border bg-[#f8f9fb] px-5 py-4">
@@ -1864,7 +1866,8 @@ export function SeasonManagerView({
             )}
             </div>
           </div>
-        </div>
+          </div>
+        </ClientPortal>
       )}
 
       {/* Create New Season Modal */}

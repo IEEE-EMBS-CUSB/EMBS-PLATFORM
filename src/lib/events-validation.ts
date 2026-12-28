@@ -289,10 +289,12 @@ export const customFieldDefinitionSchema: z.ZodType<CustomFieldDefinition> = z
 
 export const campaignBrandingSchema: z.ZodType<CampaignBrandingConfig> = z.object({
   headerImageUrl: z.string().url().optional().or(z.literal("")).transform((v) => v || undefined),
+  originalHeaderImageUrl: z.string().url().optional().or(z.literal("")).transform((v) => v || undefined),
   headerImageWidth: z.number().int().positive().max(20000).optional(),
   headerImageHeight: z.number().int().positive().max(20000).optional(),
   headerImageLayout: z.enum(["auto", "poster", "wide"]).optional(),
   logoUrl: z.string().url().optional().or(z.literal("")).transform((v) => v || undefined),
+  originalLogoUrl: z.string().url().optional().or(z.literal("")).transform((v) => v || undefined),
   accentColor: z
     .string()
     .regex(/^#[0-9a-fA-F]{6}$/, "Accent color must be a 6-digit hex code")

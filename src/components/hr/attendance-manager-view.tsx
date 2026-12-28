@@ -31,6 +31,7 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ClientPortal } from "@/components/ui/client-portal";
 import {
   Card,
   CardContent,
@@ -1273,15 +1274,16 @@ export function AttendanceManagerView({
 
       {/* Create / Edit Session Modal (Option A: Smart Single-Screen) */}
       {showCreateModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Create New Session"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowCreateModal(false);
-          }}
-          className="fixed inset-0 z-50 m-0! flex items-center justify-center bg-black/60 p-3 backdrop-blur-xs sm:p-4"
-        >
+        <ClientPortal>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Create New Session"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setShowCreateModal(false);
+            }}
+            className="fixed inset-0 z-50 m-0! flex items-center justify-center bg-black/60 p-3 backdrop-blur-xs sm:p-4"
+          >
           <div className="relative flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-border bg-white shadow-2xl">
             {/* Modal Header */}
             <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border/70 bg-[#f8f9fb] px-5 py-4 sm:px-6">
@@ -1861,7 +1863,8 @@ export function AttendanceManagerView({
               </div>
             </form>
           </div>
-        </div>
+          </div>
+        </ClientPortal>
       )}
 
       {/* Sessions Filter Bar */}
@@ -2234,15 +2237,16 @@ export function AttendanceManagerView({
           rosterRows.some((r) => r.role !== "member");
 
         return (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Attendance Sheet: ${sheetSession.title}`}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setSheetSession(null);
-          }}
-          className="fixed inset-0 z-50 m-0! flex items-end justify-center bg-black/60 p-0 backdrop-blur-xs sm:items-center sm:p-4 lg:p-6"
-        >
+          <ClientPortal>
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={`Attendance Sheet: ${sheetSession.title}`}
+              onClick={(e) => {
+                if (e.target === e.currentTarget) setSheetSession(null);
+              }}
+              className="fixed inset-0 z-50 m-0! flex items-end justify-center bg-black/60 p-0 backdrop-blur-xs sm:items-center sm:p-4 lg:p-6"
+            >
           <div className="relative flex h-[94dvh] w-full max-w-6xl flex-col overflow-hidden rounded-t-2xl border border-border bg-white shadow-2xl sm:h-auto sm:max-h-[90vh] sm:rounded-2xl">
             {/* Compact Sticky Header */}
             <div className="shrink-0 border-b border-border bg-[#f8f9fb] px-4 py-3 sm:px-5 sm:py-4">
@@ -2700,21 +2704,23 @@ export function AttendanceManagerView({
               )}
             </div>
           </div>
-        </div>
+            </div>
+          </ClientPortal>
         );
       })()}
 
       {/* Full-Screen Live Check-In Projector View */}
       {liveCheckinSession && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Live Check-In Projector"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setLiveCheckinSessionId(null);
-          }}
-          className="fixed inset-0 z-50 m-0! flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
-        >
+        <ClientPortal>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Live Check-In Projector"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setLiveCheckinSessionId(null);
+            }}
+            className="fixed inset-0 z-50 m-0! flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
+          >
           <div className="relative flex max-h-[90vh] w-full max-w-lg flex-col items-center overflow-y-auto rounded-2xl border border-border bg-white p-5 text-center shadow-2xl sm:p-8">
             <button
               type="button"
@@ -2989,7 +2995,8 @@ export function AttendanceManagerView({
               </div>
             )}
           </div>
-        </div>
+          </div>
+        </ClientPortal>
       )}
 
       {/* Punctuality Cutoff Choice Modal when re-opening a delayed or past session */}

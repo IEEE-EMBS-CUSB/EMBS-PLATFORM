@@ -263,6 +263,51 @@ export function trimTransparentMargins(
   return out;
 }
 
+export function computeTrimRect(
+  source: HTMLCanvasElement,
+  paddingPx = 4
+): CropRectNorm | null {
+  const ctx = source.getContext("2d");
+  if (!ctx) return null;
+  const { width, height } = source;
+  if (width <= 0 || height <= 0) return null;
+  const { data } = ctx.getImageData(0, 0, width, height);
+
+  let minX = width;
+  let minY = height;
+  let maxX = -1;
+  let maxY = -1;
+
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (data[(y * width + x) * 4 + 3] > 10) {
+        if (x < minX) minX = x;
+        if (y < minY) minY = y;
+        if (x > maxX) maxX = x;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+
+  if (maxX < minX || maxY < minY) return null;
+
+  const cropX = Math.max(0, minX - paddingPx);
+  const cropY = Math.max(0, minY - paddingPx);
+  const cropW = Math.min(width - cropX, maxX - minX + 1 + paddingPx * 2);
+  const cropH = Math.min(height - cropY, maxY - minY + 1 + paddingPx * 2);
+
+  if (cropX === 0 && cropY === 0 && cropW === width && cropH === height) {
+    return null;
+  }
+
+  return {
+    x: cropX / width,
+    y: cropY / height,
+    width: cropW / width,
+    height: cropH / height,
+  };
+}
+
 export function rotateCanvas90(source: HTMLCanvasElement): HTMLCanvasElement {
   const out = document.createElement("canvas");
   out.width = source.height;

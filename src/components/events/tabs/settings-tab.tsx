@@ -238,6 +238,9 @@ export function SettingsTab({
   const [headerImageUrl, setHeaderImageUrl] = useState(
     campaign.brandingJson.headerImageUrl ?? ""
   );
+  const [originalHeaderImageUrl, setOriginalHeaderImageUrl] = useState(
+    campaign.brandingJson.originalHeaderImageUrl ?? ""
+  );
   const [headerImageWidth, setHeaderImageWidth] = useState<number | undefined>(
     campaign.brandingJson.headerImageWidth
   );
@@ -248,6 +251,9 @@ export function SettingsTab({
     campaign.brandingJson.headerImageLayout ?? "auto"
   );
   const [logoUrl, setLogoUrl] = useState(campaign.brandingJson.logoUrl ?? "");
+  const [originalLogoUrl, setOriginalLogoUrl] = useState(
+    campaign.brandingJson.originalLogoUrl ?? ""
+  );
   const [studioModal, setStudioModal] = useState<{
     open: boolean;
     kind: "header" | "logo";
@@ -351,10 +357,12 @@ export function SettingsTab({
         hasSessions,
         hasCatering,
         headerImageUrl: headerImageUrl.trim(),
+        originalHeaderImageUrl: originalHeaderImageUrl.trim(),
         headerImageWidth: headerImageWidth ?? null,
         headerImageHeight: headerImageHeight ?? null,
         headerImageLayout,
         logoUrl: logoUrl.trim(),
+        originalLogoUrl: originalLogoUrl.trim(),
         accentColor: accentColor.trim(),
         websiteUrl: websiteUrl.trim(),
         feeAmount,
@@ -387,10 +395,12 @@ export function SettingsTab({
       hasSessions,
       hasCatering,
       headerImageUrl,
+      originalHeaderImageUrl,
       headerImageWidth,
       headerImageHeight,
       headerImageLayout,
       logoUrl,
+      originalLogoUrl,
       accentColor,
       websiteUrl,
       feeAmount,
@@ -481,10 +491,14 @@ export function SettingsTab({
     setHasSessions(campaign.hasSessions);
     setHasCatering(campaign.hasCatering);
     setHeaderImageUrl(campaign.brandingJson.headerImageUrl ?? "");
+    setOriginalHeaderImageUrl(
+      campaign.brandingJson.originalHeaderImageUrl ?? ""
+    );
     setHeaderImageWidth(campaign.brandingJson.headerImageWidth);
     setHeaderImageHeight(campaign.brandingJson.headerImageHeight);
     setHeaderImageLayout(campaign.brandingJson.headerImageLayout ?? "auto");
     setLogoUrl(campaign.brandingJson.logoUrl ?? "");
+    setOriginalLogoUrl(campaign.brandingJson.originalLogoUrl ?? "");
     setAccentColor(campaign.brandingJson.accentColor ?? "#ffc627");
     setWebsiteUrl(campaign.brandingJson.websiteUrl ?? "");
     setFeeAmount(
@@ -728,6 +742,11 @@ export function SettingsTab({
     }
 
     await uploadProcessedBrandingFile(kind, optimized.file, optimized.savedBytes);
+    if (kind === "header") {
+      setOriginalHeaderImageUrl("");
+    } else {
+      setOriginalLogoUrl("");
+    }
   }
 
   async function handleSaveSettings(e: FormEvent) {
@@ -745,10 +764,16 @@ export function SettingsTab({
 
     const brandingJson: CampaignBrandingConfig = {
       ...(headerImageUrl.trim() ? { headerImageUrl: headerImageUrl.trim() } : {}),
+      ...(headerImageUrl.trim() && originalHeaderImageUrl.trim()
+        ? { originalHeaderImageUrl: originalHeaderImageUrl.trim() }
+        : {}),
       ...(headerImageUrl.trim() && headerImageWidth ? { headerImageWidth } : {}),
       ...(headerImageUrl.trim() && headerImageHeight ? { headerImageHeight } : {}),
       ...(headerImageLayout !== "auto" ? { headerImageLayout } : {}),
       ...(logoUrl.trim() ? { logoUrl: logoUrl.trim() } : {}),
+      ...(logoUrl.trim() && originalLogoUrl.trim()
+        ? { originalLogoUrl: originalLogoUrl.trim() }
+        : {}),
       ...(accentColor.trim() ? { accentColor: accentColor.trim() } : {}),
       ...(websiteUrl.trim() ? { websiteUrl: websiteUrl.trim() } : {}),
       ...(Object.keys(categoryBookingCaps).length > 0
@@ -1661,6 +1686,7 @@ export function SettingsTab({
                           variant="outline"
                           onClick={() => {
                             setHeaderImageUrl("");
+                            setOriginalHeaderImageUrl("");
                             setHeaderImageWidth(undefined);
                             setHeaderImageHeight(undefined);
                           }}
@@ -1669,6 +1695,23 @@ export function SettingsTab({
                           <X className="h-3.5 w-3.5" />
                           Remove
                         </Button>
+                        {originalHeaderImageUrl &&
+                          originalHeaderImageUrl !== headerImageUrl && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => {
+                                setHeaderImageUrl(originalHeaderImageUrl);
+                                setHeaderImageWidth(undefined);
+                                setHeaderImageHeight(undefined);
+                              }}
+                              className="h-8 gap-1 text-xs text-[#002855] hover:bg-[#f5edf7]"
+                            >
+                              <RotateCcw className="h-3.5 w-3.5" />
+                              Revert to Original
+                            </Button>
+                          )}
                       </>
                     )}
                   </div>
@@ -1801,12 +1844,27 @@ export function SettingsTab({
                           type="button"
                           size="sm"
                           variant="outline"
-                          onClick={() => setLogoUrl("")}
+                          onClick={() => {
+                            setLogoUrl("");
+                            setOriginalLogoUrl("");
+                          }}
                           className="h-8 gap-1 border-[#ba0c2f]/35 text-xs text-[#ba0c2f] hover:bg-[#ba0c2f]/10"
                         >
                           <X className="h-3.5 w-3.5" />
                           Remove
                         </Button>
+                        {originalLogoUrl && originalLogoUrl !== logoUrl && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setLogoUrl(originalLogoUrl)}
+                            className="h-8 gap-1 text-xs text-[#002855] hover:bg-[#f5edf7]"
+                          >
+                            <RotateCcw className="h-3.5 w-3.5" />
+                            Revert to Original
+                          </Button>
+                        )}
                       </>
                     )}
                   </div>
@@ -3448,8 +3506,18 @@ export function SettingsTab({
         open={studioModal.open}
         kind={studioModal.kind}
         source={studioModal.source}
+        originalSource={
+          studioModal.kind === "header"
+            ? originalHeaderImageUrl || null
+            : originalLogoUrl || null
+        }
         onClose={() => setStudioModal((prev) => ({ ...prev, open: false }))}
         onApply={async ({ file, width, height }) => {
+          if (studioModal.kind === "header" && !originalHeaderImageUrl && headerImageUrl) {
+            setOriginalHeaderImageUrl(headerImageUrl);
+          } else if (studioModal.kind === "logo" && !originalLogoUrl && logoUrl) {
+            setOriginalLogoUrl(logoUrl);
+          }
           await uploadProcessedBrandingFile(studioModal.kind, file, 0, {
             width,
             height,

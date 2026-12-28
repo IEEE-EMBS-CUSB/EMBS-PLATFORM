@@ -3,6 +3,7 @@
 import { useEffect, useId, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ClientPortal } from "@/components/ui/client-portal";
 import { cn } from "@/lib/utils";
 
 export interface ModalProps {
@@ -61,9 +62,10 @@ export function Modal({
   if (!open) return null;
 
   return (
-    <div
-      className={cn(
-        "fixed inset-0 z-50 m-0! flex justify-center bg-black/60 backdrop-blur-xs",
+    <ClientPortal>
+      <div
+        className={cn(
+          "fixed inset-0 z-50 m-0! flex justify-center bg-black/60 backdrop-blur-xs",
         mobileSheet
           ? "items-end p-0 sm:items-center sm:p-4 lg:p-6"
           : "items-center p-3 sm:p-4",
@@ -143,7 +145,8 @@ export function Modal({
           </div>
         )}
       </div>
-    </div>
+      </div>
+    </ClientPortal>
   );
 }
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   autoSampleCornerColor,
+  computeTrimRect,
   isPosterDimensions,
   removeBackgroundSmart,
   resolvePortalBannerLayout,
@@ -119,5 +120,45 @@ describe("image-studio helpers", () => {
     expect(midAlpha).toBeGreaterThan(0);
     expect(midAlpha).toBeLessThan(255);
     expect(getAlpha(result, 2, 0)).toBe(255);
+  });
+
+  it("re-running background removal from original recovers pixels removed by a harsher pass", () => {
+    const img = makeImageData(5, 1, [255, 255, 255, 255]);
+    setPixel(img, 2, 0, [235, 235, 235, 255]);
+
+    const harsh = removeBackgroundSmart(img, {
+      targetRgb: { r: 255, g: 255, b: 255 },
+      tolerance: 30,
+      feather: 0,
+      mode: "global",
+    });
+    expect(getAlpha(harsh, 2, 0)).toBe(0);
+
+    const gentleFromOriginal = removeBackgroundSmart(img, {
+      targetRgb: { r: 255, g: 255, b: 255 },
+      tolerance: 5,
+      feather: 0,
+      mode: "global",
+    });
+    expect(getAlpha(gentleFromOriginal, 2, 0)).toBe(255);
+  });
+
+  it("computeTrimRect returns normalized opaque bounding box with padding", () => {
+    const img = makeImageData(10, 10, [0, 0, 0, 0]);
+    setPixel(img, 4, 4, [20, 40, 80, 255]);
+    setPixel(img, 5, 5, [20, 40, 80, 255]);
+
+    const fakeCanvas = {
+      width: 10,
+      height: 10,
+      getContext: () => ({ getImageData: () => img }),
+    } as unknown as HTMLCanvasElement;
+
+    expect(computeTrimRect(fakeCanvas, 1)).toEqual({
+      x: 0.3,
+      y: 0.3,
+      width: 0.4,
+      height: 0.4,
+    });
   });
 });

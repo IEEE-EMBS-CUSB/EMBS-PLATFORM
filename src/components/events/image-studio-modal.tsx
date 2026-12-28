@@ -20,6 +20,7 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ClientPortal } from "@/components/ui/client-portal";
 import {
   isAiBgModelCached,
   removeBackgroundWithAi,
@@ -28,7 +29,9 @@ import {
   ASPECT_PRESETS,
   autoSampleCornerColor,
   type BgRemovalMode,
+  canvasHasTransparency,
   canvasToOptimizedFile,
+  computeTrimRect,
   cropCanvas,
   type CropRectNorm,
   fitCropToAspect,
@@ -38,12 +41,54 @@ import {
   removeBackgroundSmart,
   rgbToHex,
   rotateCanvas90,
-  trimTransparentMargins,
 } from "@/lib/image-studio";
 import { cn } from "@/lib/utils";
 
 type StudioTab = "crop" | "bg";
+type BgAppliedMode = "none" | "instant" | "ai";
 type PreviewBackdrop = "checker" | "white" | "purple";
+
+interface CanvasSnapshot {
+  working: HTMLCanvasElement;
+  bgSource: HTMLCanvasElement;
+  bgApplied: BgAppliedMode;
+}
+
+function renderInstantBgRemoval(
+  sourceCanvas: HTMLCanvasElement,
+  options: {
+    targetHex: string;
+    tolerance: number;
+    feather: number;
+    mode: BgRemovalMode;
+  }
+): HTMLCanvasElement | null {
+  const srcCtx = sourceCanvas.getContext("2d");
+  if (!srcCtx) return null;
+  const srcData = srcCtx.getImageData(
+    0,
+    0,
+    sourceCanvas.width,
+    sourceCanvas.height
+  );
+  const result = removeBackgroundSmart(srcData, {
+    targetRgb: hexToRgb(options.targetHex),
+    tolerance: options.tolerance,
+    feather: options.feather,
+    mode: options.mode,
+  });
+  const out = document.createElement("canvas");
+  out.width = sourceCanvas.width;
+  out.height = sourceCanvas.height;
+  const outCtx = out.getContext("2d");
+  if (!outCtx) return null;
+  outCtx.putImageData(
+    new ImageData(new Uint8ClampedArray(result.data), result.width, result.height),
+    0,
+    0
+  );
+  return out;
+}
 
 interface DragState {
   kind: "move" | "nw" | "ne" | "sw" | "se";
@@ -56,6 +101,7 @@ export interface ImageStudioModalProps {
   open: boolean;
   kind: "header" | "logo";
   source: File | string | null;
+  originalSource?: string | null;
   onClose: () => void;
   onApply: (result: { file: File; width: number; height: number }) => Promise<void>;
 }
@@ -76,6 +122,7 @@ export function ImageStudioModal({
   open,
   kind,
   source,
+  originalSource,
   onClose,
   onApply,
 }: ImageStudioModalProps) {
@@ -92,11 +139,19 @@ export function ImageStudioModal({
   const [originalCanvas, setOriginalCanvas] = useState<HTMLCanvasElement | null>(
     null
   );
+  const [bgSourceCanvas, setBgSourceCanvas] = useState<HTMLCanvasElement | null>(
+    null
+  );
   const [workingCanvas, setWorkingCanvas] = useState<HTMLCanvasElement | null>(
     null
   );
-  const [history, setHistory] = useState<HTMLCanvasElement[]>([]);
+  const [bgApplied, setBgApplied] = useState<BgAppliedMode>("none");
+  const [history, setHistory] = useState<CanvasSnapshot[]>([]);
   const [fileBaseName, setFileBaseName] = useState("event-image");
+  const hasSavedOriginal =
+    Boolean(originalSource) &&
+    typeof source === "string" &&
+    originalSource !== source;
 
   const previewDataUrl = useMemo(
     () => (workingCanvas ? workingCanvas.toDataURL("image/png") : null),
@@ -155,16 +210,47 @@ export function ImageStudioModal({
         }
         const img = await loadImageElementFromBlob(blob);
         if (cancelled) return;
-        const canvas = imageElementToCanvas(img);
-        const ctx = canvas.getContext("2d");
+        const currentCanvas = imageElementToCanvas(img);
+
+        let savedOriginalCanvas: HTMLCanvasElement | null = null;
+        if (
+          originalSource &&
+          typeof source === "string" &&
+          originalSource !== source
+        ) {
+          try {
+            const origRes = await fetch(originalSource);
+            if (origRes.ok) {
+              const origBlob = await origRes.blob();
+              const origImg = await loadImageElementFromBlob(origBlob);
+              if (!cancelled) {
+                savedOriginalCanvas = imageElementToCanvas(origImg);
+              }
+            }
+          } catch {
+            savedOriginalCanvas = null;
+          }
+        }
+        if (cancelled) return;
+
+        const trueOriginal = savedOriginalCanvas ?? currentCanvas;
+        const useSavedAsBgSource =
+          Boolean(savedOriginalCanvas) && canvasHasTransparency(currentCanvas);
+        const initialBgSource = useSavedAsBgSource
+          ? savedOriginalCanvas!
+          : currentCanvas;
+
+        const ctx = initialBgSource.getContext("2d");
         if (ctx) {
           const sampled = autoSampleCornerColor(
-            ctx.getImageData(0, 0, canvas.width, canvas.height)
+            ctx.getImageData(0, 0, initialBgSource.width, initialBgSource.height)
           );
           setTargetHex(rgbToHex(sampled));
         }
-        setOriginalCanvas(canvas);
-        setWorkingCanvas(canvas);
+        setOriginalCanvas(trueOriginal);
+        setBgSourceCanvas(initialBgSource);
+        setWorkingCanvas(currentCanvas);
+        setBgApplied("none");
         setHistory([]);
         setAspectId("free");
         setCropRect({ x: 0, y: 0, width: 1, height: 1 });
@@ -182,7 +268,21 @@ export function ImageStudioModal({
     return () => {
       cancelled = true;
     };
-  }, [open, source, kind]);
+  }, [open, source, originalSource, kind]);
+
+  useEffect(() => {
+    if (!open || bgApplied !== "instant" || !bgSourceCanvas) return;
+    const timer = window.setTimeout(() => {
+      const out = renderInstantBgRemoval(bgSourceCanvas, {
+        targetHex,
+        tolerance,
+        feather,
+        mode: bgMode,
+      });
+      if (out) setWorkingCanvas(out);
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [open, bgApplied, bgSourceCanvas, bgMode, targetHex, tolerance, feather]);
 
   useEffect(() => {
     if (!open) return;
@@ -197,18 +297,30 @@ export function ImageStudioModal({
 
   if (!open) return null;
 
-  const pushWorkingCanvas = (next: HTMLCanvasElement) => {
-    if (workingCanvas) {
-      setHistory((prev) => [...prev.slice(-9), workingCanvas]);
+  const pushSnapshot = (
+    nextWorking: HTMLCanvasElement,
+    nextBgSource: HTMLCanvasElement,
+    nextBgApplied: BgAppliedMode
+  ) => {
+    if (workingCanvas && bgSourceCanvas) {
+      setHistory((prev) => [
+        ...prev.slice(-9),
+        { working: workingCanvas, bgSource: bgSourceCanvas, bgApplied },
+      ]);
     }
-    setWorkingCanvas(next);
+    setWorkingCanvas(nextWorking);
+    setBgSourceCanvas(nextBgSource);
+    setBgApplied(nextBgApplied);
     setCropRect({ x: 0, y: 0, width: 1, height: 1 });
   };
 
   const handleUndo = () => {
     setHistory((prev) => {
       if (prev.length === 0) return prev;
-      setWorkingCanvas(prev[prev.length - 1]);
+      const previous = prev[prev.length - 1];
+      setWorkingCanvas(previous.working);
+      setBgSourceCanvas(previous.bgSource);
+      setBgApplied(previous.bgApplied);
       setCropRect({ x: 0, y: 0, width: 1, height: 1 });
       return prev.slice(0, -1);
     });
@@ -217,6 +329,8 @@ export function ImageStudioModal({
   const handleReset = () => {
     if (!originalCanvas) return;
     setWorkingCanvas(originalCanvas);
+    setBgSourceCanvas(originalCanvas);
+    setBgApplied("none");
     setHistory([]);
     setAspectId("free");
     setCropRect({ x: 0, y: 0, width: 1, height: 1 });
@@ -237,46 +351,61 @@ export function ImageStudioModal({
   };
 
   const handleRotate = () => {
-    if (!workingCanvas) return;
-    const rotated = rotateCanvas90(workingCanvas);
-    pushWorkingCanvas(rotated);
+    if (!workingCanvas || !bgSourceCanvas) return;
+    const rotatedWorking = rotateCanvas90(workingCanvas);
+    const rotatedSource =
+      bgSourceCanvas === workingCanvas
+        ? rotatedWorking
+        : rotateCanvas90(bgSourceCanvas);
+    pushSnapshot(rotatedWorking, rotatedSource, bgApplied);
     if (activeAspectRatio) {
       setCropRect(
-        fitCropToAspect(rotated.width, rotated.height, activeAspectRatio)
+        fitCropToAspect(
+          rotatedWorking.width,
+          rotatedWorking.height,
+          activeAspectRatio
+        )
       );
     }
   };
 
   const handleApplyCrop = () => {
-    if (!workingCanvas) return;
-    pushWorkingCanvas(cropCanvas(workingCanvas, cropRect));
+    if (!workingCanvas || !bgSourceCanvas) return;
+    const croppedWorking = cropCanvas(workingCanvas, cropRect);
+    const croppedSource =
+      bgSourceCanvas === workingCanvas
+        ? croppedWorking
+        : cropCanvas(bgSourceCanvas, cropRect);
+    pushSnapshot(croppedWorking, croppedSource, bgApplied);
     setAspectId("free");
   };
 
   const handleSampleCorners = () => {
-    if (!workingCanvas) return;
-    const ctx = workingCanvas.getContext("2d");
+    const sampleCanvas = bgSourceCanvas ?? workingCanvas;
+    if (!sampleCanvas) return;
+    const ctx = sampleCanvas.getContext("2d");
     if (!ctx) return;
     const rgb = autoSampleCornerColor(
-      ctx.getImageData(0, 0, workingCanvas.width, workingCanvas.height)
+      ctx.getImageData(0, 0, sampleCanvas.width, sampleCanvas.height)
     );
     setTargetHex(rgbToHex(rgb));
   };
 
   const handleEyedropperClick = (event: ReactMouseEvent<HTMLImageElement>) => {
-    if (!eyedropperActive || !workingCanvas) return;
+    const sampleCanvas = bgSourceCanvas ?? workingCanvas;
+    if (!eyedropperActive || !sampleCanvas) return;
     const rect = event.currentTarget.getBoundingClientRect();
     const nx = clamp((event.clientX - rect.left) / rect.width, 0, 1);
     const ny = clamp((event.clientY - rect.top) / rect.height, 0, 1);
     const px = Math.min(
-      workingCanvas.width - 1,
-      Math.floor(nx * workingCanvas.width)
+      sampleCanvas.width - 1,
+      Math.floor(nx * sampleCanvas.width)
     );
     const py = Math.min(
-      workingCanvas.height - 1,
-      Math.floor(ny * workingCanvas.height)
+      sampleCanvas.height - 1,
+      Math.floor(ny * sampleCanvas.height)
     );
-    const ctx = workingCanvas.getContext("2d");
+    const ctx = sampleCanvas.getContext("2d");
     if (!ctx) return;
     const pixel = ctx.getImageData(px, py, 1, 1).data;
     setTargetHex(rgbToHex({ r: pixel[0], g: pixel[1], b: pixel[2] }));
@@ -284,41 +413,40 @@ export function ImageStudioModal({
   };
 
   const handleInstantRemoveBg = () => {
-    if (!workingCanvas) return;
-    const srcCtx = workingCanvas.getContext("2d");
-    if (!srcCtx) return;
-    const srcData = srcCtx.getImageData(
-      0,
-      0,
-      workingCanvas.width,
-      workingCanvas.height
-    );
-    const result = removeBackgroundSmart(srcData, {
-      targetRgb: hexToRgb(targetHex),
+    if (!bgSourceCanvas || !workingCanvas) return;
+    const out = renderInstantBgRemoval(bgSourceCanvas, {
+      targetHex,
       tolerance,
       feather,
       mode: bgMode,
     });
-    const out = document.createElement("canvas");
-    out.width = workingCanvas.width;
-    out.height = workingCanvas.height;
-    const outCtx = out.getContext("2d");
-    if (!outCtx) return;
-    outCtx.putImageData(
-      new ImageData(new Uint8ClampedArray(result.data), result.width, result.height),
-      0,
-      0
-    );
-    pushWorkingCanvas(out);
+    if (!out) return;
+    if (bgApplied !== "instant") {
+      pushSnapshot(out, bgSourceCanvas, "instant");
+    } else {
+      setWorkingCanvas(out);
+    }
+  };
+
+  const handleRestoreBg = () => {
+    if (!bgSourceCanvas || bgApplied === "none") return;
+    pushSnapshot(bgSourceCanvas, bgSourceCanvas, "none");
   };
 
   const handleTrim = () => {
-    if (!workingCanvas) return;
-    pushWorkingCanvas(trimTransparentMargins(workingCanvas, 8));
+    if (!workingCanvas || !bgSourceCanvas) return;
+    const trimRect = computeTrimRect(workingCanvas, 8);
+    if (!trimRect) return;
+    const trimmedWorking = cropCanvas(workingCanvas, trimRect);
+    const trimmedSource =
+      bgSourceCanvas === workingCanvas
+        ? trimmedWorking
+        : cropCanvas(bgSourceCanvas, trimRect);
+    pushSnapshot(trimmedWorking, trimmedSource, bgApplied);
   };
 
   const handleAiCutout = async () => {
-    if (!workingCanvas || aiBusy) return;
+    if (!bgSourceCanvas || aiBusy || bgApplied === "ai") return;
     setAiBusy(true);
     setError(null);
     setAiProgress(
@@ -328,7 +456,7 @@ export function ImageStudioModal({
     );
     try {
       const inputBlob = await new Promise<Blob>((resolve, reject) => {
-        workingCanvas.toBlob(
+        bgSourceCanvas.toBlob(
           (b) => (b ? resolve(b) : reject(new Error("Canvas export failed."))),
           "image/png"
         );
@@ -340,7 +468,7 @@ export function ImageStudioModal({
         }
       );
       const img = await loadImageElementFromBlob(resultBlob);
-      pushWorkingCanvas(imageElementToCanvas(img));
+      pushSnapshot(imageElementToCanvas(img), bgSourceCanvas, "ai");
       setAiCached(true);
       setAiProgress(null);
     } catch (err) {
@@ -463,13 +591,14 @@ export function ImageStudioModal({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Image and logo studio"
-      onClick={() => !saving && !aiBusy && onClose()}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
-    >
+    <ClientPortal>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Image and logo studio"
+        onClick={() => !saving && !aiBusy && onClose()}
+        className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+      >
       <div
         onClick={(e) => e.stopPropagation()}
         className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-border bg-white text-[#002855] shadow-xl"
@@ -768,6 +897,23 @@ export function ImageStudioModal({
                     />
                   </label>
 
+                  {bgApplied !== "none" && (
+                    <div className="flex items-center justify-between gap-2 rounded-md bg-[#f5edf7] px-2.5 py-1.5 text-[11px] font-semibold text-[#5a1b63]">
+                      <span>
+                        {bgApplied === "instant"
+                          ? "Applied from original · sliders update live"
+                          : "AI cutout applied from original"}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleRestoreBg}
+                        className="shrink-0 font-bold text-[#772583] underline"
+                      >
+                        Restore BG
+                      </button>
+                    </div>
+                  )}
+
                   <div className="flex gap-1.5">
                     <Button
                       type="button"
@@ -775,7 +921,7 @@ export function ImageStudioModal({
                       onClick={handleInstantRemoveBg}
                       className="h-8 flex-1 bg-[#002855] text-xs text-white hover:bg-[#001d3d]"
                     >
-                      Remove BG
+                      {bgApplied === "instant" ? "Re-run from Original" : "Remove BG"}
                     </Button>
                     <Button
                       type="button"
@@ -806,16 +952,25 @@ export function ImageStudioModal({
                   <Button
                     type="button"
                     size="sm"
-                    disabled={aiBusy || !workingCanvas}
+                    disabled={aiBusy || !bgSourceCanvas || bgApplied === "ai"}
                     onClick={() => void handleAiCutout()}
-                    className="h-8 w-full gap-1.5 bg-[#772583] text-xs text-white hover:bg-[#5a1b63]"
+                    className={cn(
+                      "h-8 w-full gap-1.5 text-xs text-white",
+                      bgApplied === "ai"
+                        ? "bg-[#00629b] opacity-80"
+                        : "bg-[#772583] hover:bg-[#5a1b63]"
+                    )}
                   >
                     {aiBusy ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
                     ) : (
                       <Sparkles className="h-3.5 w-3.5" />
                     )}
-                    {aiBusy ? "Processing…" : "Run AI Cutout"}
+                    {aiBusy
+                      ? "Processing…"
+                      : bgApplied === "ai"
+                        ? "AI Cutout Applied"
+                        : "Run AI Cutout"}
                   </Button>
                   {aiProgress && (
                     <p className="text-[11px] text-muted-foreground">{aiProgress}</p>
@@ -842,7 +997,7 @@ export function ImageStudioModal({
                 onClick={handleReset}
                 className="h-8 flex-1 text-xs"
               >
-                Reset
+                {hasSavedOriginal ? "Reset to Original" : "Reset"}
               </Button>
             </div>
 
@@ -880,6 +1035,7 @@ export function ImageStudioModal({
           </Button>
         </div>
       </div>
-    </div>
+      </div>
+    </ClientPortal>
   );
 }
