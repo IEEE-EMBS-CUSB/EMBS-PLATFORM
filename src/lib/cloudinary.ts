@@ -50,12 +50,18 @@ export function parseCloudinaryAssetFromUrl(
  * or campaign branding image to Cloudinary.
  * Never used for attendance QR codes (those are sent via inline CID PNGs).
  */
-export async function uploadEventAsset(input: {
+export interface UploadedEventAsset {
+  url: string;
+  width: number | null;
+  height: number | null;
+}
+
+export async function uploadEventAssetWithMetadata(input: {
   buffer: Buffer;
   folder: string;
   resourceType?: CloudinaryResourceType;
   fileName?: string;
-}): Promise<string> {
+}): Promise<UploadedEventAsset> {
   ensureCloudinaryConfigured();
   const resourceType = input.resourceType ?? "image";
 
@@ -70,12 +76,26 @@ export async function uploadEventAsset(input: {
         if (error || !result?.secure_url) {
           reject(error || new Error("Cloudinary upload failed."));
         } else {
-          resolve(result.secure_url);
+          resolve({
+            url: result.secure_url,
+            width: typeof result.width === "number" ? result.width : null,
+            height: typeof result.height === "number" ? result.height : null,
+          });
         }
       }
     );
     stream.end(input.buffer);
   });
+}
+
+export async function uploadEventAsset(input: {
+  buffer: Buffer;
+  folder: string;
+  resourceType?: CloudinaryResourceType;
+  fileName?: string;
+}): Promise<string> {
+  const uploaded = await uploadEventAssetWithMetadata(input);
+  return uploaded.url;
 }
 
 /**

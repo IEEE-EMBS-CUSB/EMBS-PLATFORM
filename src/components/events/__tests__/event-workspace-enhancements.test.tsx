@@ -432,4 +432,46 @@ describe("Event workspace enhancements UI", () => {
       "/e/summit/register?preview=1"
     );
   });
+
+  it("PublicEventShell adapts between 4:5 poster split layout and wide banner layout", () => {
+    const { rerender } = render(
+      <PublicEventShell
+        slug="cubes-2027"
+        title="CUBES 2027"
+        hasSessions={false}
+        activeSection="register"
+        branding={{
+          headerImageUrl: "https://res.cloudinary.com/demo/image/upload/poster.jpg",
+          headerImageWidth: 819,
+          headerImageHeight: 1024,
+        }}
+      >
+        <div>Form</div>
+      </PublicEventShell>
+    );
+
+    expect(
+      document.querySelector('[data-slot="portal-event-hero"]')
+    ).toHaveAttribute("data-layout", "poster");
+
+    rerender(
+      <PublicEventShell
+        slug="cubes-2027"
+        title="CUBES 2027"
+        hasSessions={false}
+        activeSection="register"
+        branding={{
+          headerImageUrl: "https://res.cloudinary.com/demo/image/upload/wide.jpg",
+          headerImageWidth: 1920,
+          headerImageHeight: 1080,
+        }}
+      >
+        <div>Form</div>
+      </PublicEventShell>
+    );
+
+    expect(
+      document.querySelector('[data-slot="portal-event-hero"]')
+    ).toHaveAttribute("data-layout", "wide");
+  });
 });

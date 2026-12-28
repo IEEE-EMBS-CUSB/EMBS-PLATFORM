@@ -15,6 +15,7 @@ import {
   ChevronDown,
   Clock,
   Copy,
+  Crop,
   Download,
   ImageIcon,
   Link2,
@@ -40,6 +41,11 @@ import {
   updateCampaignSessionAction,
   updateCampaignSettingsAction,
 } from "@/app/events-admin/actions";
+import { ImageStudioModal } from "@/components/events/image-studio-modal";
+import {
+  type PortalBannerLayoutMode,
+  resolvePortalBannerLayout,
+} from "@/lib/image-studio";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -232,7 +238,21 @@ export function SettingsTab({
   const [headerImageUrl, setHeaderImageUrl] = useState(
     campaign.brandingJson.headerImageUrl ?? ""
   );
+  const [headerImageWidth, setHeaderImageWidth] = useState<number | undefined>(
+    campaign.brandingJson.headerImageWidth
+  );
+  const [headerImageHeight, setHeaderImageHeight] = useState<number | undefined>(
+    campaign.brandingJson.headerImageHeight
+  );
+  const [headerImageLayout, setHeaderImageLayout] = useState<PortalBannerLayoutMode>(
+    campaign.brandingJson.headerImageLayout ?? "auto"
+  );
   const [logoUrl, setLogoUrl] = useState(campaign.brandingJson.logoUrl ?? "");
+  const [studioModal, setStudioModal] = useState<{
+    open: boolean;
+    kind: "header" | "logo";
+    source: File | string | null;
+  }>({ open: false, kind: "header", source: null });
   const [accentColor, setAccentColor] = useState(
     campaign.brandingJson.accentColor ?? "#ffc627"
   );
@@ -331,6 +351,9 @@ export function SettingsTab({
         hasSessions,
         hasCatering,
         headerImageUrl: headerImageUrl.trim(),
+        headerImageWidth: headerImageWidth ?? null,
+        headerImageHeight: headerImageHeight ?? null,
+        headerImageLayout,
         logoUrl: logoUrl.trim(),
         accentColor: accentColor.trim(),
         websiteUrl: websiteUrl.trim(),
@@ -364,6 +387,9 @@ export function SettingsTab({
       hasSessions,
       hasCatering,
       headerImageUrl,
+      headerImageWidth,
+      headerImageHeight,
+      headerImageLayout,
       logoUrl,
       accentColor,
       websiteUrl,
@@ -455,6 +481,9 @@ export function SettingsTab({
     setHasSessions(campaign.hasSessions);
     setHasCatering(campaign.hasCatering);
     setHeaderImageUrl(campaign.brandingJson.headerImageUrl ?? "");
+    setHeaderImageWidth(campaign.brandingJson.headerImageWidth);
+    setHeaderImageHeight(campaign.brandingJson.headerImageHeight);
+    setHeaderImageLayout(campaign.brandingJson.headerImageLayout ?? "auto");
     setLogoUrl(campaign.brandingJson.logoUrl ?? "");
     setAccentColor(campaign.brandingJson.accentColor ?? "#ffc627");
     setWebsiteUrl(campaign.brandingJson.websiteUrl ?? "");
@@ -591,40 +620,23 @@ export function SettingsTab({
     }
   }
 
-  async function handleBrandingUpload(
+  async function uploadProcessedBrandingFile(
     kind: "header" | "logo",
-    e: ChangeEvent<HTMLInputElement>
+    fileToUpload: File,
+    savedBytes = 0,
+    explicitDims?: { width?: number; height?: number }
   ) {
-    const pickedFile = e.target.files?.[0];
-    e.target.value = "";
-    if (!pickedFile) return;
-
     const seq = ++uploadSeqRef.current[kind];
     setUploadingSlots((prev) => ({ ...prev, [kind]: true }));
     setSlotFeedback((prev) => ({ ...prev, [kind]: null }));
 
-    // Immediately extract palette from the local file so swatches update right away
-    void extractPaletteFromImageSource(pickedFile, 5).then((colors) => {
+    void extractPaletteFromImageSource(fileToUpload, 5).then((colors) => {
       if (colors.length === 0) return;
       if (kind === "header") setBannerColors(colors);
       else setLogoColors(colors);
     });
+
     try {
-      const optimized = await compressImageLosslessly(pickedFile);
-      if (uploadSeqRef.current[kind] !== seq) return;
-
-      const fileToUpload = optimized.file;
-      if (fileToUpload.size > MAX_SINGLE_FILE_BYTES) {
-        setSlotFeedback((prev) => ({
-          ...prev,
-          [kind]: {
-            type: "err",
-            text: "Image exceeds the 2 MB limit even after lossless optimization.",
-          },
-        }));
-        return;
-      }
-
       const fd = new FormData();
       fd.set("file", fileToUpload);
       fd.set("kind", kind);
@@ -635,7 +647,13 @@ export function SettingsTab({
       if (uploadSeqRef.current[kind] !== seq) return;
 
       const rawText = await res.text();
-      let data: { ok?: boolean; url?: string; error?: string } = {};
+      let data: {
+        ok?: boolean;
+        url?: string;
+        width?: number | null;
+        height?: number | null;
+        error?: string;
+      } = {};
       try {
         data = rawText ? (JSON.parse(rawText) as typeof data) : {};
       } catch {
@@ -654,12 +672,20 @@ export function SettingsTab({
         }));
         return;
       }
-      if (kind === "header") setHeaderImageUrl(data.url);
-      else setLogoUrl(data.url);
+
+      if (kind === "header") {
+        setHeaderImageUrl(data.url);
+        const w = explicitDims?.width ?? data.width ?? undefined;
+        const h = explicitDims?.height ?? data.height ?? undefined;
+        setHeaderImageWidth(typeof w === "number" && w > 0 ? w : undefined);
+        setHeaderImageHeight(typeof h === "number" && h > 0 ? h : undefined);
+      } else {
+        setLogoUrl(data.url);
+      }
 
       const savedNote =
-        optimized.savedBytes > 0
-          ? ` (losslessly saved ${Math.max(1, Math.round(optimized.savedBytes / 1024))} KB)`
+        savedBytes > 0
+          ? ` (losslessly saved ${Math.max(1, Math.round(savedBytes / 1024))} KB)`
           : "";
       setSlotFeedback((prev) => ({
         ...prev,
@@ -681,6 +707,29 @@ export function SettingsTab({
     }
   }
 
+  async function handleBrandingUpload(
+    kind: "header" | "logo",
+    e: ChangeEvent<HTMLInputElement>
+  ) {
+    const pickedFile = e.target.files?.[0];
+    e.target.value = "";
+    if (!pickedFile) return;
+
+    const optimized = await compressImageLosslessly(pickedFile);
+    if (optimized.file.size > MAX_SINGLE_FILE_BYTES) {
+      setSlotFeedback((prev) => ({
+        ...prev,
+        [kind]: {
+          type: "err",
+          text: "Image exceeds the 2 MB limit even after lossless optimization.",
+        },
+      }));
+      return;
+    }
+
+    await uploadProcessedBrandingFile(kind, optimized.file, optimized.savedBytes);
+  }
+
   async function handleSaveSettings(e: FormEvent) {
     e.preventDefault();
     setFeedback(null);
@@ -696,6 +745,9 @@ export function SettingsTab({
 
     const brandingJson: CampaignBrandingConfig = {
       ...(headerImageUrl.trim() ? { headerImageUrl: headerImageUrl.trim() } : {}),
+      ...(headerImageUrl.trim() && headerImageWidth ? { headerImageWidth } : {}),
+      ...(headerImageUrl.trim() && headerImageHeight ? { headerImageHeight } : {}),
+      ...(headerImageLayout !== "auto" ? { headerImageLayout } : {}),
       ...(logoUrl.trim() ? { logoUrl: logoUrl.trim() } : {}),
       ...(accentColor.trim() ? { accentColor: accentColor.trim() } : {}),
       ...(websiteUrl.trim() ? { websiteUrl: websiteUrl.trim() } : {}),
@@ -1484,24 +1536,39 @@ export function SettingsTab({
             {/* Header Banner Visual Card */}
             <div className="flex min-w-0 flex-col justify-between gap-3 rounded-xl border border-border bg-[#f8f9fb] p-3.5">
               <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-bold text-[#002855]">
-                    Header Banner (3:1)
+                    Event Poster / Banner
                   </span>
                   <span className="text-[11px] text-muted-foreground">
-                    1200&times;400 px
+                    4:5 Instagram or Wide Photo
                   </span>
                 </div>
 
                 {headerImageUrl.trim() ? (
-                  <div className="relative aspect-[3/1] w-full overflow-hidden rounded-lg border border-border bg-[#772583]">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={headerImageUrl}
-                      alt="Campaign header banner preview"
-                      className="h-full w-full object-cover"
-                    />
-                  </div>
+                  resolvePortalBannerLayout({
+                    layout: headerImageLayout,
+                    width: headerImageWidth,
+                    height: headerImageHeight,
+                  }) === "poster" ? (
+                    <div className="flex h-40 w-full items-center justify-center rounded-lg border border-border bg-[#f5edf7] p-2">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={headerImageUrl}
+                        alt="Campaign header banner preview"
+                        className="h-full w-auto rounded object-contain shadow-xs"
+                      />
+                    </div>
+                  ) : (
+                    <div className="relative aspect-[3/1] w-full overflow-hidden rounded-lg border border-border bg-[#772583]">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={headerImageUrl}
+                        alt="Campaign header banner preview"
+                        className="h-full w-full object-cover"
+                      />
+                    </div>
+                  )
                 ) : (
                   <div className="flex aspect-[3/1] w-full flex-col items-center justify-center rounded-lg border border-dashed border-[#772583]/40 bg-[#772583] px-4 text-center text-white">
                     <p className="text-[10px] font-bold uppercase tracking-wider text-white/75">
@@ -1512,6 +1579,36 @@ export function SettingsTab({
                     </p>
                   </div>
                 )}
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <span className="text-[11px] font-medium text-muted-foreground">
+                    Display mode
+                  </span>
+                  <div className="inline-flex rounded-md border border-border bg-white p-0.5">
+                    {(
+                      [
+                        ["auto", "Auto"],
+                        ["poster", "4:5 Poster"],
+                        ["wide", "Wide"],
+                      ] as const
+                    ).map(([mode, label]) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        disabled={readOnly}
+                        onClick={() => setHeaderImageLayout(mode)}
+                        className={cn(
+                          "rounded px-2 py-0.5 text-[11px] font-semibold transition-colors",
+                          headerImageLayout === mode
+                            ? "bg-[#772583] text-white"
+                            : "text-[#002855] hover:bg-[#f5edf7]"
+                        )}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
 
               <div className="space-y-2">
@@ -1541,16 +1638,38 @@ export function SettingsTab({
                       />
                     </label>
                     {headerImageUrl && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setHeaderImageUrl("")}
-                        className="h-8 gap-1 border-[#ba0c2f]/35 text-xs text-[#ba0c2f] hover:bg-[#ba0c2f]/10"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                        Remove
-                      </Button>
+                      <>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() =>
+                            setStudioModal({
+                              open: true,
+                              kind: "header",
+                              source: headerImageUrl,
+                            })
+                          }
+                          className="h-8 gap-1 text-xs text-[#002855] hover:bg-[#f5edf7]"
+                        >
+                          <Crop className="h-3.5 w-3.5" />
+                          Edit / Crop
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            setHeaderImageUrl("");
+                            setHeaderImageWidth(undefined);
+                            setHeaderImageHeight(undefined);
+                          }}
+                          className="h-8 gap-1 border-[#ba0c2f]/35 text-xs text-[#ba0c2f] hover:bg-[#ba0c2f]/10"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                          Remove
+                        </Button>
+                      </>
                     )}
                   </div>
                 )}
@@ -1661,16 +1780,34 @@ export function SettingsTab({
                       />
                     </label>
                     {logoUrl && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setLogoUrl("")}
-                        className="h-8 gap-1 border-[#ba0c2f]/35 text-xs text-[#ba0c2f] hover:bg-[#ba0c2f]/10"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                        Remove
-                      </Button>
+                      <>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() =>
+                            setStudioModal({
+                              open: true,
+                              kind: "logo",
+                              source: logoUrl,
+                            })
+                          }
+                          className="h-8 gap-1 text-xs text-[#002855] hover:bg-[#f5edf7]"
+                        >
+                          <Crop className="h-3.5 w-3.5" />
+                          Edit / Remove BG
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setLogoUrl("")}
+                          className="h-8 gap-1 border-[#ba0c2f]/35 text-xs text-[#ba0c2f] hover:bg-[#ba0c2f]/10"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                          Remove
+                        </Button>
+                      </>
                     )}
                   </div>
                 )}
@@ -3306,6 +3443,19 @@ export function SettingsTab({
           </Modal>
         );
       })()}
+
+      <ImageStudioModal
+        open={studioModal.open}
+        kind={studioModal.kind}
+        source={studioModal.source}
+        onClose={() => setStudioModal((prev) => ({ ...prev, open: false }))}
+        onApply={async ({ file, width, height }) => {
+          await uploadProcessedBrandingFile(studioModal.kind, file, 0, {
+            width,
+            height,
+          });
+        }}
+      />
     </div>
   );
 }

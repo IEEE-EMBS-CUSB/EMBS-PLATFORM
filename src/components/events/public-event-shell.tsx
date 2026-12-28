@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { ArrowLeft, Calendar, Eye, ExternalLink, MapPin } from "lucide-react";
 import { EmbsMark } from "@/components/brand/embs-mark";
+import { AdaptivePortalHero } from "@/components/events/adaptive-portal-hero";
 import { EventDescriptionMarkdown } from "@/components/events/event-description-markdown";
 import {
   SavedTicketBanner,
@@ -118,123 +119,167 @@ export function PublicEventShell({
           </div>
         )}
 
-        {/* Event Hero Banner Card */}
-        <div className="mb-6 overflow-hidden rounded-xl border border-border bg-white shadow-xs">
-          {branding?.headerImageUrl ? (
-            <div className="relative aspect-[3/1] w-full overflow-hidden bg-[#772583]">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={branding.headerImageUrl}
-                alt={title}
-                className="h-full w-full object-cover"
-              />
-            </div>
-          ) : (
-            <div className="bg-[#772583] px-5 py-6 text-white sm:px-7">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-white/80">
-                IEEE EMBS CUSB Event
-              </p>
-              <h1 className="mt-1 font-heading text-2xl font-bold tracking-tight sm:text-3xl">
-                {title}
-              </h1>
-            </div>
-          )}
-
-          <div
-            className="h-1 w-full"
-            style={{ backgroundColor: accentColor }}
-            aria-hidden="true"
-          />
-
-          <div className="space-y-3 p-5 sm:p-6">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex min-w-0 items-center gap-3">
-                {branding?.logoUrl && (
-                  /* eslint-disable-next-line @next/next/no-img-element */
-                  <img
-                    src={branding.logoUrl}
-                    alt={`${title} logo`}
-                    className="h-10 w-auto max-w-[140px] shrink-0 object-contain sm:h-12"
-                  />
+        {/* Event Hero Banner / Adaptive 4:5 Poster Card */}
+        {(() => {
+          const navTabs = (
+            <nav aria-label="Event portal sections" className="flex flex-wrap items-center gap-1.5">
+              {!draftPreview && (
+                <SavedTicketNavTab
+                  slug={storageSlug}
+                  isActive={activeSection === "ticket"}
+                  dedicatedEventsHost={dedicatedEventsHost}
+                />
+              )}
+              <Link
+                href={buildPublicEventPath(slug, "register", {
+                  dedicatedHost: dedicatedEventsHost,
+                  preview: isDraftPreview,
+                })}
+                className={cn(
+                  "rounded-md px-3 py-1.5 text-xs font-semibold transition-colors",
+                  activeSection === "register"
+                    ? "bg-[#772583] text-white"
+                    : "border border-border bg-white text-[#002855] hover:bg-[#f5edf7]"
                 )}
-                <div className="min-w-0">
-                  {branding?.headerImageUrl && (
-                    <h1 className="font-heading text-xl font-bold text-[#002855] sm:text-2xl">
-                      {title}
-                    </h1>
-                  )}
-                  {startDate && !Number.isNaN(startDate.getTime()) && (
-                    <p className="mt-0.5 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                      <Calendar className="h-3.5 w-3.5 shrink-0 text-[#772583]" aria-hidden="true" />
-                      <span>{formatCairoEventDateTime(startDate)} (Cairo)</span>
-                    </p>
-                  )}
-                  {locationName && (
-                    <p className="mt-0.5 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                      <MapPin className="h-3.5 w-3.5 shrink-0 text-[#772583]" aria-hidden="true" />
-                      {locationUrl ? (
-                        <a
-                          href={locationUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-[#00629b] hover:underline"
-                        >
-                          <span>{locationName}</span>
-                          <ExternalLink className="h-3 w-3 shrink-0" />
-                        </a>
-                      ) : (
-                        <span>{locationName}</span>
-                      )}
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              {/* Minimal Portal Task Switcher: My Ticket / Registration / Sessions */}
-              <nav aria-label="Event portal sections" className="flex flex-wrap items-center gap-1.5">
-                {!draftPreview && (
-                  <SavedTicketNavTab
-                    slug={storageSlug}
-                    isActive={activeSection === "ticket"}
-                    dedicatedEventsHost={dedicatedEventsHost}
-                  />
-                )}
+              >
+                Registration
+              </Link>
+              {hasSessions && (
                 <Link
-                  href={buildPublicEventPath(slug, "register", {
+                  href={buildPublicEventPath(slug, "sessions", {
                     dedicatedHost: dedicatedEventsHost,
                     preview: isDraftPreview,
                   })}
                   className={cn(
                     "rounded-md px-3 py-1.5 text-xs font-semibold transition-colors",
-                    activeSection === "register"
+                    activeSection === "sessions"
                       ? "bg-[#772583] text-white"
                       : "border border-border bg-white text-[#002855] hover:bg-[#f5edf7]"
                   )}
                 >
-                  Registration
+                  Sessions
                 </Link>
-                {hasSessions && (
-                  <Link
-                    href={buildPublicEventPath(slug, "sessions", {
-                      dedicatedHost: dedicatedEventsHost,
-                      preview: isDraftPreview,
-                    })}
-                    className={cn(
-                      "rounded-md px-3 py-1.5 text-xs font-semibold transition-colors",
-                      activeSection === "sessions"
-                        ? "bg-[#772583] text-white"
-                        : "border border-border bg-white text-[#002855] hover:bg-[#f5edf7]"
-                    )}
-                  >
-                    Sessions
-                  </Link>
-                )}
-              </nav>
-            </div>
+              )}
+            </nav>
+          );
 
-            {description && <EventDescriptionMarkdown content={description} />}
-          </div>
-        </div>
+          const metadataRow =
+            (startDate && !Number.isNaN(startDate.getTime())) || locationName ? (
+              <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-medium text-muted-foreground">
+                {startDate && !Number.isNaN(startDate.getTime()) && (
+                  <p className="flex items-center gap-1.5">
+                    <Calendar className="h-3.5 w-3.5 shrink-0 text-[#772583]" aria-hidden="true" />
+                    <span>{formatCairoEventDateTime(startDate)} (Cairo)</span>
+                  </p>
+                )}
+                {locationName && (
+                  <p className="flex items-center gap-1.5">
+                    <MapPin className="h-3.5 w-3.5 shrink-0 text-[#772583]" aria-hidden="true" />
+                    {locationUrl ? (
+                      <a
+                        href={locationUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-[#00629b] hover:underline"
+                      >
+                        <span>{locationName}</span>
+                        <ExternalLink className="h-3 w-3 shrink-0" />
+                      </a>
+                    ) : (
+                      <span>{locationName}</span>
+                    )}
+                  </p>
+                )}
+              </div>
+            ) : null;
+
+          const heroBody = (
+            <div className="space-y-3 p-5 sm:p-6 group-data-[layout=poster]:space-y-2.5 group-data-[layout=poster]:p-0">
+              {branding?.headerImageUrl ? (
+                branding?.logoUrl ? (
+                  <>
+                    <div className="flex flex-wrap items-center justify-between gap-2.5">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={branding.logoUrl}
+                        alt={`${title} logo`}
+                        className="h-8 w-auto max-w-[128px] shrink-0 object-contain group-data-[layout=poster]:h-7 sm:h-9 sm:group-data-[layout=poster]:h-8"
+                      />
+                      {navTabs}
+                    </div>
+                    <div>
+                      <h1 className="font-heading text-xl font-bold tracking-tight text-[#002855] sm:text-2xl">
+                        {title}
+                      </h1>
+                      {metadataRow}
+                    </div>
+                  </>
+                ) : (
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <h1 className="font-heading text-xl font-bold tracking-tight text-[#002855] sm:text-2xl">
+                        {title}
+                      </h1>
+                      {metadataRow}
+                    </div>
+                    {navTabs}
+                  </div>
+                )
+              ) : (
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    {branding?.logoUrl && (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
+                        src={branding.logoUrl}
+                        alt={`${title} logo`}
+                        className="h-9 w-auto max-w-[128px] shrink-0 object-contain sm:h-10"
+                      />
+                    )}
+                    <div className="min-w-0">{metadataRow}</div>
+                  </div>
+                  {navTabs}
+                </div>
+              )}
+
+              {description && <EventDescriptionMarkdown content={description} />}
+            </div>
+          );
+
+          if (branding?.headerImageUrl) {
+            return (
+              <AdaptivePortalHero
+                headerImageUrl={branding.headerImageUrl}
+                headerImageWidth={branding.headerImageWidth}
+                headerImageHeight={branding.headerImageHeight}
+                headerImageLayout={branding.headerImageLayout}
+                title={title}
+                accentColor={accentColor}
+              >
+                {heroBody}
+              </AdaptivePortalHero>
+            );
+          }
+
+          return (
+            <div className="mb-6 overflow-hidden rounded-xl border border-border bg-white shadow-xs">
+              <div className="bg-[#772583] px-5 py-6 text-white sm:px-7">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-white/80">
+                  IEEE EMBS CUSB Event
+                </p>
+                <h1 className="mt-1 font-heading text-2xl font-bold tracking-tight sm:text-3xl">
+                  {title}
+                </h1>
+              </div>
+              <div
+                className="h-1 w-full"
+                style={{ backgroundColor: accentColor }}
+                aria-hidden="true"
+              />
+              {heroBody}
+            </div>
+          );
+        })()}
 
         {activeSection !== "ticket" && !draftPreview && (
           <SavedTicketBanner

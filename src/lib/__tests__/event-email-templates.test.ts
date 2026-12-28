@@ -86,4 +86,21 @@ describe("event-email-templates", () => {
     expect(email.html).toContain("https://portal.embs.ieeecusb.org/e/cubes-2026/register");
     expect(email.attachments).toEqual([]);
   });
+
+  it("renders a centered uncropped poster block in email HTML for 4:5 Instagram poster branding", async () => {
+    const email = await buildRegistrationConfirmationEmail({
+      attendeeName: "Laila",
+      campaignTitle: "CUBES 2027",
+      campaignDateLabel: "March 14, 2027",
+      checkInUrl: "https://portal.embs.ieeecusb.org/events-admin/cubes-2027/attendees/reg-2",
+      branding: {
+        headerImageUrl: "https://res.cloudinary.com/demo/image/upload/poster.jpg",
+        headerImageWidth: 819,
+        headerImageHeight: 1024,
+      },
+    });
+
+    expect(email.html).toContain("https://res.cloudinary.com/demo/image/upload/poster.jpg");
+    expect(email.html).toContain("max-width:320px");
+  });
 });

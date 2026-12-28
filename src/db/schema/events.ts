@@ -60,6 +60,9 @@ export interface CampaignFeesConfig {
 
 export interface CampaignBrandingConfig {
   headerImageUrl?: string;
+  headerImageWidth?: number;
+  headerImageHeight?: number;
+  headerImageLayout?: "auto" | "poster" | "wide";
   logoUrl?: string;
   accentColor?: string;
   websiteUrl?: string;

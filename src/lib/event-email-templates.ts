@@ -1,5 +1,6 @@
 import QRCode from "qrcode";
 import type { CampaignBrandingConfig } from "@/db/schema/events";
+import { resolvePortalBannerLayout } from "@/lib/image-studio";
 import type { EmailAttachment } from "@/lib/mailer";
 
 export const ATTENDANCE_QR_CID = "attendance-qr@embs";
@@ -87,9 +88,22 @@ function renderBaseEmailHtml(input: {
   const safeCampaignTitle = escapeHtml(input.campaignTitle);
   const safeGreeting = escapeHtml(input.greetingName);
 
+  const isPosterHeader =
+    Boolean(input.branding?.headerImageUrl) &&
+    resolvePortalBannerLayout({
+      layout: input.branding?.headerImageLayout,
+      width: input.branding?.headerImageWidth,
+      height: input.branding?.headerImageHeight,
+    }) === "poster";
+
   const headerBlock = input.branding?.headerImageUrl
-    ? `<img src="${escapeHtml(input.branding.headerImageUrl)}" alt="${safeCampaignTitle}" width="600"
-            style="display:block; width:100%; max-width:600px; height:auto;" />`
+    ? isPosterHeader
+      ? `<div style="background-color:${DEFAULT_PRIMARY_PURPLE}; padding:24px; text-align:center;">
+           <img src="${escapeHtml(input.branding.headerImageUrl)}" alt="${safeCampaignTitle}" width="320"
+                style="display:block; margin:0 auto; width:100%; max-width:320px; height:auto; border-radius:8px;" />
+         </div>`
+      : `<img src="${escapeHtml(input.branding.headerImageUrl)}" alt="${safeCampaignTitle}" width="600"
+              style="display:block; width:100%; max-width:600px; height:auto;" />`
     : `<div style="background-color:${DEFAULT_PRIMARY_PURPLE}; padding:28px 40px; text-align:left;">
          <p style="margin:0 0 4px 0; font-size:11px; font-weight:700; letter-spacing:1.2px; text-transform:uppercase; color:#f5edf7;">
            IEEE EMBS CUSB

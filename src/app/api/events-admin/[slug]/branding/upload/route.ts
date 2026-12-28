@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { uploadEventAsset } from "@/lib/cloudinary";
+import { uploadEventAssetWithMetadata } from "@/lib/cloudinary";
 import { canManageCampaignSettings } from "@/lib/events-permissions";
 import {
   ALLOWED_IMAGE_MIME_TYPES,
@@ -72,12 +72,20 @@ export async function POST(
         { status: 400 }
       );
     }
-    const url = await uploadEventAsset({
+    const uploaded = await uploadEventAssetWithMetadata({
       buffer,
       folder: `events/${access.campaign.slug}/branding/${kind}`,
       resourceType: "image",
     });
-    return NextResponse.json({ ok: true, url }, { status: 200 });
+    return NextResponse.json(
+      {
+        ok: true,
+        url: uploaded.url,
+        width: uploaded.width,
+        height: uploaded.height,
+      },
+      { status: 200 }
+    );
   } catch (err) {
     console.error("Branding upload failed:", err);
     return NextResponse.json(
